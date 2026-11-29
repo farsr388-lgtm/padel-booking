@@ -1,3 +1,4 @@
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 import json
 import os
@@ -8,7 +9,7 @@ import uuid
 import streamlit as st
 
 # ==============================================================================
-# 1. الإعدادات وخريطة السكن (M2: 101-107 | M: 201-207 | د1-د4: 19 غرفة)
+# 1. الإعدادات وخريطة السكن (M2: 101-107 | M: 201-207 | د1-د4: 19 غرفة = 90 غرفة)
 # ==============================================================================
 KSA_TZ = timezone(timedelta(hours=3))
 LOCATION_TAG = "سكن جامعة 3"
@@ -57,7 +58,6 @@ active_flr = st.session_state["sel_floor"]
 active_rm = st.session_state["sel_room"]
 cur_tab = st.session_state["active_tab"]
 
-# التحقق هل الرابط مفتوح من ملصق "سبت المُسلّم" (?basket=1) لتسجيل الطالب ذاتياً
 is_basket_kiosk = False
 try:
     q_val = st.query_params.get("basket", "")
@@ -67,7 +67,7 @@ except Exception:
     pass
 
 # ==============================================================================
-# 2. التصميم البصري فائق البساطة
+# 2. التصميم البصري المتمحور حول المستخدم (فلسفة آبل: وضوح + لمسة إبهام واحدة)
 # ==============================================================================
 st.markdown(
     f"""
@@ -123,7 +123,6 @@ div.stButton > button:active {{
     transform: scale(0.95) !important;
 }}
 
-/* شريط التنقل العلوي الثابت */
 div[class*="st-key-nav_"] button {{
     height: 46px !important;
     font-size: 0.94em !important;
@@ -137,7 +136,6 @@ div.st-key-nav_{cur_tab} button {{
     border-color: #10b981 !important;
 }}
 
-/* شريط الأدوار */
 div[class*="st-key-flr_"] button {{
     height: 41px !important;
     font-size: 0.91em !important;
@@ -150,7 +148,6 @@ div.st-key-flr_{active_flr} button {{
     border-color: #38bdf8 !important;
 }}
 
-/* شبكة الغرف */
 div[class*="st-key-rm_"] button {{
     height: 41px !important;
     font-size: 0.9em !important;
@@ -163,7 +160,6 @@ div.st-key-rm_{active_rm} button {{
     color: #ecfdf5 !important;
 }}
 
-/* زر نظيفة الضخم */
 div.st-key-b_star button {{
     height: 58px !important;
     font-size: 1.18em !important;
@@ -172,21 +168,18 @@ div.st-key-b_star button {{
     color: #6ee7b7 !important;
 }}
 
-/* زر يطبخ (ينزّله في السبت) */
 div.st-key-b_drop_heater button {{
     background: rgba(234, 179, 8, 0.2) !important;
     border-color: #eab308 !important;
     color: #fef08a !important;
 }}
 
-/* أزرار سخان ونظافة */
 div.st-key-b_heater button, div.st-key-b_clean button, div.st-key-b_both button {{
     background: rgba(245, 158, 11, 0.16) !important;
     border-color: rgba(251, 191, 36, 0.55) !important;
     color: #fde68a !important;
 }}
 
-/* زر دواء */
 div.st-key-b_pest button {{
     height: 50px !important;
     background: rgba(168, 85, 247, 0.2) !important;
@@ -194,7 +187,6 @@ div.st-key-b_pest button {{
     color: #e9d5ff !important;
 }}
 
-/* أزرار صيانة */
 div.st-key-m_ac button, div.st-key-m_leak button, div.st-key-m_elec button {{
     height: 47px !important;
     font-size: 0.94em !important;
@@ -203,7 +195,6 @@ div.st-key-m_ac button, div.st-key-m_leak button, div.st-key-m_elec button {{
     color: #bae6fd !important;
 }}
 
-/* أزرار استلام السخان الفورية في الشاشة الرئيسية وفي شاشة السبت */
 div[class*="st-key-quick_drop_"] button,
 div[class*="st-key-kiosk_drop_"] button {{
     height: 54px !important;
@@ -213,7 +204,6 @@ div[class*="st-key-kiosk_drop_"] button {{
     font-size: 1.02em !important;
 }}
 
-/* زر الرجوع وزر مسح الغرفة */
 div.st-key-btn_undo button {{
     height: 46px !important;
     background: rgba(244, 63, 94, 0.18) !important;
@@ -234,7 +224,6 @@ div.st-key-btn_jump_missed button {{
     color: #fef08a !important;
 }}
 
-/* أزرار الصح والخطأ في شاشة المراجعة */
 div[class*="st-key-deliv_ok_"] button,
 div[class*="st-key-chk_ok_"] button,
 div[class*="st-key-drop_ok_"] button {{
@@ -299,6 +288,16 @@ div[class*="st-key-drop_no_"] button {{
     color: #a7f3d0;
 }}
 
+.kaizen-box {{
+    background: linear-gradient(135deg, #1e1b4b 0%, #0f172a 100%);
+    border: 1.5px solid #6366f1;
+    border-radius: 14px;
+    padding: 11px 13px;
+    margin: 8px 0;
+    font-size: 0.91em;
+    line-height: 1.65;
+}}
+
 .task-card {{
     background: #111827;
     border: 1px solid rgba(255, 255, 255, 0.12);
@@ -357,7 +356,7 @@ div[class*="st-key-drop_no_"] button {{
 
 
 # ==============================================================================
-# 3. قاعدة البيانات والمحرك الحسابي الذكي
+# 3. قاعدة البيانات ومحرك كايزن وباريتو (التحليل القائم على البيانات TQM)
 # ==============================================================================
 def load_db() -> dict:
     if os.path.exists(DATA_FILE):
@@ -433,7 +432,6 @@ def short_room(raw: str) -> str:
 
 
 def mark_heater_in_basket(item_id: str):
-    """اعتماد وضع السخان في سبت المُسلّم بلمسة واحدة (سواء من الطالب أو المشرف)"""
     with db["lock"]:
         for f in db["followups"]:
             if f["id"] == item_id:
@@ -443,20 +441,86 @@ def mark_heater_in_basket(item_id: str):
                 break
 
 
+def compute_kaizen_insights(all_followups: list[dict], all_repairs: list[dict]) -> dict:
+    """
+    محرك إدارة الجودة الشاملة (TQM) وتحليل باريتو (80/20) والتعزيز الإيجابي:
+    يستخرج الدور الذهبي (الأكثر التزاماً) + النقطة الساخنة (أكثر دور فيه ملاحظات)
+    + أكثر عطل متكرر للتدخل الاستباقي (After Action Review).
+    """
+    resolved_states = {"تم ✅", "📥 في سبت المُسلّم ✅", "غرفة نظيفة (تخطي) 🌟"}
+    checked_rooms = {f["loc"] for f in all_followups}
+    compliant_rooms = {f["loc"] for f in all_followups if f["state"] in resolved_states}
+    coverage_pct = round((len(checked_rooms) / TOTAL_ROOMS) * 100) if TOTAL_ROOMS else 0
+    compliance_pct = round((len(compliant_rooms) / len(checked_rooms)) * 100) if checked_rooms else 0
+
+    # حساب أداء كل دور لاكتشاف الدور الذهبي والنقطة الساخنة
+    floor_issues = Counter()
+    floor_clean = Counter()
+    for f in all_followups:
+        rc = str(f.get("room_code", ""))
+        if len(rc) >= 3 and rc[0] in FLOORS:
+            f_name = FLOORS[rc[0]]["name"]
+            if f["state"] in resolved_states:
+                floor_clean[f_name] += 1
+            else:
+                floor_issues[f_name] += 1
+
+    golden_floor = ""
+    if floor_clean:
+        best_flr, best_cnt = floor_clean.most_common(1)[0]
+        if floor_issues[best_flr] == 0:
+            golden_floor = f"{best_flr} ({best_cnt} غرفة ملتزمة بلا ملاحظات)"
+
+    hotspot_floor = ""
+    if floor_issues:
+        hot_flr, hot_cnt = floor_issues.most_common(1)[0]
+        hotspot_floor = f"{hot_flr} ({hot_cnt} ملاحظات نشطة)"
+
+    # تحليل باريتو لأكثر عطل صيانة متكرر
+    repair_counter = Counter(r["item"] for r in all_repairs if r.get("item"))
+    top_repair = ""
+    if repair_counter:
+        rep_name, rep_cnt = repair_counter.most_common(1)[0]
+        top_repair = f"{rep_name} ({rep_cnt} بلاغ)"
+
+    # مؤشر الحالات المتكررة (AAR: مراجعة ما بعد الإجراء)
+    chronic_rooms = [
+        str(f.get("room_code", f["loc"]))
+        for f in all_followups
+        if (f.get("count", 1) >= 2 or f.get("not_done")) and f["state"] not in resolved_states
+    ]
+
+    return {
+        "checked_count": len(checked_rooms),
+        "coverage_pct": coverage_pct,
+        "compliance_pct": compliance_pct,
+        "golden_floor": golden_floor,
+        "hotspot_floor": hotspot_floor,
+        "top_repair": top_repair,
+        "chronic_rooms": list(dict.fromkeys(chronic_rooms)),
+    }
+
+
 # ==============================================================================
-# وضع «سَبَت المُسَلَّم» الذاتي (?basket=1) — للطالب بدون أخذ ID وبدون تعب المشرف
+# وضع «سَبَت المُسَلَّم» الذاتي (?basket=1) مع التعزيز السلوكي الإيجابي
 # ==============================================================================
 if is_basket_kiosk:
     waiting_list = [f for f in db["followups"] if f["state"] == "🍳 يطبخ — ينزّله في السبت"]
+    basket_done_count = len([f for f in db["followups"] if f["state"] == "📥 في سبت المُسلّم ✅"])
     st.markdown(
         f"""
         <div class="room-hero">
             <div class="room-hero-big">📥 سَبَت المُسَلَّم — {LOCATION_TAG}</div>
-            <div class="room-hero-sub">ضع السخان داخل السبت ثم المس رقم غرفتك بالأسفل</div>
+            <div class="room-hero-sub">ضع السخان داخل السبت ثم المس رقم غرفتك — تعاونكم يرفع جودة السكن 🌟</div>
         </div>
         """,
         unsafe_allow_html=True,
     )
+    if basket_done_count > 0:
+        st.markdown(
+            f'<div class="task-card task-resolved" style="text-align:center;">🤝 عدد الطلاب المتعاونين اليوم: <b>{basket_done_count}</b> — شكراً لوعيكم!</div>',
+            unsafe_allow_html=True,
+        )
     if st.session_state.get("kiosk_done_msg"):
         st.markdown(
             f'<div class="done-banner">{st.session_state.pop("kiosk_done_msg")}</div>',
@@ -476,7 +540,9 @@ if is_basket_kiosk:
                 use_container_width=True,
             ):
                 mark_heater_in_basket(item["id"])
-                st.session_state["kiosk_done_msg"] = f"✅ تم تسجيل تسليم سخان {item['loc']} بنجاح — شكراً لتعاونك!"
+                st.session_state["kiosk_done_msg"] = (
+                    f"🌟 بطل يا راعي {item['loc']}! تم توثيق تسليمك تلقائياً دون أي إجراء إضافي."
+                )
                 st.rerun()
     st.stop()
 
@@ -604,6 +670,7 @@ def build_supervisor_whatsapp(
     open_reps: list[dict],
     fixed_reps: list[dict],
     sup_label: str,
+    kpi: dict,
 ) -> str:
     resolved_states = [
         "تم ✅",
@@ -622,16 +689,26 @@ def build_supervisor_whatsapp(
     in_basket_recs = [f for f in all_followups if f["state"] == "📥 في سبت المُسلّم ✅"]
     star_recs = [f for f in all_followups if f["cat"] == "نظيفة"]
 
-    total_checked_rooms = len(set(f["loc"] for f in all_followups))
-    compliant_rooms = len(set(f["loc"] for f in all_followups if f["state"] in resolved_states))
-    clean_pct = round((compliant_rooms / total_checked_rooms) * 100) if total_checked_rooms else 0
-
     lines = [
         "السلام عليكم ورحمة الله وبركاته 🌹",
         f"🏢 *{LOCATION_TAG}* — المشرف: *{sup_label}*",
         f"📅 {now_str()}",
-        f"📊 *الخلاصة:* فحصنا *{total_checked_rooms}* من {TOTAL_ROOMS} غرفة | الالتزام: *{clean_pct}%* | قيد المتابعة: *{len(active_f)}*",
+        f"📊 *مؤشرات الأداء (KPIs):* التغطية *{kpi['checked_count']}/{TOTAL_ROOMS}* ({kpi['coverage_pct']}%) | الالتزام: *{kpi['compliance_pct']}%* | للمتابعة: *{len(active_f)}*",
     ]
+
+    # قسم التحسين المستمر (كايزن وباريتو) للتدخل الاستباقي
+    kaizen_notes = []
+    if kpi["golden_floor"]:
+        kaizen_notes.append(f"  • 🏆 الدور الذهبي (تعزيز إيجابي): {kpi['golden_floor']}")
+    if kpi["hotspot_floor"]:
+        kaizen_notes.append(f"  • 🎯 بؤرة التركيز (باريتو): {kpi['hotspot_floor']}")
+    if kpi["top_repair"]:
+        kaizen_notes.append(f"  • 🔧 أكثر عطل متكرر: {kpi['top_repair']}")
+    if kpi["chronic_rooms"]:
+        kaizen_notes.append(f"  • 🔁 غرف متكررة تحتاج متابعة خاصة: {'، '.join(kpi['chronic_rooms'])}")
+    if kaizen_notes:
+        lines.append("\n*💡 مؤشرات الجودة والتحسين المستمر (Kaizen):*")
+        lines.extend(kaizen_notes)
 
     if cooking_waiting:
         cook_txt = compress_room_ranges([str(x.get("room_code", x["loc"])) for x in cooking_waiting])
@@ -1003,11 +1080,12 @@ resolved_today = [
 worker_basket_count = len(undelivered_pests) + len(open_reps)
 review_total_count = len(cooking_heaters) + worker_basket_count + len(pending_checks)
 undo_len = len(st.session_state.get("undo_stack", []))
+kpi_data = compute_kaizen_insights(db["followups"], db["repairs"])
 
 st.markdown(
     f"""
     <div class="top-bar">
-        <span>🏢 {LOCATION_TAG}</span>
+        <span>🏢 {LOCATION_TAG} ({kpi_data['coverage_pct']}%)</span>
         <span>🔍 للمراجعة: {review_total_count} &nbsp;|&nbsp; ✅ تم: {len(resolved_today)}</span>
     </div>
     """,
@@ -1020,7 +1098,7 @@ n_cols[1].button(f"2️⃣ المراجعة ({review_total_count})", key="nav_re
 n_cols[2].button("3️⃣ واتساب 📲", key="nav_whatsapp", on_click=set_tab, args=("whatsapp",), use_container_width=True)
 
 # ==============================================================================
-# الشاشة 1: تلوين الغرف (1️⃣ الغرف)
+# الشاشة 1: تلوين الغرف (1️⃣ الغرف) — بساطة آبل المطلقة
 # ==============================================================================
 if cur_tab == "rooms":
     f_cols = st.columns(6)
@@ -1067,7 +1145,6 @@ if cur_tab == "rooms":
             use_container_width=True,
         )
 
-    # شريط سريع لسبت المُسلّم في نفس الشاشة: إذا شفت السخان في السبت تحت تلمسه فوراً بدون ما تغيّر الصفحة
     if cooking_heaters:
         q_cols = st.columns(min(3, len(cooking_heaters)))
         for idx, ch in enumerate(cooking_heaters[:3]):
@@ -1135,7 +1212,7 @@ if cur_tab == "rooms":
                 st.button("🧹 مسح الغرفة", key="btn_clear_room", on_click=clear_room_status, args=(active_rm,), use_container_width=True)
 
 # ==============================================================================
-# الشاشة 2: المراجعة (2️⃣ المراجعة)
+# الشاشة 2: المراجعة (2️⃣ المراجعة) — Kanban ومتابعة التدفق
 # ==============================================================================
 elif cur_tab == "review":
     if not cooking_heaters and not undelivered_pests and not open_reps and not pending_checks and not resolved_today:
@@ -1144,7 +1221,6 @@ elif cur_tab == "review":
             unsafe_allow_html=True,
         )
 
-    # 1. سخانات يطبخ أصحابها وقت الجولة (بدون أخذ ID)
     if cooking_heaters:
         st.markdown("##### 🍳 بانتظار وضعه في سبت المُسلّم (بدون ID)")
         for dh in reversed(cooking_heaters):
@@ -1171,7 +1247,6 @@ elif cur_tab == "review":
                         save_db()
                     st.rerun()
 
-    # 2. عند المشغل (دواء حشرات وصيانة)
     if undelivered_pests or open_reps:
         st.markdown("##### 👷 عند المشغل (هل وصل الدواء / تصلّح العطل؟)")
         if len(undelivered_pests) >= 2:
@@ -1221,7 +1296,6 @@ elif cur_tab == "review":
                         save_db()
                     st.rerun()
 
-    # 3. مراجعة النظافة والسخانات
     if pending_checks:
         st.markdown("##### 🔍 مراجعة النظافة والسخانات (كل 3 أيام)")
         sorted_checks = sorted(
@@ -1264,7 +1338,6 @@ elif cur_tab == "review":
                         save_db()
                     st.rerun()
 
-    # 4. قائمة الإنجازات الخضراء قدامك (تم، تم، تم)
     if resolved_today:
         st.markdown("---")
         st.markdown(f"##### ✅ تم الإنجاز والمراجعة ({len(resolved_today)})")
@@ -1275,10 +1348,31 @@ elif cur_tab == "review":
             )
 
 # ==============================================================================
-# الشاشة 3: الإرسال للواتساب (3️⃣ واتساب 📲)
+# الشاشة 3: لوحة كايزن (KPIs + Pareto) والإرسال للواتساب (3️⃣ واتساب 📲)
 # ==============================================================================
 elif cur_tab == "whatsapp":
     sup_label = SUPERVISOR_NAME.strip() or "فارس العصيمي"
+
+    # بطاقة التحليلات الذكية (Kaizen & Pareto & TQM)
+    golden_line = f"<br>🏆 <b>الدور الذهبي:</b> {kpi_data['golden_floor']}" if kpi_data["golden_floor"] else ""
+    hotspot_line = f"<br>🎯 <b>بؤرة التركيز (باريتو):</b> {kpi_data['hotspot_floor']}" if kpi_data["hotspot_floor"] else ""
+    repair_line = f"<br>🔧 <b>أكثر عطل متكرر:</b> {kpi_data['top_repair']}" if kpi_data["top_repair"] else ""
+    chronic_line = (
+        f"<br>🔁 <b>غرف متكررة (AAR):</b> {'، '.join(kpi_data['chronic_rooms'])}"
+        if kpi_data["chronic_rooms"]
+        else ""
+    )
+
+    st.markdown(
+        f"""
+        <div class="kaizen-box">
+            <b>📊 لوحة الجودة والتحسين المستمر (Kaizen & KPIs):</b><br>
+            • التغطية: <b>{kpi_data['checked_count']}/{TOTAL_ROOMS}</b> ({kpi_data['coverage_pct']}%) | الالتزام: <b>{kpi_data['compliance_pct']}%</b>
+            {golden_line}{hotspot_line}{repair_line}{chronic_line}
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
     if worker_basket_count > 0:
         op_msg = build_operator_whatsapp(undelivered_pests, open_reps)
@@ -1292,6 +1386,7 @@ elif cur_tab == "whatsapp":
         open_reps,
         fixed_reps,
         sup_label,
+        kpi_data,
     )
     st.markdown(
         f'<a href="{wa_app_url(sup_msg)}" class="wa-btn">📋 2. أرسل التقرير للواتساب 📲</a>',
