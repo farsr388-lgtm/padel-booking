@@ -9,7 +9,7 @@ import uuid
 import streamlit as st
 
 # ==============================================================================
-# 1. الثوابت المركزية وخريطة السكن (90 غرفة)
+# 1. الثوابت المركزية وخريطة السكن (عدّل مدة عودة الغرف من هنا)
 # ==============================================================================
 KSA_TZ = timezone(timedelta(hours=3))
 LOCATION_TAG = "سكن جامعة 3"
@@ -17,9 +17,10 @@ LOCATION_URDU = "یونیورسٹی ہاسٹل 3"
 SUPERVISOR_NAME = "فارس العصيمي"
 DATA_FILE = "sakan_u3_pro.json"
 MAX_RECORDS = 150
-CHECK_CYCLE_DAYS = 3
+CHECK_CYCLE_DAYS = 3       # مدة مراجعة المخالفات
+CLEAN_RESET_DAYS = 5       # عدد الأيام قبل أن تعود الغرفة النظيفة بيضاء تلقائياً (5 أو 6 أيام)
 
-# ثوابت الحالات لمنع التكرار والأخطاء النصية
+# ثوابت الحالات
 ST_CLEAN = "غرفة نظيفة (تخطي) 🌟"
 ST_LOCKED = "🔒 مقفلة"
 ST_COOKING = "🍳 يطبخ — ينزّله في السبت"
@@ -29,6 +30,7 @@ ST_PEST_WAIT = "📦 بانتظار تسليم المبيد"
 ST_PEST_LATE = "⚠️ لم يُسلّم المبيد بعد"
 ST_DONE = "تم ✅"
 
+VANISH_STATES = {ST_CLEAN, ST_DONE, ST_BASKET}
 RESOLVED_STATES = {ST_DONE, ST_BASKET, ST_CLEAN}
 REPLACEABLE_STATES = {ST_CHECK, ST_COOKING, ST_PEST_WAIT, ST_PEST_LATE, ST_CLEAN, ST_LOCKED}
 KEEP_NEXT_DAY_STATES = {ST_CHECK, ST_COOKING, ST_PEST_WAIT, ST_PEST_LATE}
@@ -59,7 +61,13 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-for k, v in [("sel_floor", "1"), ("sel_room", "101"), ("active_tab", "rooms"), ("undo_stack", [])]:
+for k, v in [
+    ("sel_floor", "1"),
+    ("sel_room", "101"),
+    ("active_tab", "rooms"),
+    ("undo_stack", []),
+    ("show_hidden", False),
+]:
     if k not in st.session_state:
         st.session_state[k] = v
 
@@ -74,7 +82,7 @@ except Exception:
     pass
 
 # ==============================================================================
-# 2. التصميم البصري المدمج (رادار عشوائي + لمسة إبهام واحدة)
+# 2. التصميم البصري المدمج
 # ==============================================================================
 st.markdown(
     f"""
@@ -113,7 +121,7 @@ div.st-key-m_ac button, div.st-key-m_leak button, div.st-key-m_elec button {{ he
 div[class*="st-key-quick_drop_"] button, div[class*="st-key-kiosk_drop_"] button {{ height: 50px !important; background: rgba(234, 179, 8, 0.2) !important; border: 2px solid #eab308 !important; color: #fef08a !important; font-size: 0.98em !important; }}
 div.st-key-btn_undo button {{ height: 46px !important; background: rgba(244, 63, 94, 0.18) !important; border: 1.5px solid #f43f5e !important; color: #fda4af !important; }}
 div.st-key-btn_clear_room button {{ height: 46px !important; background: rgba(148, 163, 184, 0.16) !important; border: 1.5px solid #94a3b8 !important; color: #e2e8f0 !important; }}
-div.st-key-btn_jump_rem button {{ height: 43px !important; font-size: 0.92em !important; background: rgba(14, 165, 233, 0.18) !important; border: 1.5px solid #38bdf8 !important; color: #bae6fd !important; }}
+div.st-key-btn_toggle_hidden button {{ height: 40px !important; font-size: 0.86em !important; background: #111827 !important; border: 1px dashed #475569 !important; color: #94a3b8 !important; }}
 div[class*="st-key-deliv_ok_"] button, div[class*="st-key-chk_ok_"] button, div[class*="st-key-drop_ok_"] button {{ height: 52px !important; background: rgba(16, 185, 129, 0.24) !important; border: 2px solid #10b981 !important; color: #6ee7b7 !important; font-size: 1.02em !important; }}
 div[class*="st-key-deliv_no_"] button, div[class*="st-key-chk_no_"] button, div[class*="st-key-drop_no_"] button {{ height: 52px !important; background: rgba(244, 63, 94, 0.18) !important; border: 2px solid rgba(244, 63, 94, 0.6) !important; color: #fda4af !important; font-size: 1.02em !important; }}
 .top-bar {{ display: flex; justify-content: space-between; align-items: center; background: #111827; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 12px; padding: 7px 12px; margin-bottom: 6px; font-weight: 900; font-size: 0.9em; }}
@@ -138,7 +146,7 @@ div[class*="st-key-deliv_no_"] button, div[class*="st-key-chk_no_"] button, div[
 
 
 # ==============================================================================
-# 3. طبقة البيانات والفهرسة السريعة O(N)
+# 3. طبقة البيانات + التنظيف التلقائي بعد N أيام
 # ==============================================================================
 def load_db() -> dict:
     if os.path.exists(DATA_FILE):
@@ -176,16 +184,33 @@ def save_db():
         pass
 
 
+def days_since(ts_epoch: float) -> int:
+    return int((time.time() - ts_epoch) // 86400) if ts_epoch else 0
+
+
+def auto_expire_completed_rooms():
+    """إعادة الغرف النظيفة والمنجزة إلى الحالة البيضاء تلقائياً بعد مرور CLEAN_RESET_DAYS أيام."""
+    cutoff = time.time() - (CLEAN_RESET_DAYS * 86400)
+    with db["lock"]:
+        before_len = len(db["followups"])
+        db["followups"] = [
+            f
+            for f in db["followups"]
+            if not (f["state"] in VANISH_STATES and f.get("ts", 0) > 0 and f.get("ts", 0) <= cutoff)
+        ]
+        if len(db["followups"]) != before_len:
+            save_db()
+
+
+auto_expire_completed_rooms()
+
+
 def wa_app_url(msg: str) -> str:
     return f"whatsapp://send?text={urllib.parse.quote(msg)}"
 
 
 def now_str() -> str:
     return datetime.now(KSA_TZ).strftime("%m/%d - %I:%M %p").replace("AM", "ص").replace("PM", "م")
-
-
-def days_since(ts_epoch: float) -> int:
-    return int((time.time() - ts_epoch) // 86400) if ts_epoch else 0
 
 
 def short_room(raw: str) -> str:
@@ -206,7 +231,6 @@ def fmt_repair_list(reps: list[dict]) -> str:
 
 
 def build_room_index(followups: list[dict], repairs: list[dict]) -> dict[str, dict]:
-    """فهرسة كل الغرف في تمريرة واحدة لتسريع عرض شبكة الغرف."""
     idx: dict[str, dict] = {}
     for f in followups:
         rc = str(f.get("room_code", ""))
@@ -220,18 +244,29 @@ def build_room_index(followups: list[dict], repairs: list[dict]) -> dict[str, di
     return idx
 
 
+def is_room_vanished(room_num: str, room_idx: dict) -> bool:
+    """تحديد هل الغرفة أنجزت وتختفي من الشبكة أم لا (تبقى ظاهرة إذا كان فيها صيانة مفتوحة)."""
+    info = room_idx.get(room_num)
+    if not info:
+        return False
+    if info["r"]:
+        return False
+    f = info["f"]
+    return bool(f and f["state"] in VANISH_STATES)
+
+
 def mark_heater_in_basket(item_id: str):
     with db["lock"]:
         for f in db["followups"]:
             if f["id"] == item_id:
                 f["state"] = ST_BASKET
+                f["ts"] = time.time()
                 f["checked_at"] = now_str()
                 save_db()
                 break
 
 
 def compute_kaizen_insights(followups: list[dict], repairs: list[dict]) -> dict:
-    # استبعاد الغرف المقفلة من الإحصاءات حتى لا تشوّه نسبة التغطية أو الالتزام
     inspected = [f for f in followups if f["state"] != ST_LOCKED]
     checked = {f["loc"] for f in inspected}
     compliant = {f["loc"] for f in inspected if f["state"] in RESOLVED_STATES}
@@ -298,7 +333,7 @@ if is_basket_kiosk:
     )
     if basket_done_count > 0:
         st.markdown(
-            f'<div class="task-card task-resolved" style="text-align:center;">🤝 عدد الطلاب المتعاونين اليوم: <b>{basket_done_count}</b> — شكراً لوعيكم!</div>',
+            f'<div class="task-card task-resolved" style="text-align:center;">🤝 عدد الطلاب المتعاونين: <b>{basket_done_count}</b> — شكراً لوعيكم!</div>',
             unsafe_allow_html=True,
         )
     if st.session_state.get("kiosk_done_msg"):
@@ -363,7 +398,6 @@ def format_category_by_floor(items: list[dict]) -> str:
 
 
 def get_unvisited_in_floor(flr_code: str, room_idx: dict) -> list[str]:
-    """إرجاع قائمة الغرف البيضاء (التي لم تُفحص ولم تُسجّل مقفلة) في الدور."""
     max_r = FLOORS[flr_code]["count"]
     return [str(int(flr_code) * 100 + i) for i in range(1, max_r + 1) if str(int(flr_code) * 100 + i) not in room_idx]
 
@@ -412,13 +446,15 @@ def get_room_status_summary(room_num: str, room_idx: dict) -> tuple[str, bool]:
         if f["state"] == ST_LOCKED:
             statuses.append("🔒 مقفلة (مررت عليها)")
         elif f["state"] == ST_DONE:
-            statuses.append("☑️ ضبطت (تم)")
+            rem_d = max(1, CLEAN_RESET_DAYS - days_since(f.get("ts", 0)))
+            statuses.append(f"☑️ ضبطت (تعود تلقائياً بعد {rem_d} يوم)")
         elif f["state"] == ST_BASKET:
             statuses.append(ST_BASKET)
         elif f["state"] == ST_COOKING:
             statuses.append("🍳 يطبخ (ينزّله في السبت)")
         elif f["cat"] == "نظيفة":
-            statuses.append("🌟 نظيفة")
+            rem_d = max(1, CLEAN_RESET_DAYS - days_since(f.get("ts", 0)))
+            statuses.append(f"🌟 نظيفة (تعود تلقائياً بعد {rem_d} يوم)")
         elif f["cat"] == "مبيد":
             statuses.append("🪲 دواء")
         else:
@@ -460,7 +496,6 @@ def build_operator_whatsapp(undelivered_pests: list[dict], open_repairs: list[di
 
 
 def build_supervisor_whatsapp(followups: list[dict], open_reps: list[dict], fixed_reps: list[dict], sup_label: str, kpi: dict) -> str:
-    # تجاهل الغرف المقفلة تماماً لكي لا تزحم التقرير
     valid_f = [f for f in followups if f["state"] != ST_LOCKED]
     active_f = [f for f in valid_f if f["state"] not in RESOLVED_STATES]
     cooking_w = [f for f in active_f if f["state"] == ST_COOKING]
@@ -539,7 +574,7 @@ def build_supervisor_whatsapp(followups: list[dict], open_reps: list[dict], fixe
 
 
 def advance_to_next_unvisited(current_room: str):
-    """الانتقال الذكي لأقرب غرفة بيضاء غير مفحوصة في نفس الدور (مناسب للدخول العشوائي)."""
+    """الانتقال الذكي لأقرب غرفة بيضاء غير مفحوصة في نفس الدور."""
     rc = short_room(current_room)
     if len(rc) < 3 or not rc.isdigit() or rc[0] not in FLOORS:
         return
@@ -549,7 +584,6 @@ def advance_to_next_unvisited(current_room: str):
 
     if unvisited:
         cur_n = int(rc)
-        # اختيار أقرب غرفة في الممر (وعند تساوي المسافة يفضل الرقم الأعلى)
         nearest = min(unvisited, key=lambda r: (abs(int(r) - cur_n), int(r) < cur_n))
         st.session_state["sel_room"] = nearest
         st.session_state["floor_done_msg"] = ""
@@ -570,7 +604,6 @@ def select_floor(f_code: str):
     st.session_state["sel_floor"] = f_code
     cur_idx = build_room_index(db["followups"], db["repairs"])
     unvisited = get_unvisited_in_floor(f_code, cur_idx)
-    # يفتح تلقائياً على أول غرفة غير مفحوصة في الدور الجديد
     st.session_state["sel_room"] = unvisited[0] if unvisited else f"{f_code}01"
     st.session_state["floor_done_msg"] = ""
 
@@ -581,6 +614,10 @@ def select_room(room_num: str):
     if len(rc) >= 3 and rc.isdigit() and rc[0] in FLOORS:
         st.session_state["sel_floor"] = rc[0]
     st.session_state["floor_done_msg"] = ""
+
+
+def toggle_show_hidden():
+    st.session_state["show_hidden"] = not st.session_state.get("show_hidden", False)
 
 
 def push_undo(action_obj: dict):
@@ -786,7 +823,7 @@ n_cols[1].button(f"2️⃣ المراجعة ({review_total_count})", key="nav_re
 n_cols[2].button("3️⃣ واتساب 📲", key="nav_whatsapp", on_click=set_tab, args=("whatsapp",), use_container_width=True)
 
 # ==============================================================================
-# الشاشة 1: الرادار العشوائي للغرف (1️⃣ الغرف)
+# الشاشة 1: الشبكة المتبخرة («تشك تشك») + الرادار العشوائي
 # ==============================================================================
 if cur_tab == "rooms":
     f_cols = st.columns(6)
@@ -795,44 +832,44 @@ if cur_tab == "rooms":
 
     flr_info = FLOORS[active_flr]
     room_count = flr_info["count"]
-    floor_rooms = [str(int(active_flr) * 100 + i) for i in range(1, room_count + 1)]
+    all_floor_rooms = [str(int(active_flr) * 100 + i) for i in range(1, room_count + 1)]
 
-    for r_start in range(0, room_count, 4):
-        g_cols = st.columns(4)
-        for c_i in range(4):
-            idx_rm = r_start + c_i
-            if idx_rm < room_count:
-                rm_num = floor_rooms[idx_rm]
-                g_cols[c_i].button(get_room_label(rm_num, room_index), key=f"rm_{rm_num}", on_click=select_room, args=(rm_num,), use_container_width=True)
+    hidden_rooms = [rm for rm in all_floor_rooms if is_room_vanished(rm, room_index)]
+    show_all = st.session_state.get("show_hidden", False)
+    visible_rooms = all_floor_rooms if show_all else [rm for rm in all_floor_rooms if rm not in hidden_rooms]
 
-    # شريط رادار هادئ يوضح الغرف المتبقية والمقفلة في الدور بدون إزعاج
+    if visible_rooms:
+        for r_start in range(0, len(visible_rooms), 4):
+            g_cols = st.columns(4)
+            for c_i in range(4):
+                idx_rm = r_start + c_i
+                if idx_rm < len(visible_rooms):
+                    rm_num = visible_rooms[idx_rm]
+                    g_cols[c_i].button(get_room_label(rm_num, room_index), key=f"rm_{rm_num}", on_click=select_room, args=(rm_num,), use_container_width=True)
+    else:
+        st.markdown(
+            f'<div class="done-banner">🎉 {flr_info["name"]} نظيف ومنجز بالكامل ({room_count}/{room_count}) — يعود تلقائياً بعد {CLEAN_RESET_DAYS} أيام!</div>',
+            unsafe_allow_html=True,
+        )
+
+    # شريط رادار هادئ يوضح الغرف المتبقية والمنجزة والمقفلة في الدور
     unvisited_flr = get_unvisited_in_floor(active_flr, room_index)
     locked_flr = get_locked_count_in_floor(active_flr, room_index)
     locked_txt = f" | 🔒 مقفلة: {locked_flr}" if locked_flr > 0 else ""
     st.markdown(
         f"""
         <div class="radar-bar">
-            <span>📍 {flr_info['name']}</span>
-            <span>⚪ متبقي: {len(unvisited_flr)} من {room_count}{locked_txt}</span>
+            <span>📍 {flr_info['name']} | ✅ منجزة: {len(hidden_rooms)}/{room_count}</span>
+            <span>⚪ متبقي: {len(unvisited_flr)}{locked_txt}</span>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
-    if st.session_state.get("floor_done_msg"):
+    if st.session_state.get("floor_done_msg") and visible_rooms:
         st.markdown(f'<div class="done-banner">{st.session_state["floor_done_msg"]}</div>', unsafe_allow_html=True)
 
-    # يظهر زر القفز فقط عند اقتراب انتهاء الدور (3 غرف متبقية أو أقل)
-    if 0 < len(unvisited_flr) <= 3 and active_rm not in unvisited_flr:
-        st.button(
-            f"🎯 باقي {len(unvisited_flr)} غرف في {flr_info['short']} — انتقل لغرفة {unvisited_flr[0]}",
-            key="btn_jump_rem",
-            on_click=select_room,
-            args=(unvisited_flr[0],),
-            use_container_width=True,
-        )
-
-    # عزل ذكي: إظهار سخانات الدور الحالي فقط (تتغير عند تغيير الدور)
+    # عزل ذكي: إظهار سخانات الدور الحالي فقط
     floor_cooking = [ch for ch in cooking_heaters if str(ch.get("room_code", "")).startswith(active_flr)]
     if floor_cooking:
         st.markdown(
@@ -859,7 +896,6 @@ if cur_tab == "rooms":
         unsafe_allow_html=True,
     )
 
-    # صف الإجراء الأسرع: نظيفة (رئيسي) + مقفلة (خفيف)
     top_act = st.columns([2.1, 1])
     with top_act[0]:
         st.button("🌟 نظيفة", key="b_star", on_click=record_daily, args=("نظيفة", "نظيفة"), use_container_width=True)
@@ -894,6 +930,11 @@ if cur_tab == "rooms":
         if rm_has_status:
             with ctrl_cols[ptr]:
                 st.button("🧹 مسح الغرفة", key="btn_clear_room", on_click=clear_room_status, args=(active_rm,), use_container_width=True)
+
+    # زر اختياري لإظهار أو إخفاء الغرف المنجزة في هذا الدور
+    if hidden_rooms:
+        toggle_lbl = f"🙈 إخفاء الغرف المنجزة ({len(hidden_rooms)})" if show_all else f"👁️ إظهار الغرف المنجزة ({len(hidden_rooms)})"
+        st.button(toggle_lbl, key="btn_toggle_hidden", on_click=toggle_show_hidden, use_container_width=True)
 
 # ==============================================================================
 # الشاشة 2: المراجعة (2️⃣ المراجعة)
@@ -987,7 +1028,7 @@ elif cur_tab == "review":
             with c1:
                 if st.button("✅ تم (ضبطت)", key=f"chk_ok_{f['id']}", use_container_width=True):
                     with db["lock"]:
-                        f["state"], f["checked_at"], f["not_done"] = ST_DONE, now_str(), False
+                        f["state"], f["ts"], f["checked_at"], f["not_done"] = ST_DONE, time.time(), now_str(), False
                         save_db()
                     st.rerun()
             with c2:
