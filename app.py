@@ -8,7 +8,7 @@ import uuid
 import streamlit as st
 
 # ==============================================================================
-# 1. الإعدادات وخريطة السكن (90 غرفة)
+# 1. الإعدادات وخريطة السكن (M2: 101-107 | M: 201-207 | د1-د4: 19 غرفة)
 # ==============================================================================
 KSA_TZ = timezone(timedelta(hours=3))
 LOCATION_TAG = "سكن جامعة 3"
@@ -48,14 +48,26 @@ if "sel_floor" not in st.session_state:
     st.session_state["sel_floor"] = "1"
 if "sel_room" not in st.session_state:
     st.session_state["sel_room"] = "101"
+if "active_tab" not in st.session_state:
+    st.session_state["active_tab"] = "rooms"
 if "undo_stack" not in st.session_state:
     st.session_state["undo_stack"] = []
 
 active_flr = st.session_state["sel_floor"]
 active_rm = st.session_state["sel_room"]
+cur_tab = st.session_state["active_tab"]
+
+# التحقق هل الرابط مفتوح من ملصق "سبت المُسلّم" (?basket=1) لتسجيل الطالب ذاتياً
+is_basket_kiosk = False
+try:
+    q_val = st.query_params.get("basket", "")
+    if str(q_val) == "1":
+        is_basket_kiosk = True
+except Exception:
+    pass
 
 # ==============================================================================
-# 2. التصميم البصري فائق البساطة (أزرار كبيرة + ألوان واضحة + بدون تشتيت)
+# 2. التصميم البصري فائق البساطة
 # ==============================================================================
 st.markdown(
     f"""
@@ -73,7 +85,7 @@ html, body, .stApp {{
 }}
 
 .block-container {{
-    max-width: 430px !important;
+    max-width: 435px !important;
     width: 100% !important;
     padding: 0.35rem 0.6rem 2rem 0.6rem !important;
     margin: 0 auto !important;
@@ -95,12 +107,12 @@ div[data-testid="stHorizontalBlock"] > div[data-testid="column"] {{
 
 div.stButton {{ width: 100% !important; }}
 div.stButton > button {{
-    height: 56px !important;
+    height: 54px !important;
     width: 100% !important;
     padding: 0 4px !important;
-    font-size: 1.05em !important;
+    font-size: 1.01em !important;
     font-weight: 900 !important;
-    border-radius: 15px !important;
+    border-radius: 14px !important;
     margin-bottom: 4px !important;
     background: #161f30 !important;
     color: #f8fafc !important;
@@ -111,23 +123,37 @@ div.stButton > button:active {{
     transform: scale(0.95) !important;
 }}
 
-/* شريط الأدوار */
-div[class*="st-key-flr_"] button {{
-    height: 42px !important;
-    font-size: 0.92em !important;
-    border-radius: 11px !important;
+/* شريط التنقل العلوي الثابت */
+div[class*="st-key-nav_"] button {{
+    height: 46px !important;
+    font-size: 0.94em !important;
+    border-radius: 12px !important;
     background: #111827 !important;
+    border: 1.5px solid rgba(255, 255, 255, 0.14) !important;
 }}
-div.st-key-flr_{active_flr} button {{
+div.st-key-nav_{cur_tab} button {{
     background: #10b981 !important;
     color: #022c22 !important;
     border-color: #10b981 !important;
 }}
 
+/* شريط الأدوار */
+div[class*="st-key-flr_"] button {{
+    height: 41px !important;
+    font-size: 0.91em !important;
+    border-radius: 11px !important;
+    background: #111827 !important;
+}}
+div.st-key-flr_{active_flr} button {{
+    background: #0ea5e9 !important;
+    color: #082f49 !important;
+    border-color: #38bdf8 !important;
+}}
+
 /* شبكة الغرف */
 div[class*="st-key-rm_"] button {{
-    height: 42px !important;
-    font-size: 0.92em !important;
+    height: 41px !important;
+    font-size: 0.9em !important;
     border-radius: 11px !important;
     background: #111827 !important;
 }}
@@ -137,83 +163,95 @@ div.st-key-rm_{active_rm} button {{
     color: #ecfdf5 !important;
 }}
 
-/* زر نظيفة (أخضر ضخم) */
+/* زر نظيفة الضخم */
 div.st-key-b_star button {{
-    height: 60px !important;
-    font-size: 1.2em !important;
+    height: 58px !important;
+    font-size: 1.18em !important;
     background: rgba(16, 185, 129, 0.22) !important;
     border: 2.5px solid #10b981 !important;
     color: #6ee7b7 !important;
 }}
 
-/* أزرار سخان ونظافة (برتقالي) */
+/* زر يطبخ (ينزّله في السبت) */
+div.st-key-b_drop_heater button {{
+    background: rgba(234, 179, 8, 0.2) !important;
+    border-color: #eab308 !important;
+    color: #fef08a !important;
+}}
+
+/* أزرار سخان ونظافة */
 div.st-key-b_heater button, div.st-key-b_clean button, div.st-key-b_both button {{
-    background: rgba(245, 158, 11, 0.18) !important;
-    border-color: rgba(251, 191, 36, 0.6) !important;
+    background: rgba(245, 158, 11, 0.16) !important;
+    border-color: rgba(251, 191, 36, 0.55) !important;
     color: #fde68a !important;
 }}
 
-/* زر دواء (بنفسجي) */
+/* زر دواء */
 div.st-key-b_pest button {{
+    height: 50px !important;
     background: rgba(168, 85, 247, 0.2) !important;
     border-color: rgba(192, 132, 252, 0.65) !important;
     color: #e9d5ff !important;
 }}
 
-/* أزرار صيانة (أزرق) */
+/* أزرار صيانة */
 div.st-key-m_ac button, div.st-key-m_leak button, div.st-key-m_elec button {{
-    height: 48px !important;
-    font-size: 0.95em !important;
+    height: 47px !important;
+    font-size: 0.94em !important;
     background: rgba(14, 165, 233, 0.16) !important;
     border-color: rgba(56, 189, 248, 0.5) !important;
     color: #bae6fd !important;
 }}
 
+/* أزرار استلام السخان الفورية في الشاشة الرئيسية وفي شاشة السبت */
+div[class*="st-key-quick_drop_"] button,
+div[class*="st-key-kiosk_drop_"] button {{
+    height: 54px !important;
+    background: rgba(16, 185, 129, 0.22) !important;
+    border: 2px solid #10b981 !important;
+    color: #6ee7b7 !important;
+    font-size: 1.02em !important;
+}}
+
 /* زر الرجوع وزر مسح الغرفة */
 div.st-key-btn_undo button {{
-    height: 48px !important;
+    height: 46px !important;
     background: rgba(244, 63, 94, 0.18) !important;
     border: 1.5px solid #f43f5e !important;
     color: #fda4af !important;
 }}
 div.st-key-btn_clear_room button {{
-    height: 48px !important;
+    height: 46px !important;
     background: rgba(148, 163, 184, 0.16) !important;
     border: 1.5px solid #94a3b8 !important;
     color: #e2e8f0 !important;
 }}
 
-/* زر التذكير بالغرفة المنسية */
 div.st-key-btn_jump_missed button {{
-    height: 46px !important;
+    height: 45px !important;
     background: rgba(245, 158, 11, 0.22) !important;
     border: 2px solid #fbbf24 !important;
     color: #fef08a !important;
 }}
 
-/* أزرار الصح والخطأ في المراجعة */
+/* أزرار الصح والخطأ في شاشة المراجعة */
 div[class*="st-key-deliv_ok_"] button,
-div[class*="st-key-chk_ok_"] button {{
-    height: 54px !important;
-    background: rgba(16, 185, 129, 0.22) !important;
+div[class*="st-key-chk_ok_"] button,
+div[class*="st-key-drop_ok_"] button {{
+    height: 52px !important;
+    background: rgba(16, 185, 129, 0.24) !important;
     border: 2px solid #10b981 !important;
     color: #6ee7b7 !important;
-    font-size: 1.05em !important;
+    font-size: 1.02em !important;
 }}
 div[class*="st-key-deliv_no_"] button,
-div[class*="st-key-chk_no_"] button {{
-    height: 54px !important;
+div[class*="st-key-chk_no_"] button,
+div[class*="st-key-drop_no_"] button {{
+    height: 52px !important;
     background: rgba(244, 63, 94, 0.18) !important;
     border: 2px solid rgba(244, 63, 94, 0.6) !important;
     color: #fda4af !important;
-    font-size: 1.05em !important;
-}}
-
-button[data-baseweb="tab"] {{
-    flex: 1 !important;
-    justify-content: center !important;
-    font-weight: 900 !important;
-    font-size: 0.96em !important;
+    font-size: 1.02em !important;
 }}
 
 .top-bar {{
@@ -223,27 +261,27 @@ button[data-baseweb="tab"] {{
     background: #111827;
     border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: 12px;
-    padding: 8px 12px;
+    padding: 7px 12px;
     margin-bottom: 6px;
     font-weight: 900;
-    font-size: 0.92em;
+    font-size: 0.9em;
 }}
 
 .room-hero {{
     background: linear-gradient(135deg, #064e3b 0%, #0f172a 100%);
     border: 2.5px solid #10b981;
     border-radius: 16px;
-    padding: 10px;
+    padding: 9px 10px;
     margin: 5px 0 6px 0;
     text-align: center;
 }}
 .room-hero-big {{
-    font-size: 1.45em;
+    font-size: 1.4em;
     font-weight: 900;
     color: #ecfdf5;
 }}
 .room-hero-sub {{
-    font-size: 0.88em;
+    font-size: 0.86em;
     color: #a7f3d0;
     margin-top: 2px;
     font-weight: 800;
@@ -253,7 +291,7 @@ button[data-baseweb="tab"] {{
     background: rgba(16, 185, 129, 0.22);
     border: 2px solid #34d399;
     border-radius: 13px;
-    padding: 10px;
+    padding: 12px;
     margin: 6px 0;
     text-align: center;
     font-weight: 900;
@@ -268,7 +306,7 @@ button[data-baseweb="tab"] {{
     padding: 10px 12px;
     margin-top: 6px;
     margin-bottom: 4px;
-    font-size: 0.98em;
+    font-size: 0.96em;
 }}
 .task-due {{
     background: rgba(245, 158, 11, 0.18) !important;
@@ -281,6 +319,11 @@ button[data-baseweb="tab"] {{
 .task-worker {{
     background: rgba(168, 85, 247, 0.15) !important;
     border: 2px solid rgba(192, 132, 252, 0.55) !important;
+}}
+.task-resolved {{
+    background: rgba(16, 185, 129, 0.14) !important;
+    border: 1.5px solid #10b981 !important;
+    color: #a7f3d0 !important;
 }}
 
 .wa-btn {{
@@ -389,8 +432,59 @@ def short_room(raw: str) -> str:
     return digits if digits else clean
 
 
+def mark_heater_in_basket(item_id: str):
+    """اعتماد وضع السخان في سبت المُسلّم بلمسة واحدة (سواء من الطالب أو المشرف)"""
+    with db["lock"]:
+        for f in db["followups"]:
+            if f["id"] == item_id:
+                f["state"] = "📥 في سبت المُسلّم ✅"
+                f["checked_at"] = now_str()
+                save_db()
+                break
+
+
+# ==============================================================================
+# وضع «سَبَت المُسَلَّم» الذاتي (?basket=1) — للطالب بدون أخذ ID وبدون تعب المشرف
+# ==============================================================================
+if is_basket_kiosk:
+    waiting_list = [f for f in db["followups"] if f["state"] == "🍳 يطبخ — ينزّله في السبت"]
+    st.markdown(
+        f"""
+        <div class="room-hero">
+            <div class="room-hero-big">📥 سَبَت المُسَلَّم — {LOCATION_TAG}</div>
+            <div class="room-hero-sub">ضع السخان داخل السبت ثم المس رقم غرفتك بالأسفل</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    if st.session_state.get("kiosk_done_msg"):
+        st.markdown(
+            f'<div class="done-banner">{st.session_state.pop("kiosk_done_msg")}</div>',
+            unsafe_allow_html=True,
+        )
+
+    if not waiting_list:
+        st.markdown(
+            '<div class="task-card" style="text-align:center;">لا توجد سخانات مطلوبة للتسليم حالياً ✅</div>',
+            unsafe_allow_html=True,
+        )
+    else:
+        for item in waiting_list:
+            if st.button(
+                f"📥 {item['loc']} — حطيت السخان في السبت ✅",
+                key=f"kiosk_drop_{item['id']}",
+                use_container_width=True,
+            ):
+                mark_heater_in_basket(item["id"])
+                st.session_state["kiosk_done_msg"] = f"✅ تم تسجيل تسليم سخان {item['loc']} بنجاح — شكراً لتعاونك!"
+                st.rerun()
+    st.stop()
+
+
+# ==============================================================================
+# 4. دوال التجميع والرسائل والخريطة
+# ==============================================================================
 def compress_room_ranges(codes: list[str]) -> str:
-    """ضغط الأرقام المتتالية (301..305 -> 301 إلى 305) لاختصار رسائل واتساب"""
     nums = sorted({int(c) for c in codes if str(c).isdigit()})
     others = list(dict.fromkeys([str(c) for c in codes if not str(c).isdigit()]))
     parts = []
@@ -416,7 +510,6 @@ def compress_room_ranges(codes: list[str]) -> str:
 
 
 def format_category_by_floor(items: list[dict]) -> str:
-    """تجميع الغرف حسب الدور مع إظهار التكرار (×2) إن وجد"""
     if not items:
         return ""
     by_flr = {f_code: [] for f_code in FLOORS}
@@ -425,11 +518,11 @@ def format_category_by_floor(items: list[dict]) -> str:
     for it in items:
         rc = str(it.get("room_code", ""))
         cnt = it.get("count", 1)
-        label = f"{rc} (×{cnt})" if cnt > 1 else rc
+        label = f"{rc} (مرّة {cnt})" if cnt > 1 else rc
         if len(rc) >= 3 and rc[0] in FLOORS and rc.isdigit():
             by_flr[rc[0]].append((rc, cnt, label))
         else:
-            others.append(f"{it['loc']} (×{cnt})" if cnt > 1 else it["loc"])
+            others.append(f"{it['loc']} (مرّة {cnt})" if cnt > 1 else it["loc"])
 
     lines = []
     for f_code, f_info in FLOORS.items():
@@ -457,7 +550,6 @@ def get_recorded_room_codes() -> set[str]:
 
 
 def get_first_skipped_behind(flr_code: str, cur_room: str) -> str:
-    """يبحث فقط في الغرف التي تجاوزتها خلفك في نفس الدور؛ وإذا لم تتجاوز شيئاً لا يظهر"""
     digits = "".join(filter(str.isdigit, str(cur_room)))
     if len(digits) < 3 or not digits.startswith(flr_code):
         return ""
@@ -475,7 +567,6 @@ def get_first_skipped_behind(flr_code: str, cur_room: str) -> str:
 
 
 def build_operator_whatsapp(undelivered_pests: list[dict], open_repairs: list[dict]) -> str:
-    """رسالة واضحة للمشغل بالعربي والأوردو في أقل عدد أسطر"""
     sup_label = SUPERVISOR_NAME.strip() or "فارس العصيمي"
     lines = [
         "السلام عليكم ورحمة الله وبركاته 🌹",
@@ -514,42 +605,46 @@ def build_supervisor_whatsapp(
     fixed_reps: list[dict],
     sup_label: str,
 ) -> str:
-    """تقرير واتساب صافي ومباشر: يوضح هنا سخان، هنا نظافة، وما يحتاج مراجعة بأقل كلام"""
-    active_f = [
-        f for f in all_followups if f["state"] not in ["تم ✅", "غرفة نظيفة (تخطي) 🌟"]
+    resolved_states = [
+        "تم ✅",
+        "📥 في سبت المُسلّم ✅",
+        "غرفة نظيفة (تخطي) 🌟",
     ]
+    active_f = [f for f in all_followups if f["state"] not in resolved_states]
+
+    cooking_waiting = [f for f in active_f if f["state"] == "🍳 يطبخ — ينزّله في السبت"]
     heater_recs = [f for f in active_f if f["cat"] == "سحب سخان"]
     clean_recs = [f for f in active_f if f["cat"] == "إنذار نظافة"]
     both_recs = [f for f in active_f if f["cat"] == "سخان ونظافة"]
     pest_recs = [f for f in active_f if f["cat"] == "مبيد"]
-    done_recs = [f for f in all_followups if f["state"] == "تم ✅"]
+
+    done_clean_recs = [f for f in all_followups if f["state"] == "تم ✅"]
+    in_basket_recs = [f for f in all_followups if f["state"] == "📥 في سبت المُسلّم ✅"]
     star_recs = [f for f in all_followups if f["cat"] == "نظيفة"]
 
-    # الحساب الذكي
     total_checked_rooms = len(set(f["loc"] for f in all_followups))
-    clean_rooms_count = len(set(f["loc"] for f in all_followups if f["cat"] == "نظيفة" or f["state"] == "تم ✅"))
-    clean_pct = round((clean_rooms_count / total_checked_rooms) * 100) if total_checked_rooms else 0
-    due_now = [f for f in active_f if f["state"] == "بانتظار التشيك" and days_since(f.get("ts", 0)) >= CHECK_CYCLE_DAYS]
+    compliant_rooms = len(set(f["loc"] for f in all_followups if f["state"] in resolved_states))
+    clean_pct = round((compliant_rooms / total_checked_rooms) * 100) if total_checked_rooms else 0
 
     lines = [
         "السلام عليكم ورحمة الله وبركاته 🌹",
         f"🏢 *{LOCATION_TAG}* — المشرف: *{sup_label}*",
         f"📅 {now_str()}",
-        f"📊 *الخلاصة:* فحصنا *{total_checked_rooms}* من {TOTAL_ROOMS} غرفة | الالتزام: *{clean_pct}%* | للمراجعة: *{len(active_f)}*",
+        f"📊 *الخلاصة:* فحصنا *{total_checked_rooms}* من {TOTAL_ROOMS} غرفة | الالتزام: *{clean_pct}%* | قيد المتابعة: *{len(active_f)}*",
     ]
 
-    if due_now:
-        due_codes = compress_room_ranges([str(x.get("room_code", x["loc"])) for x in due_now])
-        lines.append(f"\n🔔 *تحتاج مراجعة اليوم (مرّ 3 أيام — {len(due_now)}):*\n  • {due_codes}")
+    if cooking_waiting:
+        cook_txt = compress_room_ranges([str(x.get("room_code", x["loc"])) for x in cooking_waiting])
+        lines.append(f"\n🍳 *يطبخ وقت الجولة (بانتظار وضعه في سبت المُسلّم — {len(cooking_waiting)}):*\n  • {cook_txt}")
 
     if heater_recs:
-        lines.append(f"\n🔌 *هنا سخان — للمراجعة ({len(heater_recs)}):*\n{format_category_by_floor(heater_recs)}")
+        lines.append(f"\n🔌 *سحب سخان — للمراجعة ({len(heater_recs)}):*\n{format_category_by_floor(heater_recs)}")
 
     if clean_recs:
-        lines.append(f"\n🗑️ *هنا نظافة — للمراجعة ({len(clean_recs)}):*\n{format_category_by_floor(clean_recs)}")
+        lines.append(f"\n🗑️ *إنذار نظافة — للمراجعة ({len(clean_recs)}):*\n{format_category_by_floor(clean_recs)}")
 
     if both_recs:
-        lines.append(f"\n⚠️ *هنا سخان ونظافة — للمراجعة ({len(both_recs)}):*\n{format_category_by_floor(both_recs)}")
+        lines.append(f"\n⚠️ *سخان ونظافة — للمراجعة ({len(both_recs)}):*\n{format_category_by_floor(both_recs)}")
 
     if pest_recs:
         wait_p = [p for p in pest_recs if "بانتظار" in p["state"] or "لم يُسلّم" in p["state"]]
@@ -564,9 +659,13 @@ def build_supervisor_whatsapp(
         maint_txt = "، ".join([f"{r.get('room_code', r['loc'])} ({r['item']})" for r in open_reps])
         lines.append(f"\n🛠️ *صيانة مفتوحة ({len(open_reps)}):*\n  • {maint_txt}")
 
-    if done_recs:
-        done_txt = compress_room_ranges([str(x.get("room_code", x["loc"])) for x in done_recs])
-        lines.append(f"\n✅ *تمت المراجعة والوضع سليم ({len(done_recs)}):*\n  • {done_txt}")
+    if in_basket_recs:
+        basket_txt = compress_room_ranges([str(x.get("room_code", x["loc"])) for x in in_basket_recs])
+        lines.append(f"\n📥 *تم تسليم السخان في سبت المُسلّم ({len(in_basket_recs)}):*\n  • {basket_txt}")
+
+    if done_clean_recs:
+        done_txt = compress_room_ranges([str(x.get("room_code", x["loc"])) for x in done_clean_recs])
+        lines.append(f"\n✅ *غرف ضبطت وصارت نظيفة — تم التشيك ({len(done_clean_recs)}):*\n  • {done_txt}")
 
     if star_recs:
         clean_flr_lines = []
@@ -583,7 +682,7 @@ def build_supervisor_whatsapp(
             else:
                 clean_flr_lines.append(f"  • {f_info['name']}: {compress_room_ranges(c_codes)}")
         if clean_flr_lines:
-            lines.append(f"\n🌟 *الغرف النظيفة ({len(set(x['loc'] for x in star_recs))}):*")
+            lines.append(f"\n🌟 *الغرف النظيفة في الجولة ({len(set(x['loc'] for x in star_recs))}):*")
             lines.extend(clean_flr_lines)
 
     if fixed_reps:
@@ -603,13 +702,17 @@ def get_room_status_summary(room_num: str) -> tuple[str, bool]:
         if f["loc"] == loc:
             has_active = True
             if f["state"] == "تم ✅":
-                statuses.append("☑️ سليمة")
+                statuses.append("☑️ ضبطت (تم)")
+            elif f["state"] == "📥 في سبت المُسلّم ✅":
+                statuses.append("📥 في سبت المُسلّم ✅")
+            elif f["state"] == "🍳 يطبخ — ينزّله في السبت":
+                statuses.append("🍳 يطبخ (ينزّله في السبت)")
             elif f["cat"] == "نظيفة":
                 statuses.append("🌟 نظيفة")
             elif f["cat"] == "مبيد":
                 statuses.append("🪲 دواء")
             else:
-                rep_s = f" ×{f['count']}" if f.get("count", 1) > 1 else ""
+                rep_s = f" (مرّة {f['count']})" if f.get("count", 1) > 1 else ""
                 statuses.append(f"🟠 {f['detail']}{rep_s}")
             break
 
@@ -627,8 +730,10 @@ def get_room_label(room_num: str) -> str:
     loc = format_room(room_num)
     for f in reversed(db["followups"]):
         if f["loc"] == loc:
-            if f["state"] == "تم ✅":
+            if f["state"] in ["تم ✅", "📥 في سبت المُسلّم ✅"]:
                 return f"☑️ {room_num}"
+            if f["state"] == "🍳 يطبخ — ينزّله في السبت":
+                return f"🍳 {room_num}"
             if f.get("not_done") or f.get("count", 1) >= 2:
                 return f"❗ {room_num}"
             if f["cat"] == "نظيفة":
@@ -657,6 +762,10 @@ def advance_to_next_room(current_room: str):
             )
 
 
+def set_tab(tab_name: str):
+    st.session_state["active_tab"] = tab_name
+
+
 def select_floor(f_code: str):
     st.session_state["sel_floor"] = f_code
     st.session_state["sel_room"] = f"{f_code}01"
@@ -679,7 +788,7 @@ def push_undo(action_obj: dict):
 
 
 # ==============================================================================
-# 4. دوال التسجيل والمسح والتراجع المتعدد
+# 5. دوال التسجيل والمسح والتراجع المتعدد
 # ==============================================================================
 def record_daily(cat: str, label: str):
     raw_room = st.session_state.get("sel_room", "").strip()
@@ -691,12 +800,14 @@ def record_daily(cat: str, label: str):
     now_ep = time.time()
     is_star = cat == "نظيفة"
     is_pest = cat == "مبيد"
+    is_drop = cat == "تنزيل سخان"
 
     with db["lock"]:
         existing_idx = None
         for idx, f in enumerate(db["followups"]):
             if f["loc"] == loc and f["state"] in [
                 "بانتظار التشيك",
+                "🍳 يطبخ — ينزّله في السبت",
                 "📦 بانتظار تسليم المبيد",
                 "⚠️ لم يُسلّم المبيد بعد",
                 "غرفة نظيفة (تخطي) 🌟",
@@ -722,6 +833,9 @@ def record_daily(cat: str, label: str):
         if is_pest:
             init_state = "📦 بانتظار تسليم المبيد"
             detail_txt = "دواء حشرات"
+        elif is_drop:
+            init_state = "🍳 يطبخ — ينزّله في السبت"
+            detail_txt = "سخان (يخلص طبخ وينزّله في السبت)"
         elif is_star:
             init_state = "غرفة نظيفة (تخطي) 🌟"
             detail_txt = "نظيفة"
@@ -741,7 +855,7 @@ def record_daily(cat: str, label: str):
             "ts": now_ep,
             "state": init_state,
             "count": cnt,
-            "not_done": cnt >= 2 and not is_star and not is_pest,
+            "not_done": cnt >= 2 and not is_star and not is_pest and not is_drop,
         })
         db["followups"] = db["followups"][-MAX_RECORDS:]
         save_db()
@@ -873,35 +987,42 @@ def undo_multi():
 
 
 # ==============================================================================
-# 5. الواجهة (3 خطوات واضحة لعمر 5 سنوات — بدون أي تشتيت)
+# 6. الحسابات والشريط العلوي الثابت
 # ==============================================================================
 open_reps = [r for r in db["repairs"] if r["status"] == "مفتوح"]
 fixed_reps = [r for r in db["repairs"] if r["status"] == "تم الإصلاح"]
+cooking_heaters = [f for f in db["followups"] if f["state"] == "🍳 يطبخ — ينزّله في السبت"]
 undelivered_pests = [
     f for f in db["followups"] if f["state"] in ["📦 بانتظار تسليم المبيد", "⚠️ لم يُسلّم المبيد بعد"]
 ]
 pending_checks = [f for f in db["followups"] if f["state"] == "بانتظار التشيك"]
+resolved_today = [
+    f for f in db["followups"] if f["state"] in ["تم ✅", "📥 في سبت المُسلّم ✅"]
+]
+
 worker_basket_count = len(undelivered_pests) + len(open_reps)
+review_total_count = len(cooking_heaters) + worker_basket_count + len(pending_checks)
 undo_len = len(st.session_state.get("undo_stack", []))
 
 st.markdown(
     f"""
     <div class="top-bar">
         <span>🏢 {LOCATION_TAG}</span>
-        <span>🔍 للمراجعة: {len(pending_checks)} &nbsp;|&nbsp; 👷 للمشغل: {worker_basket_count}</span>
+        <span>🔍 للمراجعة: {review_total_count} &nbsp;|&nbsp; ✅ تم: {len(resolved_today)}</span>
     </div>
     """,
     unsafe_allow_html=True,
 )
 
-tab1, tab2, tab3 = st.tabs([
-    "1️⃣ الغرف",
-    f"2️⃣ المراجعة ({worker_basket_count + len(pending_checks)})",
-    "3️⃣ واتساب 📲",
-])
+n_cols = st.columns(3)
+n_cols[0].button("1️⃣ الغرف", key="nav_rooms", on_click=set_tab, args=("rooms",), use_container_width=True)
+n_cols[1].button(f"2️⃣ المراجعة ({review_total_count})", key="nav_review", on_click=set_tab, args=("review",), use_container_width=True)
+n_cols[2].button("3️⃣ واتساب 📲", key="nav_whatsapp", on_click=set_tab, args=("whatsapp",), use_container_width=True)
 
-# --- الخطوة 1: شاشة التلوين البسيطة ---
-with tab1:
+# ==============================================================================
+# الشاشة 1: تلوين الغرف (1️⃣ الغرف)
+# ==============================================================================
+if cur_tab == "rooms":
     f_cols = st.columns(6)
     for idx, (f_code, f_info) in enumerate(FLOORS.items()):
         f_cols[idx].button(
@@ -936,7 +1057,6 @@ with tab1:
             unsafe_allow_html=True,
         )
 
-    # يظهر فقط إذا تجاوزت غرفة خلفك بدون تسجيل (ولا يذكّرك بالغرف التي أمامك)
     first_skipped = get_first_skipped_behind(active_flr, active_rm)
     if first_skipped:
         st.button(
@@ -947,7 +1067,19 @@ with tab1:
             use_container_width=True,
         )
 
-    # بطاقة الغرفة الحالية بحجم واضح
+    # شريط سريع لسبت المُسلّم في نفس الشاشة: إذا شفت السخان في السبت تحت تلمسه فوراً بدون ما تغيّر الصفحة
+    if cooking_heaters:
+        q_cols = st.columns(min(3, len(cooking_heaters)))
+        for idx, ch in enumerate(cooking_heaters[:3]):
+            with q_cols[idx]:
+                if st.button(
+                    f"📥 {ch['room_code']} بالسبت",
+                    key=f"quick_drop_{ch['id']}",
+                    use_container_width=True,
+                ):
+                    mark_heater_in_basket(ch["id"])
+                    st.rerun()
+
     rm_status_txt, rm_has_status = get_room_status_summary(active_rm)
     st.markdown(
         f"""
@@ -959,7 +1091,6 @@ with tab1:
         unsafe_allow_html=True,
     )
 
-    # زر نظيفة الضخم
     st.button(
         "🌟 نظيفة",
         key="b_star",
@@ -968,16 +1099,22 @@ with tab1:
         use_container_width=True,
     )
 
-    # أزرار سخان ونظافة ودواء
     c1, c2 = st.columns(2)
     with c1:
-        st.button("🔌 سخان", key="b_heater", on_click=record_daily, args=("سحب سخان", "سخان"), use_container_width=True)
-        st.button("⚠️ سخان + نظافة", key="b_both", on_click=record_daily, args=("سخان ونظافة", "سخان ونظافة"), use_container_width=True)
-    with c2:
+        st.button("🍳 يطبخ (سبت المُسلّم)", key="b_drop_heater", on_click=record_daily, args=("تنزيل سخان", "سخان (يخلص طبخ وينزّله في السبت)"), use_container_width=True)
         st.button("🗑️ نظافة", key="b_clean", on_click=record_daily, args=("إنذار نظافة", "نظافة"), use_container_width=True)
-        st.button("🪲 دواء", key="b_pest", on_click=record_daily, args=("مبيد", "دواء"), use_container_width=True)
+    with c2:
+        st.button("🔌 سحب سخان", key="b_heater", on_click=record_daily, args=("سحب سخان", "سحب سخان"), use_container_width=True)
+        st.button("⚠️ سخان + نظافة", key="b_both", on_click=record_daily, args=("سخان ونظافة", "سخان ونظافة"), use_container_width=True)
 
-    # أزرار الصيانة الثلاثة
+    st.button(
+        "🪲 دواء حشرات",
+        key="b_pest",
+        on_click=record_daily,
+        args=("مبيد", "دواء"),
+        use_container_width=True,
+    )
+
     m1, m2, m3 = st.columns(3)
     with m1:
         st.button("❄️ مكيف", key="m_ac", on_click=record_maint, args=("المكيف",), use_container_width=True)
@@ -986,7 +1123,6 @@ with tab1:
     with m3:
         st.button("⚡ كهرباء", key="m_elec", on_click=record_maint, args=("كهرباء / فيش",), use_container_width=True)
 
-    # زر الرجوع وزر مسح الغرفة (تظهر عند الحاجة فقط)
     if undo_len > 0 or rm_has_status:
         ctrl_cols = st.columns(2 if (undo_len > 0 and rm_has_status) else 1)
         ptr = 0
@@ -998,14 +1134,44 @@ with tab1:
             with ctrl_cols[ptr]:
                 st.button("🧹 مسح الغرفة", key="btn_clear_room", on_click=clear_room_status, args=(active_rm,), use_container_width=True)
 
-# --- الخطوة 2: المراجعة (✅ تم / ❌ ما تم) ---
-with tab2:
-    if not undelivered_pests and not open_reps and not pending_checks:
+# ==============================================================================
+# الشاشة 2: المراجعة (2️⃣ المراجعة)
+# ==============================================================================
+elif cur_tab == "review":
+    if not cooking_heaters and not undelivered_pests and not open_reps and not pending_checks and not resolved_today:
         st.markdown(
             '<div class="done-banner">🏆 ممتاز! لا توجد غرف تحتاج مراجعة الآن</div>',
             unsafe_allow_html=True,
         )
 
+    # 1. سخانات يطبخ أصحابها وقت الجولة (بدون أخذ ID)
+    if cooking_heaters:
+        st.markdown("##### 🍳 بانتظار وضعه في سبت المُسلّم (بدون ID)")
+        for dh in reversed(cooking_heaters):
+            st.markdown(
+                f"<div class='task-card task-due'><b>🍳 {dh['loc']}</b> — كان يطبخ (ينزّله في السبت تحت)</div>",
+                unsafe_allow_html=True,
+            )
+            dh1, dh2 = st.columns(2)
+            with dh1:
+                if st.button("📥 حطّه بالسبت ✅", key=f"drop_ok_{dh['id']}", use_container_width=True):
+                    mark_heater_in_basket(dh["id"])
+                    st.rerun()
+            with dh2:
+                if st.button("❌ ما نزّله", key=f"drop_no_{dh['id']}", use_container_width=True):
+                    with db["lock"]:
+                        dh["cat"] = "سحب سخان"
+                        dh["detail"] = "سحب سخان (ما نزّله في السبت)"
+                        dh["state"] = "بانتظار التشيك"
+                        hk = f"{dh['loc']}_سحب سخان"
+                        db["history"][hk] = db["history"].get(hk, 1) + 1
+                        dh["count"] = db["history"][hk]
+                        dh["not_done"] = True
+                        dh["ts"] = time.time()
+                        save_db()
+                    st.rerun()
+
+    # 2. عند المشغل (دواء حشرات وصيانة)
     if undelivered_pests or open_reps:
         st.markdown("##### 👷 عند المشغل (هل وصل الدواء / تصلّح العطل؟)")
         if len(undelivered_pests) >= 2:
@@ -1055,29 +1221,31 @@ with tab2:
                         save_db()
                     st.rerun()
 
+    # 3. مراجعة النظافة والسخانات
     if pending_checks:
-        st.markdown("##### 🔍 غرف تحتاج مراجعة (سخان / نظافة / دواء)")
+        st.markdown("##### 🔍 مراجعة النظافة والسخانات (كل 3 أيام)")
         sorted_checks = sorted(
             pending_checks,
-            key=lambda x: days_since(x.get("ts", 0)),
+            key=lambda x: (x.get("count", 1), days_since(x.get("ts", 0))),
             reverse=True,
         )
         for f in sorted_checks:
             d_passed = days_since(f.get("ts", 0))
+            cnt = f.get("count", 1)
             is_due = d_passed >= CHECK_CYCLE_DAYS
-            is_rep = f.get("not_done") or f.get("count", 1) >= 2
+            is_rep = f.get("not_done") or cnt >= 2
             card_cls = "task-card task-repeat" if is_rep else ("task-card task-due" if is_due else "task-card")
             age_badge = f"🔔 مرّ {d_passed} أيام (راجع الآن)" if is_due else f"⏳ مرّ {d_passed} يوم"
-            rep_badge = f" • ×{f['count']}" if f.get("count", 1) > 1 else ""
+            attempt_badge = f" • ❗ مرّة {cnt}" if cnt > 1 else " • مرّة 1"
 
             st.markdown(
-                f"<div class='{card_cls}'><b>{f['loc']}</b> — {f['detail']}{rep_badge}<br>"
+                f"<div class='{card_cls}'><b>{f['loc']}</b> — {f['detail']}{attempt_badge}<br>"
                 f"<small style='color:#fbbf24;'>{age_badge}</small></div>",
                 unsafe_allow_html=True,
             )
             c1, c2 = st.columns(2)
             with c1:
-                if st.button("✅ تم", key=f"chk_ok_{f['id']}", use_container_width=True):
+                if st.button("✅ تم (ضبطت)", key=f"chk_ok_{f['id']}", use_container_width=True):
                     with db["lock"]:
                         f["state"] = "تم ✅"
                         f["checked_at"] = now_str()
@@ -1096,8 +1264,20 @@ with tab2:
                         save_db()
                     st.rerun()
 
-# --- الخطوة 3: الإرسال للواتساب بلمسة واحدة ---
-with tab3:
+    # 4. قائمة الإنجازات الخضراء قدامك (تم، تم، تم)
+    if resolved_today:
+        st.markdown("---")
+        st.markdown(f"##### ✅ تم الإنجاز والمراجعة ({len(resolved_today)})")
+        for res in reversed(resolved_today):
+            st.markdown(
+                f"<div class='task-card task-resolved'>✅ <b>{res['loc']}</b> — {res['detail']} ({res['state']})</div>",
+                unsafe_allow_html=True,
+            )
+
+# ==============================================================================
+# الشاشة 3: الإرسال للواتساب (3️⃣ واتساب 📲)
+# ==============================================================================
+elif cur_tab == "whatsapp":
     sup_label = SUPERVISOR_NAME.strip() or "فارس العصيمي"
 
     if worker_basket_count > 0:
@@ -1121,13 +1301,22 @@ with tab3:
     with st.expander("👁️ قراءة التقرير قبل الإرسال"):
         st.text_area("التقرير:", value=sup_msg, height=220, label_visibility="collapsed")
 
+    with st.expander("📥 رابط ملصق سبت المُسلّم (لتسجيل الطالب ذاتياً بدون ID)"):
+        st.caption("أضف ?basket=1 في نهاية رابط موقعك وضعه في QR أو NFC على سلة التسليم تحت:")
+        st.code("https://رابط-تطبيقك.streamlit.app/?basket=1", language="text")
+
     if st.button("🌅 يوم جديد (احفظ الغرف اللي تحتاج مراجعة)", use_container_width=True):
         with db["lock"]:
             db["repairs"] = [r for r in db["repairs"] if r["status"] == "مفتوح"]
             db["followups"] = [
                 f
                 for f in db["followups"]
-                if f["state"] in ["بانتظار التشيك", "📦 بانتظار تسليم المبيد", "⚠️ لم يُسلّم المبيد بعد"]
+                if f["state"] in [
+                    "بانتظار التشيك",
+                    "🍳 يطبخ — ينزّله في السبت",
+                    "📦 بانتظار تسليم المبيد",
+                    "⚠️ لم يُسلّم المبيد بعد",
+                ]
             ]
             save_db()
         st.session_state["undo_stack"].clear()
