@@ -5,20 +5,22 @@ import os
 import threading
 import time
 import urllib.parse
+import urllib.request
 import uuid
 import streamlit as st
 
 # ==============================================================================
-# 1. الثوابت المركزية وخريطة السكن (عدّل مدة عودة الغرف من هنا)
+# 1. الثوابت المركزية وخريطة السكن (90 غرفة)
 # ==============================================================================
 KSA_TZ = timezone(timedelta(hours=3))
 LOCATION_TAG = "سكن جامعة 3"
 LOCATION_URDU = "یونیورسٹی ہاسٹل 3"
 SUPERVISOR_NAME = "فارس العصيمي"
 DATA_FILE = "sakan_u3_pro.json"
-MAX_RECORDS = 150
-CHECK_CYCLE_DAYS = 3       # مدة مراجعة المخالفات
-CLEAN_RESET_DAYS = 5       # عدد الأيام قبل أن تعود الغرفة النظيفة بيضاء تلقائياً (5 أو 6 أيام)
+CLOUD_DOC_ID = "sakan_u3_main"
+MAX_RECORDS = 200
+CHECK_CYCLE_DAYS = 3       # دورة مراجعة الملاحظات
+CLEAN_RESET_DAYS = 5       # مدة اختفاء الغرفة النظيفة قبل عودتها بيضاء تلقائياً
 
 # ثوابت الحالات
 ST_CLEAN = "غرفة نظيفة (تخطي) 🌟"
@@ -82,7 +84,7 @@ except Exception:
     pass
 
 # ==============================================================================
-# 2. التصميم البصري المدمج
+# 2. التصميم البصري المدمج (أقل ضغطات + وضوح تام)
 # ==============================================================================
 st.markdown(
     f"""
@@ -112,15 +114,24 @@ div[class*="st-key-flr_"] button {{ height: 41px !important; font-size: 0.91em !
 div.st-key-flr_{active_flr} button {{ background: #0ea5e9 !important; color: #082f49 !important; border-color: #38bdf8 !important; }}
 div[class*="st-key-rm_"] button {{ height: 41px !important; font-size: 0.9em !important; border-radius: 11px !important; background: #111827 !important; }}
 div.st-key-rm_{active_rm} button {{ border: 3px solid #10b981 !important; background: rgba(16, 185, 129, 0.28) !important; color: #ecfdf5 !important; }}
-div.st-key-b_star button {{ height: 58px !important; font-size: 1.15em !important; background: rgba(16, 185, 129, 0.22) !important; border: 2.5px solid #10b981 !important; color: #6ee7b7 !important; }}
-div.st-key-b_locked button {{ height: 58px !important; font-size: 0.98em !important; background: rgba(148, 163, 184, 0.16) !important; border: 2px solid #64748b !important; color: #cbd5e1 !important; }}
+
+/* زر نظيفة الضخم بعرض كامل */
+div.st-key-b_star button {{ height: 60px !important; font-size: 1.2em !important; background: rgba(16, 185, 129, 0.24) !important; border: 2.5px solid #10b981 !important; color: #6ee7b7 !important; }}
+
+/* زر الإنهاء الجماعي السريع */
+div.st-key-btn_batch_clean button {{ height: 44px !important; font-size: 0.93em !important; background: rgba(16, 185, 129, 0.14) !important; border: 1.5px dashed #34d399 !important; color: #a7f3d0 !important; }}
+
 div.st-key-b_drop_heater button {{ background: rgba(234, 179, 8, 0.2) !important; border-color: #eab308 !important; color: #fef08a !important; }}
 div.st-key-b_heater button, div.st-key-b_clean button, div.st-key-b_both button {{ background: rgba(245, 158, 11, 0.16) !important; border-color: rgba(251, 191, 36, 0.55) !important; color: #fde68a !important; }}
 div.st-key-b_pest button {{ height: 50px !important; background: rgba(168, 85, 247, 0.2) !important; border-color: rgba(192, 132, 252, 0.65) !important; color: #e9d5ff !important; }}
 div.st-key-m_ac button, div.st-key-m_leak button, div.st-key-m_elec button {{ height: 47px !important; font-size: 0.94em !important; background: rgba(14, 165, 233, 0.16) !important; border-color: rgba(56, 189, 248, 0.5) !important; color: #bae6fd !important; }}
 div[class*="st-key-quick_drop_"] button, div[class*="st-key-kiosk_drop_"] button {{ height: 50px !important; background: rgba(234, 179, 8, 0.2) !important; border: 2px solid #eab308 !important; color: #fef08a !important; font-size: 0.98em !important; }}
-div.st-key-btn_undo button {{ height: 46px !important; background: rgba(244, 63, 94, 0.18) !important; border: 1.5px solid #f43f5e !important; color: #fda4af !important; }}
-div.st-key-btn_clear_room button {{ height: 46px !important; background: rgba(148, 163, 184, 0.16) !important; border: 1.5px solid #94a3b8 !important; color: #e2e8f0 !important; }}
+
+/* صف التحكم السفلي: مقفلة + رجوع + مسح */
+div.st-key-b_locked button {{ height: 46px !important; font-size: 0.94em !important; background: rgba(148, 163, 184, 0.16) !important; border: 1.5px solid #64748b !important; color: #e2e8f0 !important; }}
+div.st-key-btn_undo button {{ height: 46px !important; font-size: 0.94em !important; background: rgba(244, 63, 94, 0.18) !important; border: 1.5px solid #f43f5e !important; color: #fda4af !important; }}
+div.st-key-btn_clear_room button {{ height: 46px !important; font-size: 0.94em !important; background: rgba(148, 163, 184, 0.12) !important; border: 1.5px solid #475569 !important; color: #cbd5e1 !important; }}
+
 div.st-key-btn_toggle_hidden button {{ height: 40px !important; font-size: 0.86em !important; background: #111827 !important; border: 1px dashed #475569 !important; color: #94a3b8 !important; }}
 div[class*="st-key-deliv_ok_"] button, div[class*="st-key-chk_ok_"] button, div[class*="st-key-drop_ok_"] button {{ height: 52px !important; background: rgba(16, 185, 129, 0.24) !important; border: 2px solid #10b981 !important; color: #6ee7b7 !important; font-size: 1.02em !important; }}
 div[class*="st-key-deliv_no_"] button, div[class*="st-key-chk_no_"] button, div[class*="st-key-drop_no_"] button {{ height: 52px !important; background: rgba(244, 63, 94, 0.18) !important; border: 2px solid rgba(244, 63, 94, 0.6) !important; color: #fda4af !important; font-size: 1.02em !important; }}
@@ -146,16 +157,106 @@ div[class*="st-key-deliv_no_"] button, div[class*="st-key-chk_no_"] button, div[
 
 
 # ==============================================================================
-# 3. طبقة البيانات + التنظيف التلقائي بعد N أيام
+# 3. طبقة إلحاح البيانات (حفظ محلي ذري + مزامنة سحابية تلقائية + نسخ احتياطي)
 # ==============================================================================
+def _get_secret(key: str) -> str:
+    try:
+        return str(st.secrets.get(key, "")).strip()
+    except Exception:
+        return ""
+
+
+def get_cloud_config() -> dict:
+    sb_url = _get_secret("SUPABASE_URL").rstrip("/")
+    sb_key = _get_secret("SUPABASE_KEY")
+    webhook = _get_secret("CLOUD_SYNC_URL")
+    if sb_url and sb_key:
+        return {"mode": "supabase", "url": sb_url, "key": sb_key}
+    if webhook:
+        return {"mode": "webhook", "url": webhook}
+    return {"mode": "local"}
+
+
+def cloud_load() -> dict | None:
+    cfg = get_cloud_config()
+    try:
+        if cfg["mode"] == "supabase":
+            endpoint = f"{cfg['url']}/rest/v1/app_state?id=eq.{CLOUD_DOC_ID}&select=payload"
+            req = urllib.request.Request(
+                endpoint,
+                headers={
+                    "apikey": cfg["key"],
+                    "Authorization": f"Bearer {cfg['key']}",
+                },
+            )
+            with urllib.request.urlopen(req, timeout=4) as resp:
+                rows = json.loads(resp.read().decode("utf-8"))
+                if rows and isinstance(rows[0].get("payload"), dict):
+                    return rows[0]["payload"]
+        elif cfg["mode"] == "webhook":
+            req = urllib.request.Request(cfg["url"])
+            with urllib.request.urlopen(req, timeout=4) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                if isinstance(data, dict) and "followups" in data:
+                    return data
+    except Exception:
+        pass
+    return None
+
+
+def _push_cloud_worker(payload_obj: dict):
+    cfg = get_cloud_config()
+    try:
+        if cfg["mode"] == "supabase":
+            endpoint = f"{cfg['url']}/rest/v1/app_state"
+            body = json.dumps({"id": CLOUD_DOC_ID, "payload": payload_obj}, ensure_ascii=False).encode("utf-8")
+            req = urllib.request.Request(
+                endpoint,
+                data=body,
+                method="POST",
+                headers={
+                    "apikey": cfg["key"],
+                    "Authorization": f"Bearer {cfg['key']}",
+                    "Content-Type": "application/json",
+                    "Prefer": "resolution=merge-duplicates",
+                },
+            )
+            urllib.request.urlopen(req, timeout=5).read()
+        elif cfg["mode"] == "webhook":
+            body = json.dumps(payload_obj, ensure_ascii=False).encode("utf-8")
+            req = urllib.request.Request(
+                cfg["url"],
+                data=body,
+                method="POST",
+                headers={"Content-Type": "application/json"},
+            )
+            urllib.request.urlopen(req, timeout=5).read()
+    except Exception:
+        pass
+
+
 def load_db() -> dict:
+    local_data = None
     if os.path.exists(DATA_FILE):
         try:
             with open(DATA_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
+                local_data = json.load(f)
         except Exception:
             pass
-    return {"repairs": [], "followups": [], "history": {}}
+
+    remote_data = cloud_load()
+
+    if remote_data and local_data:
+        chosen = remote_data if remote_data.get("updated_at", 0) >= local_data.get("updated_at", 0) else local_data
+    else:
+        chosen = remote_data or local_data or {}
+
+    return {
+        "updated_at": chosen.get("updated_at", 0),
+        "repairs": chosen.get("repairs", []),
+        "followups": chosen.get("followups", []),
+        "history": chosen.get("history", {}),
+    }
 
 
 @st.cache_resource
@@ -172,16 +273,31 @@ def get_db():
 db = get_db()
 
 
+def trim_followups():
+    """حماية الغرف قيد المتابعة من الحذف التلقائي، واقتصار التقليم على السجلات المنتهية فقط."""
+    active = [f for f in db["followups"] if f["state"] not in VANISH_STATES]
+    resolved = [f for f in db["followups"] if f["state"] in VANISH_STATES]
+    keep_resolved = max(0, MAX_RECORDS - len(active))
+    db["followups"] = (resolved[-keep_resolved:] + active) if keep_resolved > 0 else active
+
+
 def save_db():
+    payload = {
+        "updated_at": time.time(),
+        "repairs": db["repairs"],
+        "followups": db["followups"],
+        "history": db["history"],
+    }
     try:
-        with open(DATA_FILE, "w", encoding="utf-8") as f:
-            json.dump(
-                {"repairs": db["repairs"], "followups": db["followups"], "history": db["history"]},
-                f,
-                ensure_ascii=False,
-            )
+        tmp_file = f"{DATA_FILE}.tmp"
+        with open(tmp_file, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False)
+        os.replace(tmp_file, DATA_FILE)
     except Exception:
         pass
+
+    if get_cloud_config()["mode"] != "local":
+        threading.Thread(target=_push_cloud_worker, args=(payload,), daemon=True).start()
 
 
 def days_since(ts_epoch: float) -> int:
@@ -245,11 +361,8 @@ def build_room_index(followups: list[dict], repairs: list[dict]) -> dict[str, di
 
 
 def is_room_vanished(room_num: str, room_idx: dict) -> bool:
-    """تحديد هل الغرفة أنجزت وتختفي من الشبكة أم لا (تبقى ظاهرة إذا كان فيها صيانة مفتوحة)."""
     info = room_idx.get(room_num)
-    if not info:
-        return False
-    if info["r"]:
+    if not info or info["r"]:
         return False
     f = info["f"]
     return bool(f and f["state"] in VANISH_STATES)
@@ -333,7 +446,7 @@ if is_basket_kiosk:
     )
     if basket_done_count > 0:
         st.markdown(
-            f'<div class="task-card task-resolved" style="text-align:center;">🤝 عدد الطلاب المتعاونين: <b>{basket_done_count}</b> — شكراً لوعيكم!</div>',
+            f'<div class="task-card task-resolved" style="text-align:center;">🤝 عدد الطلاب المتعاونين اليوم: <b>{basket_done_count}</b> — شكراً لوعيكم!</div>',
             unsafe_allow_html=True,
         )
     if st.session_state.get("kiosk_done_msg"):
@@ -628,7 +741,7 @@ def push_undo(action_obj: dict):
 
 
 # ==============================================================================
-# 5. دوال التسجيل والمسح والتراجع
+# 5. دوال التسجيل والمسح والتراجع والإنهاء الجماعي
 # ==============================================================================
 def record_daily(cat: str, label: str):
     raw_room = st.session_state.get("sel_room", "").strip()
@@ -688,7 +801,7 @@ def record_daily(cat: str, label: str):
             "count": cnt,
             "not_done": cnt >= 2 and not (is_star or is_pest or is_drop or is_locked),
         })
-        db["followups"] = db["followups"][-MAX_RECORDS:]
+        trim_followups()
         save_db()
         push_undo({
             "type": "daily",
@@ -699,6 +812,46 @@ def record_daily(cat: str, label: str):
         })
 
     advance_to_next_unvisited(raw_room)
+
+
+def mark_remaining_floor_clean(flr_code: str):
+    """إنهاء جميع الغرف البيضاء المتبقية في الدور بضغطة زر واحدة مع إمكانية التراجع."""
+    cur_idx = build_room_index(db["followups"], db["repairs"])
+    unvisited = get_unvisited_in_floor(flr_code, cur_idx)
+    if not unvisited:
+        return
+    ts, now_ep = now_str(), time.time()
+    added_ids, added_keys = [], []
+    with db["lock"]:
+        for rm in unvisited:
+            loc = format_room(rm)
+            hk = f"{loc}_نظيفة"
+            db["history"][hk] = db["history"].get(hk, 0) + 1
+            fid = uuid.uuid4().hex[:8]
+            db["followups"].append({
+                "id": fid,
+                "room_code": rm,
+                "loc": loc,
+                "cat": "نظيفة",
+                "detail": "نظيفة",
+                "time": ts,
+                "checked_at": "",
+                "ts": now_ep,
+                "state": ST_CLEAN,
+                "count": db["history"][hk],
+                "not_done": False,
+            })
+            added_ids.append(fid)
+            added_keys.append(hk)
+        trim_followups()
+        save_db()
+        push_undo({
+            "type": "batch_clean",
+            "fids": added_ids,
+            "h_keys": added_keys,
+            "prev_room": unvisited[0],
+        })
+    advance_to_next_unvisited(unvisited[-1])
 
 
 def record_maint(issue_label: str):
@@ -769,6 +922,12 @@ def undo_multi():
                 if rep_rec["state"] != ST_LOCKED:
                     old_k = f"{rep_rec['loc']}_{rep_rec['cat']}"
                     db["history"][old_k] = db["history"].get(old_k, 0) + 1
+        elif atype == "batch_clean":
+            fids_set = set(act.get("fids", []))
+            db["followups"] = [f for f in db["followups"] if f["id"] not in fids_set]
+            for hk in act.get("h_keys", []):
+                if hk in db["history"]:
+                    db["history"][hk] = max(0, db["history"][hk] - 1)
         elif atype == "maint":
             db["repairs"] = [r for r in db["repairs"] if r["id"] != act.get("tid")]
             hk = act.get("h_key")
@@ -806,11 +965,13 @@ worker_basket_count = len(undelivered_pests) + len(open_reps)
 review_total_count = len(cooking_heaters) + worker_basket_count + len(pending_checks)
 undo_len = len(st.session_state.get("undo_stack", []))
 kpi_data = compute_kaizen_insights(db["followups"], db["repairs"])
+cloud_mode = get_cloud_config()["mode"]
+sync_badge = "☁️" if cloud_mode != "local" else "💾"
 
 st.markdown(
     f"""
     <div class="top-bar">
-        <span>🏢 {LOCATION_TAG} ({kpi_data['coverage_pct']}%)</span>
+        <span>🏢 {LOCATION_TAG} ({kpi_data['coverage_pct']}%) {sync_badge}</span>
         <span>🔍 للمراجعة: {review_total_count} &nbsp;|&nbsp; ✅ تم: {len(resolved_today)}</span>
     </div>
     """,
@@ -823,7 +984,7 @@ n_cols[1].button(f"2️⃣ المراجعة ({review_total_count})", key="nav_re
 n_cols[2].button("3️⃣ واتساب 📲", key="nav_whatsapp", on_click=set_tab, args=("whatsapp",), use_container_width=True)
 
 # ==============================================================================
-# الشاشة 1: الشبكة المتبخرة («تشك تشك») + الرادار العشوائي
+# الشاشة 1: الشبكة المتبخرة («تشك تشك») + أقل ضغطات بأكثر فائدة
 # ==============================================================================
 if cur_tab == "rooms":
     f_cols = st.columns(6)
@@ -852,7 +1013,6 @@ if cur_tab == "rooms":
             unsafe_allow_html=True,
         )
 
-    # شريط رادار هادئ يوضح الغرف المتبقية والمنجزة والمقفلة في الدور
     unvisited_flr = get_unvisited_in_floor(active_flr, room_index)
     locked_flr = get_locked_count_in_floor(active_flr, room_index)
     locked_txt = f" | 🔒 مقفلة: {locked_flr}" if locked_flr > 0 else ""
@@ -868,6 +1028,16 @@ if cur_tab == "rooms":
 
     if st.session_state.get("floor_done_msg") and visible_rooms:
         st.markdown(f'<div class="done-banner">{st.session_state["floor_done_msg"]}</div>', unsafe_allow_html=True)
+
+    # زر الإنهاء الجماعي بضغطة واحدة عندما يتبقى 1 إلى 4 غرف بيضاء في الدور
+    if 1 <= len(unvisited_flr) <= 4:
+        st.button(
+            f"🌟 الباقي كله نظيف ({len(unvisited_flr)} غرف) — إنهاء الدور بلمسة",
+            key="btn_batch_clean",
+            on_click=mark_remaining_floor_clean,
+            args=(active_flr,),
+            use_container_width=True,
+        )
 
     # عزل ذكي: إظهار سخانات الدور الحالي فقط
     floor_cooking = [ch for ch in cooking_heaters if str(ch.get("room_code", "")).startswith(active_flr)]
@@ -896,11 +1066,8 @@ if cur_tab == "rooms":
         unsafe_allow_html=True,
     )
 
-    top_act = st.columns([2.1, 1])
-    with top_act[0]:
-        st.button("🌟 نظيفة", key="b_star", on_click=record_daily, args=("نظيفة", "نظيفة"), use_container_width=True)
-    with top_act[1]:
-        st.button("🔒 مقفلة", key="b_locked", on_click=record_daily, args=("مقفلة", "مقفلة"), use_container_width=True)
+    # زر نظيفة بعرض كامل (100%) في القمة لأسرع ضغطة إبهام
+    st.button("🌟 نظيفة", key="b_star", on_click=record_daily, args=("نظيفة", "نظيفة"), use_container_width=True)
 
     c1, c2 = st.columns(2)
     with c1:
@@ -920,18 +1087,23 @@ if cur_tab == "rooms":
     with m3:
         st.button("⚡ كهرباء", key="m_elec", on_click=record_maint, args=("كهرباء / فيش",), use_container_width=True)
 
-    if undo_len > 0 or rm_has_status:
-        ctrl_cols = st.columns(2 if (undo_len > 0 and rm_has_status) else 1)
-        ptr = 0
-        if undo_len > 0:
-            with ctrl_cols[ptr]:
-                st.button(f"↩️ رجوع ({undo_len})", key="btn_undo", on_click=undo_multi, use_container_width=True)
-            ptr += 1
-        if rm_has_status:
-            with ctrl_cols[ptr]:
-                st.button("🧹 مسح الغرفة", key="btn_clear_room", on_click=clear_room_status, args=(active_rm,), use_container_width=True)
+    # صف التحكم السفلي الموحد: مقفلة + رجوع + مسح
+    bottom_btns = ["lock"]
+    if undo_len > 0:
+        bottom_btns.append("undo")
+    if rm_has_status:
+        bottom_btns.append("clear")
 
-    # زر اختياري لإظهار أو إخفاء الغرف المنجزة في هذا الدور
+    b_cols = st.columns(len(bottom_btns))
+    for i_b, b_type in enumerate(bottom_btns):
+        with b_cols[i_b]:
+            if b_type == "lock":
+                st.button("🔒 مقفلة", key="b_locked", on_click=record_daily, args=("مقفلة", "مقفلة"), use_container_width=True)
+            elif b_type == "undo":
+                st.button(f"↩️ رجوع ({undo_len})", key="btn_undo", on_click=undo_multi, use_container_width=True)
+            elif b_type == "clear":
+                st.button("🧹 مسح", key="btn_clear_room", on_click=clear_room_status, args=(active_rm,), use_container_width=True)
+
     if hidden_rooms:
         toggle_lbl = f"🙈 إخفاء الغرف المنجزة ({len(hidden_rooms)})" if show_all else f"👁️ إظهار الغرف المنجزة ({len(hidden_rooms)})"
         st.button(toggle_lbl, key="btn_toggle_hidden", on_click=toggle_show_hidden, use_container_width=True)
@@ -1079,7 +1251,46 @@ elif cur_tab == "whatsapp":
 
     with st.expander("📥 رابط ملصق سبت المُسلّم (لتسجيل الطالب ذاتياً بدون ID)"):
         st.caption("أضف ?basket=1 في نهاية رابط موقعك وضعه في QR أو NFC على سلة التسليم تحت:")
-        st.code("https://رابط-تطبيقك.streamlit.app/?basket=1", language="text")
+        st.code("https://maqsoom-deals.streamlit.app/?basket=1", language="text")
+
+    with st.expander("💾 النسخ الاحتياطي وإلحاح البيانات (حفظ واستعادة)"):
+        if cloud_mode != "local":
+            st.success(f"☁️ الحفظ السحابي الدائم مفعّل ({cloud_mode}) — بياناتك محفوظة تلقائياً.")
+        else:
+            st.info("💾 وضع الحفظ المحلي الذري مفعّل. لتفعيل المزامنة السحابية الدائمة أضف SUPABASE_URL و SUPABASE_KEY في Secrets.")
+
+        backup_json = json.dumps(
+            {
+                "updated_at": time.time(),
+                "repairs": db["repairs"],
+                "followups": db["followups"],
+                "history": db["history"],
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+        st.download_button(
+            "⬇️ تحميل نسخة احتياطية الآن (JSON)",
+            data=backup_json,
+            file_name=f"sakan_u3_backup_{datetime.now(KSA_TZ).strftime('%Y%m%d_%H%M')}.json",
+            mime="application/json",
+            use_container_width=True,
+        )
+
+        uploaded_backup = st.file_uploader("⬆️ استعادة البيانات من ملف احتياطي", type=["json"], label_visibility="collapsed")
+        if uploaded_backup is not None:
+            if st.button("✅ تأكيد استعادة الملف الآن", use_container_width=True):
+                try:
+                    restored = json.loads(uploaded_backup.read().decode("utf-8"))
+                    with db["lock"]:
+                        db["repairs"] = restored.get("repairs", [])
+                        db["followups"] = restored.get("followups", [])
+                        db["history"] = restored.get("history", {})
+                        save_db()
+                    st.success("تمت استعادة جميع سجلات الغرف بنجاح!")
+                    st.rerun()
+                except Exception:
+                    st.error("تعذر قراءة الملف، تأكد أنه ملف نسخة احتياطية صحيح.")
 
     if st.button("🌅 يوم جديد (احفظ الغرف اللي تحتاج مراجعة)", use_container_width=True):
         with db["lock"]:
