@@ -1,702 +1,1602 @@
-import html
+from collections import Counter
+from datetime import datetime, timedelta, timezone
+import json
+import os
+import re
+import threading
+import time
+import urllib.parse
+import uuid
 import streamlit as st
-import streamlit.components.v1 as components
 
 # ==============================================================================
-# 1. إعداد الصفحة والهوية البصرية (RTL عربي احترافي مريح للعين)
+# 1. الثوابت المركزية وحواجز المخاطر (SLA 48h + FMEA + ISO)
 # ==============================================================================
+KSA_TZ = timezone(timedelta(hours=3))
+LOCATION_TAG = "سكن جامعة 3"
+LOCATION_URDU = "یونیورسٹی ہاسٹل 3"
+SUPERVISOR_NAME = "فارس العصيمي"
+DATA_FILE = "sakan_u3_pro.json"
+MAX_RECORDS = 200
+MAX_AUDIT_LOGS = 500
+CHECK_CYCLE_DAYS = 3       # دورة مراجعة المخالفات
+CLEAN_RESET_DAYS = 5       # عودة الغرف النظيفة بيضاء تلقائياً بعد 5 أيام
+SLA_HOURS = 48             # سقف استجابة المشغّل (48 ساعة)
+
+# ثوابت الحالات
+ST_CLEAN = "غرفة نظيفة (تخطي) 🌟"
+ST_LOCKED = "🔒 مقفلة"
+ST_COOKING = "🍳 يطبخ — ينزّله في السبت"
+ST_BASKET = "📥 في سبت المُسلّم ✅"
+ST_CHECK = "بانتظار التشيك"
+ST_PEST_WAIT = "📦 بانتظار تسليم المبيد"
+ST_PEST_LATE = "⚠️ لم يُسلّم المبيد بعد"
+ST_DONE = "تم ✅"
+
+# حالات الصيانة (بما فيها إغلاق الحلقة عبر الساكن)
+REP_OPEN = "مفتوح"
+REP_VERIFY = "بانتظار تأكيد الساكن 👍"
+REP_FIXED = "تم الإصلاح"
+
+VANISH_STATES = {ST_CLEAN, ST_DONE, ST_BASKET}
+RESOLVED_STATES = {ST_DONE, ST_BASKET, ST_CLEAN}
+REPLACEABLE_STATES = {ST_CHECK, ST_COOKING, ST_PEST_WAIT, ST_PEST_LATE, ST_CLEAN, ST_LOCKED}
+KEEP_NEXT_DAY_STATES = {ST_CHECK, ST_COOKING, ST_PEST_WAIT, ST_PEST_LATE}
+VIOLATION_CATS = {"سحب سخان", "إنذار نظافة", "سخان ونظافة", "تنزيل سخان"}
+
+ROOT_CAUSES_ISHIKAWA = [
+    "غير محدد",
+    "نقص تجهيزات بالمبنى",
+    "عدم وضوح التعليمات",
+    "تأخر صيانة سابقة",
+    "تكرار مخالفة متعمدة",
+]
+
+FLOORS = {
+    "1": {"short": "M2", "name": "الدور M2", "urdu": "ایم ٹو فلور M2", "count": 7},
+    "2": {"short": "M", "name": "الدور M", "urdu": "ایم فلور M", "count": 7},
+    "3": {"short": "د1", "name": "الدور الأول", "urdu": "پہلی منزل 1", "count": 19},
+    "4": {"short": "د2", "name": "الدور الثاني", "urdu": "دوسری منزل 2", "count": 19},
+    "5": {"short": "د3", "name": "الدور الثالث", "urdu": "تیسری منزل 3", "count": 19},
+    "6": {"short": "د4", "name": "الدور الرابع", "urdu": "چوتھی منزل 4", "count": 19},
+}
+
+TOTAL_ROOMS = sum(f["count"] for f in FLOORS.values())
+
+MAINT_URDU = {
+    "المكيف": "❄️ اے سی ٹھیک کرنا ہے",
+    "تهريب خفيف": "💧 پانی لیکج / فلوٹ والو ٹھیک کرنا ہے",
+    "كهرباء / فيش": "⚡ بجلی / ساکٹ ٹھیک کرنا ہے",
+}
+
+MAINT_EMOJI = {
+    "المكيف": "❄️",
+    "تهريب خفيف": "💧",
+    "كهرباء / فيش": "⚡",
+}
+
+ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
+
 st.set_page_config(
-    page_title="المنظومة التشغيلية الشاملة 2026 | فارس العصيمي",
-    page_icon="🧠",
-    layout="wide",
+    page_title="سكن جامعة 3",
+    page_icon="🏢",
+    layout="centered",
     initial_sidebar_state="collapsed",
 )
 
-st.markdown(
-    """
-<style>
-header[data-testid="stHeader"], #MainMenu, footer { display: none !important; }
-html, body, .stApp {
-    direction: rtl;
-    text-align: right;
-    background-color: #080c14 !important;
-    color: #f8fafc !important;
-    font-family: -apple-system, BlinkMacSystemFont, "Cairo", "Segoe UI", sans-serif;
-}
-.block-container {
-    max-width: 1220px !important;
-    padding: 0.85rem 1.2rem 3rem 1.2rem !important;
-}
-.hero-header {
-    background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 48%, #064e3b 100%);
-    border: 2px solid #38bdf8;
-    border-radius: 20px;
-    padding: 18px 24px;
-    margin-bottom: 14px;
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
-}
-.hero-title {
-    font-size: 1.52em;
-    font-weight: 900;
-    color: #ffffff;
-    margin-bottom: 4px;
-}
-.hero-sub {
-    font-size: 0.95em;
-    color: #cbd5e1;
-    line-height: 1.6;
-}
-.kpi-tile {
-    background: #111827;
-    border: 1.5px solid rgba(255, 255, 255, 0.12);
-    border-radius: 14px;
-    padding: 11px 12px;
-    text-align: center;
-}
-.kpi-lbl { font-size: 0.8em; color: #94a3b8; font-weight: 700; }
-.kpi-val { font-size: 1.28em; font-weight: 900; margin-top: 4px; }
+for k, v in [
+    ("sel_floor", "1"),
+    ("sel_room", "101"),
+    ("active_tab", "rooms"),
+    ("undo_stack", []),
+    ("show_hidden", False),
+    ("shield_block_msg", ""),
+    ("quick_cmd_feedback", ""),
+]:
+    if k not in st.session_state:
+        st.session_state[k] = v
 
-.advisor-panel {
-    background: linear-gradient(135deg, #172036 0%, #0f172a 100%);
-    border: 2px solid #f59e0b;
-    border-radius: 16px;
-    padding: 16px 18px;
-    margin: 10px 0;
-    line-height: 1.75;
-}
-.script-box {
-    background: #0b1324;
-    border: 1.5px solid #10b981;
-    border-radius: 14px;
-    padding: 14px 16px;
-    margin: 10px 0;
-    line-height: 1.7;
-}
-.emoji-card {
-    background: #111827;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 14px;
-    padding: 13px 15px;
-    margin-bottom: 10px;
-    line-height: 1.65;
-}
-.report-paper {
-    background: #0f172a;
-    border: 1.5px solid #6366f1;
-    border-radius: 16px;
-    padding: 18px 20px;
-    line-height: 1.8;
-    font-size: 0.94em;
-}
-div.stButton > button {
-    border-radius: 14px !important;
-    min-height: 54px !important;
-    font-weight: 800 !important;
-    font-size: 0.92em !important;
-    border: 1.5px solid rgba(56, 189, 248, 0.35) !important;
-    background: #161f30 !important;
-    color: #f8fafc !important;
-    transition: all 0.18s ease !important;
-}
-div.stButton > button:hover {
-    border-color: #f59e0b !important;
-    background: #1e293b !important;
-    transform: translateY(-1px);
-}
+active_flr = st.session_state["sel_floor"]
+active_rm = st.session_state["sel_room"]
+cur_tab = st.session_state["active_tab"]
+
+is_basket_kiosk = False
+is_verify_kiosk = False
+try:
+    is_basket_kiosk = str(st.query_params.get("basket", "")) == "1"
+    is_verify_kiosk = str(st.query_params.get("verify", "")) == "1"
+except Exception:
+    pass
+
+# ==============================================================================
+# 2. التصميم البصري المدمج (One-Thumb UX + خالٍ من الحشو)
+# ==============================================================================
+st.markdown(
+    f"""
+<style>
+header[data-testid="stHeader"], #MainMenu, footer, div[data-testid="InputInstructions"] {{ display: none !important; }}
+html, body, .stApp {{
+    direction: rtl; text-align: right;
+    background-color: #0b0f19 !important; color: #f8fafc !important;
+    font-family: -apple-system, BlinkMacSystemFont, "Cairo", sans-serif;
+    overflow-x: hidden !important;
+}}
+.block-container {{ max-width: 435px !important; width: 100% !important; padding: 0.35rem 0.6rem 2rem 0.6rem !important; margin: 0 auto !important; }}
+div[data-testid="stHorizontalBlock"] {{ display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important; gap: 6px !important; width: 100% !important; }}
+div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"],
+div[data-testid="stHorizontalBlock"] > div[data-testid="column"] {{ flex: 1 1 0% !important; min-width: 0 !important; width: auto !important; }}
+div.stButton {{ width: 100% !important; }}
+div.stButton > button {{
+    height: 54px !important; width: 100% !important; padding: 0 4px !important;
+    font-size: 1.01em !important; font-weight: 900 !important; border-radius: 14px !important;
+    margin-bottom: 4px !important; background: #161f30 !important; color: #f8fafc !important;
+    border: 2px solid rgba(255, 255, 255, 0.14) !important; white-space: nowrap !important;
+}}
+div.stButton > button:active {{ transform: scale(0.95) !important; }}
+div[class*="st-key-nav_"] button {{ height: 46px !important; font-size: 0.94em !important; border-radius: 12px !important; background: #111827 !important; border: 1.5px solid rgba(255, 255, 255, 0.14) !important; }}
+div.st-key-nav_{cur_tab} button {{ background: #10b981 !important; color: #022c22 !important; border-color: #10b981 !important; }}
+div[class*="st-key-flr_"] button {{ height: 41px !important; font-size: 0.91em !important; border-radius: 11px !important; background: #111827 !important; }}
+div.st-key-flr_{active_flr} button {{ background: #0ea5e9 !important; color: #082f49 !important; border-color: #38bdf8 !important; }}
+div[class*="st-key-rm_"] button {{ height: 41px !important; font-size: 0.9em !important; border-radius: 11px !important; background: #111827 !important; }}
+div.st-key-rm_{active_rm} button {{ border: 3px solid #10b981 !important; background: rgba(16, 185, 129, 0.28) !important; color: #ecfdf5 !important; }}
+
+div.st-key-b_star button {{ height: 60px !important; font-size: 1.2em !important; background: rgba(16, 185, 129, 0.24) !important; border: 2.5px solid #10b981 !important; color: #6ee7b7 !important; }}
+div.st-key-btn_batch_clean button {{ height: 44px !important; font-size: 0.93em !important; background: rgba(16, 185, 129, 0.14) !important; border: 1.5px dashed #34d399 !important; color: #a7f3d0 !important; }}
+div.st-key-btn_quick_exec button {{ height: 44px !important; font-size: 0.95em !important; background: rgba(56, 189, 248, 0.22) !important; border: 2px solid #38bdf8 !important; color: #e0f2fe !important; }}
+
+div.st-key-b_drop_heater button {{ background: rgba(234, 179, 8, 0.2) !important; border-color: #eab308 !important; color: #fef08a !important; }}
+div.st-key-b_heater button, div.st-key-b_clean button, div.st-key-b_both button {{ background: rgba(245, 158, 11, 0.16) !important; border-color: rgba(251, 191, 36, 0.55) !important; color: #fde68a !important; }}
+div.st-key-b_pest button {{ height: 50px !important; background: rgba(168, 85, 247, 0.2) !important; border-color: rgba(192, 132, 252, 0.65) !important; color: #e9d5ff !important; }}
+div.st-key-m_ac button, div.st-key-m_leak button, div.st-key-m_elec button {{ height: 47px !important; font-size: 0.94em !important; background: rgba(14, 165, 233, 0.16) !important; border-color: rgba(56, 189, 248, 0.5) !important; color: #bae6fd !important; }}
+div[class*="st-key-quick_drop_"] button, div[class*="st-key-kiosk_drop_"] button {{ height: 50px !important; background: rgba(234, 179, 8, 0.2) !important; border: 2px solid #eab308 !important; color: #fef08a !important; font-size: 0.98em !important; }}
+
+div.st-key-b_locked button {{ height: 46px !important; font-size: 0.94em !important; background: rgba(148, 163, 184, 0.16) !important; border: 1.5px solid #64748b !important; color: #e2e8f0 !important; }}
+div.st-key-btn_undo button {{ height: 46px !important; font-size: 0.94em !important; background: rgba(244, 63, 94, 0.18) !important; border: 1.5px solid #f43f5e !important; color: #fda4af !important; }}
+div.st-key-btn_clear_room button {{ height: 46px !important; font-size: 0.94em !important; background: rgba(148, 163, 184, 0.12) !important; border: 1.5px solid #475569 !important; color: #cbd5e1 !important; }}
+div.st-key-btn_toggle_hidden button {{ height: 40px !important; font-size: 0.86em !important; background: #111827 !important; border: 1px dashed #475569 !important; color: #94a3b8 !important; }}
+
+div[class*="st-key-deliv_ok_"] button, div[class*="st-key-chk_ok_"] button, div[class*="st-key-drop_ok_"] button, div[class*="st-key-ver_ok_"] button {{ height: 52px !important; background: rgba(16, 185, 129, 0.24) !important; border: 2px solid #10b981 !important; color: #6ee7b7 !important; font-size: 1.02em !important; }}
+div[class*="st-key-deliv_no_"] button, div[class*="st-key-chk_no_"] button, div[class*="st-key-drop_no_"] button, div[class*="st-key-ver_no_"] button {{ height: 52px !important; background: rgba(244, 63, 94, 0.18) !important; border: 2px solid rgba(244, 63, 94, 0.6) !important; color: #fda4af !important; font-size: 1.02em !important; }}
+
+.top-bar {{ display: flex; justify-content: space-between; align-items: center; background: #111827; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 12px; padding: 7px 12px; margin-bottom: 6px; font-weight: 900; font-size: 0.88em; }}
+.radar-bar {{ display: flex; justify-content: space-between; align-items: center; background: rgba(30, 41, 59, 0.65); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 5px 10px; margin: 4px 0; font-size: 0.83em; font-weight: 800; color: #94a3b8; }}
+.floor-header-pill {{ background: #1e293b; border-right: 4px solid #38bdf8; border-radius: 8px; padding: 5px 10px; margin: 8px 0 4px 0; font-size: 0.88em; font-weight: 900; color: #bae6fd; }}
+.floor-wait-title {{ font-size: 0.85em; font-weight: 900; color: #fde047; margin: 5px 2px 3px 0; }}
+.room-hero {{ background: linear-gradient(135deg, #064e3b 0%, #0f172a 100%); border: 2.5px solid #10b981; border-radius: 16px; padding: 9px 10px; margin: 5px 0 6px 0; text-align: center; }}
+.room-hero-shield {{ background: linear-gradient(135deg, #1e3a8a 0%, #0f172a 100%) !important; border: 2.5px solid #38bdf8 !important; }}
+.room-hero-big {{ font-size: 1.4em; font-weight: 900; color: #ecfdf5; }}
+.room-hero-sub {{ font-size: 0.86em; color: #a7f3d0; margin-top: 2px; font-weight: 800; }}
+.shield-badge {{ display: inline-block; background: rgba(56, 189, 248, 0.2); border: 1px solid #38bdf8; color: #bae6fd; border-radius: 8px; padding: 2px 8px; font-size: 0.8em; margin-top: 4px; font-weight: 900; }}
+.shield-alert {{ background: rgba(56, 189, 248, 0.18); border: 2px solid #38bdf8; border-radius: 12px; padding: 9px 11px; margin: 5px 0; font-size: 0.88em; font-weight: 900; color: #e0f2fe; text-align: center; }}
+.done-banner {{ background: rgba(16, 185, 129, 0.22); border: 2px solid #34d399; border-radius: 13px; padding: 11px; margin: 5px 0; text-align: center; font-weight: 900; font-size: 0.96em; color: #a7f3d0; }}
+.pred-box {{ background: linear-gradient(135deg, #311042 0%, #0f172a 100%); border: 1.5px solid #f59e0b; border-radius: 14px; padding: 11px 13px; margin: 7px 0; font-size: 0.9em; line-height: 1.65; }}
+.kaizen-box {{ background: linear-gradient(135deg, #1e1b4b 0%, #0f172a 100%); border: 1.5px solid #6366f1; border-radius: 14px; padding: 11px 13px; margin: 7px 0; font-size: 0.9em; line-height: 1.65; }}
+.task-card {{ background: #111827; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 13px; padding: 10px 12px; margin-top: 5px; margin-bottom: 4px; font-size: 0.95em; }}
+.task-due {{ background: rgba(245, 158, 11, 0.18) !important; border: 2px solid #f59e0b !important; }}
+.task-repeat {{ background: rgba(244, 63, 94, 0.16) !important; border: 2px solid rgba(244, 63, 94, 0.6) !important; }}
+.task-sla {{ background: rgba(244, 63, 94, 0.24) !important; border: 2.5px solid #f43f5e !important; }}
+.task-worker {{ background: rgba(168, 85, 247, 0.15) !important; border: 2px solid rgba(192, 132, 252, 0.55) !important; }}
+.task-verify {{ background: rgba(14, 165, 233, 0.16) !important; border: 2px solid #38bdf8 !important; }}
+.task-resolved {{ background: rgba(16, 185, 129, 0.14) !important; border: 1.5px solid #10b981 !important; color: #a7f3d0 !important; }}
+.wa-btn {{ display: block; background: #10b981 !important; color: #022c22 !important; text-align: center; padding: 16px; border-radius: 15px; font-weight: 900; font-size: 1.1em; text-decoration: none !important; margin: 8px 0; }}
+.wa-btn-worker {{ display: block; background: linear-gradient(135deg, #8b5cf6 0%, #0ea5e9 100%) !important; color: #ffffff !important; text-align: center; padding: 16px; border-radius: 15px; font-weight: 900; font-size: 1.1em; text-decoration: none !important; margin: 8px 0; }}
+.wa-btn-pred {{ display: block; background: #d97706 !important; color: #ffffff !important; text-align: center; padding: 13px; border-radius: 14px; font-weight: 900; font-size: 0.98em; text-decoration: none !important; margin: 6px 0; }}
 </style>
 """,
     unsafe_allow_html=True,
 )
 
-# ==============================================================================
-# 2. قاعدة المعرفة الحية + محرك القرارات الخلفي (Background Decision Engine)
-# ==============================================================================
-SCENARIOS = {
-    "plumbing_spike": {
-        "btn": "💧 سباكة: ارتفاع تهريب المياه (الصوبر) بالدور 2",
-        "project": "سكن جامعة 3 — محرك صيانة السباكة والوقاية",
-        "event_title": "تنبيه باريتو (80/20): 4 بلاغات تهريب مياه 💧 في الدور الثاني",
-        "kpis": {
-            "risk": "انخفاض R من 320 إلى 24",
-            "cost": "وقائي 80 ريال vs تلف 1,600 ريال",
-            "sla": "اجتماع سباك 10 دقائق + مسح دور",
-            "code": "تجميع تلقائي + درع عدالة 🛡️",
-        },
-        "circle": {
-            "risk": ("🛡️ إدارة المخاطر (FMEA)", "وقف التسرب مبكراً يمنع تآكل الحديد وتلف الأسقف الجبسية وانزلاق السكان في الممرات."),
-            "finance": ("💰 الحسبة المالية (الوقاية vs العلاج)", "استبدال 4 عوامات صوبر يكلف ~80 ريالاً (20/قطعة)، بينما إهمالها يكلف ~1,600 ريال صيانة أسقف وهدر مياه."),
-            "code": ("⚙️ الكود الحتمي واختصار الإيموجي", "تحويل البلاغ لرمز 💧 + ترجمة أوردو (پانی لیکج) + تفعيل درع العدالة 🛡️ لحماية الساكن حتى الإصلاح."),
-            "psych": ("🧠 علم النفس وتقليل الاحتكاك", "السباك يرى رقم الغرفة والقطعة المتوقعة (الصوبر) فقط دون فقرات طويلة، فينجزها في زيارة واحدة."),
-            "quality": ("📊 باريتو وإيشيكاوا (TQM)", "باريتو كشف أن 80% من التهريب في الدور الثاني، وإيشيكاوا حدد السبب الجذري: تآكل جلدة الصوبر."),
-            "legal": ("⚖️ العقود والمسؤولية", "توثيق ساعة البلاغ وساعة الإغلاق يحمي المنشأة ويثبت التزام المشرف بواجب العناية الوقائية."),
-        },
-        "background_engine": {
-            "trigger": "رصد 4 بلاغات 💧 متزامنة في الدور الثاني (تجاوز عتبة باريتو).",
-            "meeting": "⚡ اجتماع وقوف تخصصي (10 دقائق) مع مهندس/فني السباكة في الدور الثاني.",
-            "solutions": [
-                "1) تنفيذ مسح وقائي (Preventive Sweep) لصوبر السيفونات في جميع غرف الدور الثاني (19 غرفة) في جولة واحدة.",
-                "2) صرف عهدة قطع غيار مصغّرة (10 عوامات صوبر + شطرطون + محابس) لتقليل زمن الإصلاح إلى 15 دقيقة.",
-                "3) إغلاق البلاغات في تبويب «2️⃣ المراجعة» بعد التأكد من جفاف الأرضية.",
-            ],
-            "cost_math": "التكلفة الوقائية: 4 × 20 ريال = 80 ريالاً | الخسارة المتجنبة (تلف سقف/أبواب + فاتورة مياه): ~1,600 ريال (وفر صافي 95%).",
-            "talk_script": (
-                "🗣️ **كيف تتكلم مع مهندس/فني السباكة؟ (مباشر + محدد بالقطعة والمكان):**\n"
-                "«يا مهندس، عندنا 4 غرف في الدور الثاني (204، 207، 211، 215) فيها تهريب 💧 — الغالب إنها صوبر سيفون. "
-                "جهّز معك 6 عوامات صوبر وعدتك، نطلع سوا 10 دقائق نمسح الدور كامل ونقفلها اليوم»."
-            ),
-            "why_talk": "لأن الفني الميداني يفكر بالأدوات والقطع؛ تحديد الدور ونوع القطعة مسبقاً يختصر 60% من وقت التشخيص ويمنع ذهابه وعودته للمستودع مرتين.",
-        },
-    },
-    "ac_crisis": {
-        "btn": "❄️ تكييف: تعطل 3 مكيفات + تجاوز 48 ساعة SLA",
-        "project": "سكن جامعة 3 — حوكمة التكييف والمقاولين",
-        "event_title": "تصعيد SLA (+48 ساعة): 3 مكيفات ❄️ متعطلة + تفعيل درع العدالة 🛡️",
-        "kpis": {
-            "risk": "صفر مخالفات ظالمة على السكان",
-            "cost": "غسيل تصريف 90 ريال vs كمبروسر 2,700 ريال",
-            "sla": "تصعيد آلي 🚨 في تقرير الإدارة",
-            "code": "مسار مجمّع حسب الدور O(N)",
-        },
-        "circle": {
-            "risk": ("🛡️ إدارة المخاطر التشغيلية", "منع احتراق الكمبروسرات بسبب انسداد التصريف، ومنع تذمر السكان عبر التوثيق الفوري."),
-            "finance": ("💰 اقتصاديات الصيانة", "تسليك التصريف وغسيل الفلاتر يكلف 30 ريالاً للمكيف (90 ريالاً للثلاثة)، بينما احتراق الكمبروسر يكلف 900 ريال للواحد."),
-            "code": ("⚙️ الفرز التلقائي وتصعيد SLA", "النظام يرتب البلاغات المتأخرة (+48 ساعة) في قمة شاشة المراجعة بشارة 🚨 ويولّد رسالة أوردو عاجلة."),
-            "psych": ("🧠 درع العدالة (🛡️) والإنصاف", "حماية الغرفة المتعطلة من المخالفات تبني ثقة الطلاب في عدالة المشرف وتمنع الصدام."),
-            "quality": ("📊 توحيد الإجراء (ISO 9001)", "إلزام الفني بتنظيف مجرى التصريف قبل مغادرة الغرفة لضمان عدم تكرار البلاغ بعد يومين."),
-            "legal": ("⚖️ حوكمة المقاولين", "سجل التأخير الرقمي (SLA) يُستخدم لمحاسبة مقاول الصيانة عند صرف المستخلص الشهري."),
-        },
-        "background_engine": {
-            "trigger": "تجاوز بلاغ تكييف ❄️ حاجز 48 ساعة دون إغلاق من المقاول.",
-            "meeting": "⚡ اجتماع تنسيق سريع مع مهندس التكييف + إشعار مشرف المقاول.",
-            "solutions": [
-                "1) تجميع كل أعطال التكييف حسب الدور في مسار واحد لتوفير وقت صعود ونزول الفني.",
-                "2) فرز الأعطال فوراً: تنظيف فلاتر/تصريف (يُحل في 20 دقيقة) مقابل عطل كباستور/كمبروسر (يُستبدل فوراً).",
-                "3) إبقاء درع العدالة 🛡️ مفعّلاً على الغرف المتضررة حتى يؤكد الساكن برودة المكيف.",
-            ],
-            "cost_math": "الصيانة الوقائية للثلاثة: 3 × 30 ريال = 90 ريالاً | تكلفة استبدال 3 كمبروسرات عند الإهمال: 3 × 900 = 2,700 ريال.",
-            "talk_script": (
-                "🗣️ **كيف تتكلم مع مهندس التكييف؟ (منظم حسب المسار + حازم بالوقت):**\n"
-                "«حياك الله يا هندسة، جمعت لك بلاغات التكييف ❄️ في خط سير واحد: الدور الأول (302، 309) تهريب ماء تصريف، "
-                "والدور الثالث (504) ضعف تبريد (احتمال كباستور). خلنا نبدأ بالأول ونقفلها اليوم لأنها تجاوزت 48 ساعة في النظام»."
-            ),
-            "why_talk": "مهندس التكييف يقدّر التنظيم اللوجستي؛ إعطاؤه التشخيص المبدئي وتجميع الغرف المتجاورة يرفع إنتاجيته ويمنع الأعذار.",
-        },
-    },
-    "heater_safety": {
-        "btn": "🔥 سلامة: تكرار سخانات الطبخ (مرّة 3) بالدور 3",
-        "project": "سكن جامعة 3 — السلامة الوقائية والتعزيز الإيجابي",
-        "event_title": "إنذار سلامة FMEA: تكرار سخان (مرّة 3) في 508 + تفعيل ?basket=1",
-        "kpis": {
-            "risk": "خفض معامل الخطر 95.2%",
-            "cost": "منع تلف القواطع ومخاطر الحريق",
-            "sla": "مراجعة إلزامية كل 3 أيام",
-            "code": "سجل history دائم + ?basket=1",
-        },
-        "circle": {
-            "risk": ("🛡️ إدارة مخاطر الحرائق", "الأحمال الحرارية غير المصرح بها تسبب ذوبان الأفياش وتماس القواطع؛ الرصد المتكرر يحاصر الخطر في مهده."),
-            "finance": ("💰 حماية الأصول الكهربائية", "إصلاح لوحة قواطع محترقة يكلف آلاف الريالات ويعطل دوراً كاملاً، بينما الوقاية تكلف صفر ريال."),
-            "code": ("⚙️ ذاكرة التكرار التراكمية", "حتى لو ضغطت «🌅 يوم جديد»، يحتفظ النظام بعدد مرات المخالفة (مرّة 3) ويصنّف الغرفة كأولوية قصوى."),
-            "psych": ("🧠 التعزيز الإيجابي وحفظ الكرامة", "بوابة سبت المُسلّم (?basket=1) تحوّل الامتثال إلى سلوك طوعي محترم بدلاً من سحب البطاقات والصدام."),
-            "quality": ("📊 مراجعة ما بعد الإجراء (AAR)", "تصنيف السبب الجذري (إيشيكاوا) يوجّه الإدارة لتوفير بديل تسخين آمن في الدور."),
-            "legal": ("⚖️ إثبات العناية المهنية", "وجود سجل إلكتروني يثبت المتابعة الدورية كل 3 أيام يعفي المشرف من المسؤولية التقصيرية."),
-        },
-        "background_engine": {
-            "trigger": "وصول عداد تكرار السخان في غرفة 508 إلى (مرّة 3).",
-            "meeting": "🤝 حوار هادئ مع ساكن الغرفة + عرض توصية الحل الجذري في تقرير الإدارة.",
-            "solutions": [
-                "1) توجيه الطالب لاستخدام «سبت المُسلّم الذاتي ?basket=1» لتسليم السخان طوعاً وتوثيق تعاونه.",
-                "2) فحص الفيش الكهربائي في الغرفة 508 للتأكد من عدم تضرره حرارياً.",
-                "3) رفع توصية للإدارة العليا بتوفير مايكروويف مركزي آمن في صالة الدور لمعالجة السبب الجذري.",
-            ],
-            "cost_math": "تكلفة تطبيق النظام: 0 ريال | تكلفة جهاز مايكروويف مركزي للدور: ~350 ريالاً مقابل منع مخاطر تماس كهربائي تتجاوز 5,000 ريال.",
-            "talk_script": (
-                "🗣️ **كيف تتكلم مع الطالب؟ (حزم مع احترام):**\n"
-                "«يا غالي، نعرف إنك تحتاج تسخن أكلك، بس السخان في الغرفة خطر على سلامتك وسلامة زملائك في الدور. "
-                "نزّله في السبت تحت وامسح الباركود برقم غرفتك، وراح أرفع للإدارة طلب توفير ركن تسخين آمن يخدمكم»."
-            ),
-            "why_talk": "الجمع بين الحزم في السلامة والاحترام الشخصي يزيل المقاومة النفسية ويجعل الطالب شريكاً في الحل لا خصماً.",
-        },
-    },
-    "maqsoom_cash": {
-        "btn": "🧴 مَقسوم: حارس السيولة ومخصص المخاطر (2+2)",
-        "project": "مَقسوم — الهندسة المالية واقتصاديات الوحدة",
-        "event_title": "تفعيل حارس السيولة: حماية 132 ريالاً + مخصص مخاطر R_reserve",
-        "kpis": {
-            "risk": "صفر مخزون راكد أو عجز نقدي",
-            "cost": "تكلفة 33 ريالاً/مقعد (توفير 50%)",
-            "sla": "مهلة تحويل 15 دقيقة تلقائية",
-            "code": "قفل threading.Lock + رمز 9900",
-        },
-        "circle": {
-            "risk": ("🛡️ إدارة المخاطر المالية", "منع شراء الباقة من المورد بالإيراد المعلّق قبل تحصيل الكاش الفعلي بنسبة 100%."),
-            "finance": ("💰 نقطة التعادل المحصّنة", "إضافة مخصص مخاطر (10 ريالات) ترفع نقطة التعادل من 2 إلى 3 مقاعد، وتجعل المقعد الرابع ربحاً صافياً آمناً."),
-            "code": ("⚙️ التزامن والكتابة الذرية", "قفل threading.Lock يمنع بيع المقعد الأخير مرتين، ومؤقت 15 دقيقة يسقط المتأخرين تلقائياً."),
-            "psych": ("🧠 الارتكاز + اكتمال الهدف + الندرة", "توفير 50% (33 بدل 66) + شريط 3/4 مقاعد + عداد 15 دقيقة تدفع العملاء لإغلاق السلة بأنفسهم."),
-            "quality": ("📊 الوضوح العملي", "تسعير الباقة مسبقاً قبل النشر يجعل القرار المالي محسوماً في ثانيتين دون تعقيد."),
-            "legal": ("⚖️ حماية المعاملات والبيانات", "تشفير الرمز الإداري 9900 عبر hmac.compare_digest وحفظ الفواتير المؤكدة يمنع أي نزاع مالي."),
-        },
-        "background_engine": {
-            "trigger": "حجز المقعد 3/4 في سلة عطر 2+2 مع بقاء مقعد واحد.",
-            "meeting": "📱 تنبيه تلقائي في قروب المهتمين (تأثير اكتمال الهدف 75%).",
-            "solutions": [
-                "1) إبقاء أمر الشراء من المورد في وضع الانتظار حتى يصل الكاش المحقق إلى 132 ريالاً (4/4).",
-                "2) إسقاط أي حجز يتجاوز 15 دقيقة دون تحويل وإتاحة مقعده فوراً.",
-                "3) عند اكتمال 4/4، إدخال الرمز 9900 وإرسال الطلب للمورد مع خيار توصيل RedBox.",
-            ],
-            "cost_math": "سعر الباقة: 132 ريالاً | سعر البيع (4 × 43): 172 ريالاً | الشحن الثابت: 20 ريالاً | مخصص المخاطر: 10 ريالات | صافي الربح المحصّن: 10 ريالات + 10 احتياطي.",
-            "talk_script": (
-                "🗣️ **كيف تتكلم مع العملاء في القروب؟ (تحفيز سلوكي بدون إلحاح):**\n"
-                "«سلة عطر (2+2) وصلت 3 من 4 مقاعد (75%)! سعر المقعد 33 ريالاً فقط بدل 66 ريالاً (توفير 50%). "
-                "باقي مقعد واحد وتُغلق السلة ويتم الطلب فوراً من المورد»."
-            ),
-            "why_talk": "تأثير اكتمال الهدف (Goal-Gradient) والارتكاز السعري (Anchoring) يدفعان العميل الرابع للحسم السريع دون ضغط بيعي مزعج.",
-        },
-    },
-    "exec_report": {
-        "btn": "📋 الإدارة العليا: ضغط التقرير وقراءة مؤشرات KPIs",
-        "project": "التقارير التنفيذية (سكن جامعة 3 + نموذج مكّوك)",
-        "event_title": "توليد التقرير التنفيذي المضغوط: 90 غرفة في 8 أسطر صافية",
-        "kpis": {
-            "risk": "رصد البؤر الحرجة فوراً (باريتو)",
-            "cost": "توفير 35.5 ساعة إشراف شهرياً",
-            "sla": "قياس نسبة التزام المقاولين بالأرقام",
-            "code": "ضغط المتتاليات (من 101 إلى 116)",
-        },
-        "circle": {
-            "risk": ("🛡️ الرؤية الشاملة للمخاطر", "المدير الأعلى لا يغرق في التفاصيل؛ يرى فوراً الغرف المتكررة والمتأخرات التي تحتاج قراراً إدارياً."),
-            "finance": ("💰 كفاءة الموارد (ROI)", "تحويل 4.5 ساعات عمل يدوي يومي إلى 72 دقيقة يرفع إنتاجية الفريق بنسبة 73% دون توظيف إضافي."),
-            "code": ("⚙️ خوارزمية ضغط النطاقات", "دالة compress_room_ranges تحوّل 16 غرفة متتالية إلى عبارة واحدة (من 101 إلى 116) بذكاء حتمي."),
-            "psych": ("🧠 احترام وقت متخذ القرار", "تقديم المعلومة في 30 ثانية عبر مؤشرات KPIs واضحة يرفع مصداقية المشرف ويسرّع اعتماد توصياته."),
-            "quality": ("📊 التحسين المستمر (Kaizen)", "إبراز «الدور الذهبي» و«بؤرة باريتو» يحوّل التقرير من مجرد سرد مشاكل إلى خارطة عمل."),
-            "legal": ("⚖️ التوثيق المؤسسي", "حفظ نسخة احتياطية JSON وسجل Audit Log يبني أرشيفاً موثوقاً لأداء المبنى والمقاولين."),
-        },
-        "background_engine": {
-            "trigger": "انتهاء الجولة الميدانية والضغط على «3️⃣ واتساب 📲».",
-            "meeting": "📋 عرض ملخص 3 دقائق على مدير السكن / الإدارة العليا.",
-            "solutions": [
-                "1) البدء بنسبة التغطية والالتزام العامة (KPIs) لإعطاء صورة فورية عن استقرار السكن.",
-                "2) الإشادة بالدور المنضبط (الدور الذهبي 🏆) لتعزيز الإيجابية.",
-                "3) حصر الطلبات التي تحتاج قراراً إدارياً (تأخر مقاول +48 ساعة أو توفير تجهيزات لدور متكرر).",
-            ],
-            "cost_math": "الوقت المسترد شهرياً: 35.5 ساعة عمل | تكلفة التقارير الورقية والطباعة: 0 ريال.",
-            "talk_script": (
-                "🗣️ **كيف تتكلم مع مدير السكن / الإدارة العليا؟ (لغة الأرقام والحلول):**\n"
-                "«تغطية اليوم 100% (90/90 غرفة) ونسبة الالتزام 94%. الدور M2 محقق التزام كامل 🏆. "
-                "عندنا فقط 3 بلاغات صيانة عند المقاول تجاوزت 48 ساعة، وتم رفعها للتصعيد مع تفعيل الحماية للغرف المتضررة»."
-            ),
-            "why_talk": "القيادة العليا تفكر بلغة المؤشرات والاستثناءات (Management by Exception)؛ تقديم النسبة ثم الاستثناءات يثبت سيطرتك التامة على الميدان.",
-        },
-    },
-}
 
 # ==============================================================================
-# 3. رسم الدائرة السداسية المتحركة (SVG Interactive Ripple Circle)
+# 3. طبقة البيانات الآمنة (كتابة ذرية os.replace + قفل تزامن + سجل Audit)
 # ==============================================================================
-def render_hex_circle(scn: dict):
-    n = scn["circle"]
-    title = html.escape(scn["event_title"])
-    proj = html.escape(scn["project"])
+def load_db() -> dict:
+    if os.path.exists(DATA_FILE):
+        try:
+            with open(DATA_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                return {
+                    "repairs": data.get("repairs", []),
+                    "followups": data.get("followups", []),
+                    "history": data.get("history", {}),
+                    "audit_log": data.get("audit_log", []),
+                }
+        except Exception:
+            pass
+    return {"repairs": [], "followups": [], "history": {}, "audit_log": []}
 
-    specs = [
-        ("risk", "#f59e0b"),
-        ("finance", "#10b981"),
-        ("code", "#38bdf8"),
-        ("psych", "#c084fc"),
-        ("quality", "#34d399"),
-        ("legal", "#fb7185"),
+
+@st.cache_resource
+def get_db():
+    data = load_db()
+    return {
+        "lock": threading.Lock(),
+        "repairs": data["repairs"],
+        "followups": data["followups"],
+        "history": data["history"],
+        "audit_log": data["audit_log"],
+    }
+
+
+db = get_db()
+
+
+def now_str() -> str:
+    return datetime.now(KSA_TZ).strftime("%m/%d - %I:%M %p").replace("AM", "ص").replace("PM", "م")
+
+
+def log_audit_event(action: str, target: str, note: str = ""):
+    db.setdefault("audit_log", []).append({
+        "ts": time.time(),
+        "time": now_str(),
+        "actor": SUPERVISOR_NAME,
+        "action": action,
+        "target": target,
+        "note": note,
+    })
+    db["audit_log"] = db["audit_log"][-MAX_AUDIT_LOGS:]
+
+
+def trim_followups():
+    active = [f for f in db["followups"] if f["state"] not in VANISH_STATES]
+    resolved = [f for f in db["followups"] if f["state"] in VANISH_STATES]
+    keep_resolved = max(0, MAX_RECORDS - len(active))
+    db["followups"] = (resolved[-keep_resolved:] + active) if keep_resolved > 0 else active
+
+
+def save_db():
+    payload = {
+        "updated_at": time.time(),
+        "repairs": db["repairs"],
+        "followups": db["followups"],
+        "history": db["history"],
+        "audit_log": db.get("audit_log", []),
+    }
+    try:
+        tmp_file = f"{DATA_FILE}.tmp"
+        with open(tmp_file, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False)
+        os.replace(tmp_file, DATA_FILE)
+    except Exception:
+        pass
+
+
+def days_since(ts_epoch: float) -> int:
+    return int((time.time() - ts_epoch) // 86400) if ts_epoch else 0
+
+
+def hours_since(ts_epoch: float) -> int:
+    return int((time.time() - ts_epoch) // 3600) if ts_epoch else 0
+
+
+def is_sla_breached(ts_epoch: float) -> bool:
+    return bool(ts_epoch and (time.time() - ts_epoch) >= (SLA_HOURS * 3600))
+
+
+def auto_expire_completed_rooms():
+    cutoff = time.time() - (CLEAN_RESET_DAYS * 86400)
+    with db["lock"]:
+        before_len = len(db["followups"])
+        db["followups"] = [
+            f
+            for f in db["followups"]
+            if not (f["state"] in VANISH_STATES and f.get("ts", 0) > 0 and f.get("ts", 0) <= cutoff)
+        ]
+        if len(db["followups"]) != before_len:
+            save_db()
+
+
+auto_expire_completed_rooms()
+
+
+def wa_app_url(msg: str) -> str:
+    return f"whatsapp://send?text={urllib.parse.quote(msg)}"
+
+
+def short_room(raw: str) -> str:
+    clean = str(raw).strip().translate(ARABIC_DIGITS)
+    digits = "".join(filter(str.isdigit, clean))
+    return digits if digits else clean
+
+
+def is_valid_room(rc: str) -> bool:
+    if len(rc) == 3 and rc.isdigit() and rc[0] in FLOORS:
+        num_in_flr = int(rc[1:])
+        return 1 <= num_in_flr <= FLOORS[rc[0]]["count"]
+    return False
+
+
+def format_room(raw: str) -> str:
+    rc = short_room(raw)
+    if len(rc) >= 3 and rc[0] in FLOORS and rc.isdigit():
+        return f"غرفة {rc} ({FLOORS[rc[0]]['name']})"
+    return f"غرفة {rc}" if rc.isdigit() else rc
+
+
+def fmt_repair_list(reps: list[dict]) -> str:
+    out = []
+    for r in reps:
+        code = r.get("room_code", r["loc"])
+        emo = MAINT_EMOJI.get(r["item"], "🛠️")
+        hrs = hours_since(r.get("ts", 0))
+        sla_tag = f" 🚨{hrs}س" if is_sla_breached(r.get("ts", 0)) else ""
+        out.append(f"{code} ({emo} {r['item']}{sla_tag})")
+    return "، ".join(out)
+
+
+def build_room_index(followups: list[dict], repairs: list[dict]) -> dict[str, dict]:
+    idx: dict[str, dict] = {}
+    for f in followups:
+        rc = str(f.get("room_code", ""))
+        if rc:
+            idx.setdefault(rc, {"f": None, "r": []})["f"] = f
+    for r in repairs:
+        if r.get("status") in {REP_OPEN, REP_VERIFY}:
+            rc = str(r.get("room_code", ""))
+            if rc:
+                idx.setdefault(rc, {"f": None, "r": []})["r"].append(r)
+    return idx
+
+
+def get_justice_shield_reasons(room_num: str, room_idx: dict) -> list[str]:
+    info = room_idx.get(short_room(room_num))
+    if not info:
+        return []
+    reasons = []
+    for r in info["r"]:
+        if r.get("status") == REP_OPEN:
+            reasons.append(f"{MAINT_EMOJI.get(r['item'], '🛠️')} {r['item']}")
+    f = info["f"]
+    if f and f["state"] in {ST_PEST_WAIT, ST_PEST_LATE}:
+        reasons.append("🪲 مبيد معلق")
+    return reasons
+
+
+def is_room_vanished(room_num: str, room_idx: dict) -> bool:
+    info = room_idx.get(room_num)
+    if not info or info["r"]:
+        return False
+    f = info["f"]
+    return bool(f and f["state"] in VANISH_STATES)
+
+
+def mark_heater_in_basket(item_id: str):
+    with db["lock"]:
+        for f in db["followups"]:
+            if f["id"] == item_id:
+                f["state"] = ST_BASKET
+                f["ts"] = time.time()
+                f["checked_at"] = now_str()
+                log_audit_event("BASKET_RETURN", f["loc"], "تسليم السخان في سبت المُسلّم")
+                save_db()
+                break
+
+
+def set_ishikawa_cause(item_id: str, cause: str):
+    with db["lock"]:
+        for f in db["followups"]:
+            if f["id"] == item_id:
+                f["root_cause"] = "" if cause == "غير محدد" else cause
+                log_audit_event("ISHIKAWA_CAUSE", f["loc"], f["root_cause"] or "مسح السبب")
+                save_db()
+                break
+
+
+# ==============================================================================
+# 4. محرك التنبؤ الوقائي والقرارات الخلفية (Predictive Maintenance Engine)
+# ==============================================================================
+def compute_insights_and_predictions(followups: list[dict], repairs: list[dict], history: dict) -> dict:
+    inspected = [f for f in followups if f["state"] != ST_LOCKED]
+    checked = {f["loc"] for f in inspected}
+    compliant = {f["loc"] for f in inspected if f["state"] in RESOLVED_STATES}
+    coverage_pct = round((len(checked) / TOTAL_ROOMS) * 100) if TOTAL_ROOMS else 0
+    compliance_pct = round((len(compliant) / len(checked)) * 100) if checked else 0
+
+    flr_issues, flr_clean = Counter(), Counter()
+    for f in inspected:
+        rc = str(f.get("room_code", ""))
+        if len(rc) >= 3 and rc[0] in FLOORS:
+            f_name = FLOORS[rc[0]]["name"]
+            if f["state"] in RESOLVED_STATES:
+                flr_clean[f_name] += 1
+            else:
+                flr_issues[f_name] += 1
+
+    golden_floor = ""
+    if flr_clean:
+        best_flr, best_cnt = flr_clean.most_common(1)[0]
+        if flr_issues[best_flr] == 0:
+            golden_floor = f"{best_flr} ({best_cnt} غرفة ملتزمة)"
+
+    hotspot_floor = ""
+    if flr_issues:
+        hot_flr, hot_cnt = flr_issues.most_common(1)[0]
+        hotspot_floor = f"{hot_flr} ({hot_cnt} ملاحظات)"
+
+    rep_counter = Counter(r["item"] for r in repairs if r.get("item"))
+    top_repair = f"{rep_counter.most_common(1)[0][0]} ({rep_counter.most_common(1)[0][1]} بلاغ)" if rep_counter else ""
+
+    chronic = list(
+        dict.fromkeys(
+            str(f.get("room_code", f["loc"]))
+            for f in inspected
+            if (f.get("count", 1) >= 2 or f.get("not_done")) and f["state"] not in RESOLVED_STATES
+        )
+    )
+
+    sla_breached_reps = [r for r in repairs if r.get("status") == REP_OPEN and is_sla_breached(r.get("ts", 0))]
+    sla_breached_pests = [f for f in followups if f["state"] in {ST_PEST_WAIT, ST_PEST_LATE} and is_sla_breached(f.get("ts", 0))]
+
+    # محرك التنبؤ الوقائي (رصد تكتل السباكة أو التكييف في دور واحد)
+    flr_plumbing = Counter()
+    flr_ac = Counter()
+    for r in repairs:
+        rc = str(r.get("room_code", ""))
+        if len(rc) >= 3 and rc[0] in FLOORS:
+            if r["item"] == "تهريب خفيف":
+                flr_plumbing[rc[0]] += 1
+            elif r["item"] == "المكيف":
+                flr_ac[rc[0]] += 1
+
+    predictive_alert = None
+    if flr_plumbing and flr_plumbing.most_common(1)[0][1] >= 2:
+        f_code, cnt_p = flr_plumbing.most_common(1)[0]
+        f_name = FLOORS[f_code]["name"]
+        rooms_p = [r["room_code"] for r in repairs if str(r.get("room_code", "")).startswith(f_code) and r["item"] == "تهريب خفيف"]
+        prev_c = cnt_p * 20
+        reac_c = cnt_p * 400
+        predictive_alert = {
+            "type": "💧 سباكة (صوبر / عوامات)",
+            "title": f"💧 بؤرة سباكة في {f_name} ({cnt_p} غرف)",
+            "action": f"اجتماع سباك 10 دقائق + مسح صوبر السيفونات لغرف {f_name} دفعة واحدة.",
+            "math": f"تكلفة وقائية ~{prev_c} ريال تمنع تلف أسقف/مياه ~{reac_c} ريال.",
+            "wa_script": (
+                f"السلام عليكم يا مهندس السباكة 💧\n"
+                f"عندنا {cnt_p} غرف في *{f_name}* ({'، '.join(rooms_p)}) فيها تهريب مياه (صوبر سيفون). "
+                f"جهّز معك {cnt_p + 2} عوامات صوبر وعدتك، نمسح الدور كامل في 15 دقيقة ونقفلها اليوم ✅"
+            ),
+        }
+    elif flr_ac and flr_ac.most_common(1)[0][1] >= 2:
+        f_code, cnt_a = flr_ac.most_common(1)[0]
+        f_name = FLOORS[f_code]["name"]
+        rooms_a = [r["room_code"] for r in repairs if str(r.get("room_code", "")).startswith(f_code) and r["item"] == "المكيف"]
+        prev_c = cnt_a * 30
+        reac_c = cnt_a * 900
+        predictive_alert = {
+            "type": "❄️ تكييف (تصريف / فلاتر)",
+            "title": f"❄️ بؤرة تكييف في {f_name} ({cnt_a} غرف)",
+            "action": f"تجميع بلاغات {f_name} في مسار واحد لتنظيف ليّ التصريف والفلاتر قبل تلف الكمبروسر.",
+            "math": f"غسيل وقائي ~{prev_c} ريال يمنع احتراق كمبروسرات ~{reac_c} ريال.",
+            "wa_script": (
+                f"حياك الله يا مهندس التكييف ❄️\n"
+                f"جمعت لك بلاغات *{f_name}* ({'، '.join(rooms_a)}) في مسار واحد لتوفير وقتك (غسيل تصريف / فحص كباستور). "
+                f"نبدأ بالدور الحين ونقفلها قبل تجاوز 48 ساعة ✅"
+            ),
+        }
+
+    return {
+        "checked_count": len(checked),
+        "coverage_pct": coverage_pct,
+        "compliance_pct": compliance_pct,
+        "golden_floor": golden_floor,
+        "hotspot_floor": hotspot_floor,
+        "top_repair": top_repair,
+        "chronic_rooms": chronic,
+        "sla_breaches": len(sla_breached_reps) + len(sla_breached_pests),
+        "predictive_alert": predictive_alert,
+    }
+
+
+# ==============================================================================
+# بوابة 1: «سَبَت المُسَلَّم» الذاتي (?basket=1) — تسجيل الطالب ذاتياً
+# ==============================================================================
+if is_basket_kiosk:
+    waiting_list = [f for f in db["followups"] if f["state"] == ST_COOKING]
+    basket_done_count = sum(1 for f in db["followups"] if f["state"] == ST_BASKET)
+    st.markdown(
+        f"""
+        <div class="room-hero">
+            <div class="room-hero-big">📥 سَبَت المُسَلَّم — {LOCATION_TAG}</div>
+            <div class="room-hero-sub">ضع السخان داخل السبت ثم المس رقم غرفتك — تعاونكم يرفع جودة السكن 🌟</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    if basket_done_count > 0:
+        st.markdown(
+            f'<div class="task-card task-resolved" style="text-align:center;">🤝 عدد الطلاب المتعاونين اليوم: <b>{basket_done_count}</b> — شكراً لوعيكم!</div>',
+            unsafe_allow_html=True,
+        )
+    if st.session_state.get("kiosk_done_msg"):
+        st.markdown(f'<div class="done-banner">{st.session_state.pop("kiosk_done_msg")}</div>', unsafe_allow_html=True)
+
+    if not waiting_list:
+        st.markdown('<div class="task-card" style="text-align:center;">لا توجد سخانات مطلوبة للتسليم حالياً ✅</div>', unsafe_allow_html=True)
+    else:
+        for item in waiting_list:
+            if st.button(f"📥 {item['loc']} — حطيت السخان في السبت ✅", key=f"kiosk_drop_{item['id']}", use_container_width=True):
+                mark_heater_in_basket(item["id"])
+                st.session_state["kiosk_done_msg"] = f"🌟 بطل يا راعي {item['loc']}! تم توثيق تسليمك تلقائياً."
+                st.rerun()
+    st.stop()
+
+# ==============================================================================
+# بوابة 2: إغلاق الحلقة من طرف الساكن (?verify=1) — تأكيد جودة الصيانة
+# ==============================================================================
+if is_verify_kiosk:
+    verify_list = [r for r in db["repairs"] if r.get("status") == REP_VERIFY]
+    st.markdown(
+        f"""
+        <div class="room-hero room-hero-shield">
+            <div class="room-hero-big">👍 تأكيد جودة الصيانة — {LOCATION_TAG}</div>
+            <div class="room-hero-sub">المس غرفتك وأكّد لنا إذا العطل تصلّح تماماً أو لا زال يحتاج متابعة</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    if st.session_state.get("verify_done_msg"):
+        st.markdown(f'<div class="done-banner">{st.session_state.pop("verify_done_msg")}</div>', unsafe_allow_html=True)
+
+    if not verify_list:
+        st.markdown('<div class="task-card" style="text-align:center;">لا توجد طلبات صيانة بانتظار التأكيد حالياً ✅</div>', unsafe_allow_html=True)
+    else:
+        for rep in verify_list:
+            emo = MAINT_EMOJI.get(rep["item"], "🛠️")
+            st.markdown(f"<div class='task-card task-verify'><b>{emo} {rep['loc']}</b> — {rep['item']}</div>", unsafe_allow_html=True)
+            v1, v2 = st.columns(2)
+            with v1:
+                if st.button("👍 ضبط 100%", key=f"ver_ok_{rep['id']}", use_container_width=True):
+                    with db["lock"]:
+                        rep["status"] = REP_FIXED
+                        rep["closed"] = now_str()
+                        log_audit_event("RESIDENT_VERIFIED_OK", rep["loc"], f"تأكيد الساكن: {rep['item']}")
+                        save_db()
+                    st.session_state["verify_done_msg"] = f"🌟 شكراً يا راعي {rep['loc']}! تم إغلاق البلاغ بنجاح."
+                    st.rerun()
+            with v2:
+                if st.button("👎 لا زال عطلان", key=f"ver_no_{rep['id']}", use_container_width=True):
+                    with db["lock"]:
+                        rep["status"] = REP_OPEN
+                        rep["repeat"] = rep.get("repeat", 1) + 1
+                        rep["ts"] = time.time()
+                        log_audit_event("RESIDENT_REJECTED", rep["loc"], f"إعادة فتح بلاغ: {rep['item']}")
+                        save_db()
+                    st.session_state["verify_done_msg"] = f"🛠️ أبشر! أعدنا فتح البلاغ لـ {rep['loc']} كأولوية عاجلة."
+                    st.rerun()
+    st.stop()
+
+
+# ==============================================================================
+# 5. دوال التجميع والرسائل والتنقل الذكي والإدخال الصوتي/النصي
+# ==============================================================================
+def compress_room_ranges(codes: list[str]) -> str:
+    nums = sorted({int(c) for c in codes if str(c).isdigit()})
+    others = list(dict.fromkeys([str(c) for c in codes if not str(c).isdigit()]))
+    parts, i = [], 0
+    while i < len(nums):
+        start = end = nums[i]
+        while i + 1 < len(nums) and nums[i + 1] == end + 1:
+            end = nums[i + 1]
+            i += 1
+        span = end - start + 1
+        parts.append(f"{start} إلى {end}" if span >= 3 else (f"{start}، {end}" if span == 2 else str(start)))
+        i += 1
+    parts.extend(others)
+    return "، ".join(parts)
+
+
+def format_category_by_floor(items: list[dict]) -> str:
+    if not items:
+        return ""
+    by_flr = {f_code: [] for f_code in FLOORS}
+    others = []
+    for it in items:
+        rc = str(it.get("room_code", ""))
+        cnt = it.get("count", 1)
+        rcause = it.get("root_cause", "")
+        cause_tag = f" - {rcause}" if rcause else ""
+        label = f"{rc} (مرّة {cnt}{cause_tag})" if cnt > 1 else (f"{rc} ({rcause})" if rcause else rc)
+        if len(rc) >= 3 and rc[0] in FLOORS and rc.isdigit():
+            by_flr[rc[0]].append((rc, cnt, rcause, label))
+        else:
+            others.append(f"{it['loc']} (مرّة {cnt}{cause_tag})" if cnt > 1 else it["loc"])
+
+    lines = []
+    for f_code, f_info in FLOORS.items():
+        entries = by_flr[f_code]
+        if not entries:
+            continue
+        singles = [rc for rc, cnt, rcause, _ in entries if cnt == 1 and not rcause]
+        multis = [lbl for _, cnt, rcause, lbl in entries if cnt > 1 or rcause]
+        segs = ([compress_room_ranges(singles)] if singles else []) + ([" | ".join(multis)] if multis else [])
+        lines.append(f"  • {f_info['name']}: {' | '.join(segs)}")
+    for o in dict.fromkeys(others):
+        lines.append(f"  • {o}")
+    return "\n".join(lines)
+
+
+def get_unvisited_in_floor(flr_code: str, room_idx: dict) -> list[str]:
+    max_r = FLOORS[flr_code]["count"]
+    return [str(int(flr_code) * 100 + i) for i in range(1, max_r + 1) if str(int(flr_code) * 100 + i) not in room_idx]
+
+
+def get_locked_count_in_floor(flr_code: str, room_idx: dict) -> int:
+    max_r = FLOORS[flr_code]["count"]
+    cnt = 0
+    for i in range(1, max_r + 1):
+        info = room_idx.get(str(int(flr_code) * 100 + i))
+        if info and info["f"] and info["f"]["state"] == ST_LOCKED:
+            cnt += 1
+    return cnt
+
+
+def get_room_label(room_num: str, room_idx: dict) -> str:
+    info = room_idx.get(room_num)
+    if not info:
+        return room_num
+    f = info["f"]
+    if info["r"]:
+        return f"🛡️ {room_num}"
+    if f:
+        if f["state"] == ST_LOCKED:
+            return f"🔒 {room_num}"
+        if f["state"] in {ST_DONE, ST_BASKET}:
+            return f"☑️ {room_num}"
+        if f["state"] == ST_COOKING:
+            return f"🍳 {room_num}"
+        if f.get("not_done") or f.get("count", 1) >= 2:
+            return f"❗ {room_num}"
+        if f["cat"] == "نظيفة":
+            return f"🟢 {room_num}"
+        if f["cat"] == "مبيد":
+            return f"🟣 {room_num}"
+        return f"🟠 {room_num}"
+    return room_num
+
+
+def get_room_status_summary(room_num: str, room_idx: dict) -> tuple[str, bool]:
+    info = room_idx.get(short_room(room_num))
+    if not info:
+        return "⚪ لم تُفحص بعد", False
+    statuses = []
+    f = info["f"]
+    if f:
+        if f["state"] == ST_LOCKED:
+            statuses.append("🔒 مقفلة (مررت عليها)")
+        elif f["state"] == ST_DONE:
+            rem_d = max(1, CLEAN_RESET_DAYS - days_since(f.get("ts", 0)))
+            statuses.append(f"☑️ ضبطت (تعود بيضاء بعد {rem_d} يوم)")
+        elif f["state"] == ST_BASKET:
+            statuses.append(ST_BASKET)
+        elif f["state"] == ST_COOKING:
+            statuses.append("🍳 يطبخ (ينزّله في السبت)")
+        elif f["cat"] == "نظيفة":
+            rem_d = max(1, CLEAN_RESET_DAYS - days_since(f.get("ts", 0)))
+            statuses.append(f"🌟 نظيفة (تعود بيضاء بعد {rem_d} يوم)")
+        elif f["cat"] == "مبيد":
+            hrs = hours_since(f.get("ts", 0))
+            sla_s = f" 🚨{hrs}س" if is_sla_breached(f.get("ts", 0)) else ""
+            statuses.append(f"🪲 دواء{sla_s}")
+        else:
+            rep_s = f" (مرّة {f['count']})" if f.get("count", 1) > 1 else ""
+            statuses.append(f"🟠 {f['detail']}{rep_s}")
+    for r in info["r"]:
+        emo = MAINT_EMOJI.get(r["item"], "🛠️")
+        if r.get("status") == REP_VERIFY:
+            statuses.append(f"{emo} {r['item']} (بانتظار تأكيد الساكن 👍)")
+        else:
+            hrs = hours_since(r.get("ts", 0))
+            sla_s = f" 🚨{hrs}س" if is_sla_breached(r.get("ts", 0)) else ""
+            statuses.append(f"{emo} {r['item']}{sla_s}")
+    return (" | ".join(statuses), True) if statuses else ("⚪ لم تُفحص بعد", False)
+
+
+def build_operator_whatsapp(undelivered_pests: list[dict], open_repairs: list[dict]) -> str:
+    sup_label = SUPERVISOR_NAME.strip() or "فارس العصيمي"
+    lines = [
+        "السلام عليكم ورحمة الله وبركاته 🌹",
+        f"🏢 *{LOCATION_TAG}* | *{LOCATION_URDU}*",
+        f"المشرف: *{sup_label}* | سپروائزر: *{sup_label}*",
     ]
-    cards_html = ""
-    for k, col in specs:
-        t, b = html.escape(n[k][0]), html.escape(n[k][1])
-        cards_html += f"""
-        <div class="node" style="border-top: 4px solid {col};">
-            <div class="ntitle" style="color:{col};">{t}</div>
-            <div class="nbody">{b}</div>
-        </div>
-        """
-
-    raw_html = """
-    <!DOCTYPE html>
-    <html lang="ar" dir="rtl">
-    <head>
-    <meta charset="UTF-8">
-    <style>
-        body {
-            margin: 0; padding: 6px; background: #080c14; color: #f8fafc;
-            font-family: -apple-system, BlinkMacSystemFont, "Cairo", "Segoe UI", sans-serif;
-            direction: rtl;
-        }
-        .stage {
-            background: radial-gradient(circle at 50% 45%, #162038 0%, #080c14 78%);
-            border: 1.5px solid rgba(56, 189, 248, 0.35);
-            border-radius: 22px; padding: 14px;
-        }
-        svg.net { width: 100%; height: 225px; display: block; }
-        @keyframes pulseLine { to { stroke-dashoffset: -40; } }
-        @keyframes coreBeat {
-            0%, 100% { filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.45)); }
-            50% { filter: drop-shadow(0 0 24px rgba(245, 158, 11, 0.85)); }
-        }
-        .edge { stroke-dasharray: 8 5; animation: pulseLine 1.1s linear infinite; }
-        .core { animation: coreBeat 2.2s ease-in-out infinite; }
-        .grid6 {
-            display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
-            gap: 10px; margin-top: 8px;
-        }
-        .node {
-            background: #111827; border: 1px solid rgba(255,255,255,0.12);
-            border-radius: 14px; padding: 12px 14px; transition: transform 0.2s ease;
-        }
-        .node:hover { transform: translateY(-2px); }
-        .ntitle { font-size: 0.96em; font-weight: 900; margin-bottom: 5px; }
-        .nbody { font-size: 0.84em; color: #cbd5e1; line-height: 1.6; }
-    </style>
-    </head>
-    <body>
-        <div class="stage">
-            <svg class="net" viewBox="0 0 1000 225" preserveAspectRatio="xMidYMid meet">
-                <ellipse cx="500" cy="110" rx="430" ry="88" fill="none" stroke="rgba(56,189,248,0.22)" stroke-width="2" />
-                <ellipse cx="500" cy="110" rx="430" ry="88" fill="none" stroke="#38bdf8" stroke-width="2.5" class="edge" opacity="0.7" />
-
-                <line x1="500" y1="110" x2="90" y2="195" stroke="#f59e0b" stroke-width="2.5" class="edge" />
-                <line x1="500" y1="110" x2="255" y2="195" stroke="#10b981" stroke-width="2.5" class="edge" />
-                <line x1="500" y1="110" x2="420" y2="195" stroke="#38bdf8" stroke-width="2.5" class="edge" />
-                <line x1="500" y1="110" x2="580" y2="195" stroke="#c084fc" stroke-width="2.5" class="edge" />
-                <line x1="500" y1="110" x2="745" y2="195" stroke="#34d399" stroke-width="2.5" class="edge" />
-                <line x1="500" y1="110" x2="910" y2="195" stroke="#fb7185" stroke-width="2.5" class="edge" />
-
-                <circle cx="90" cy="195" r="8" fill="#f59e0b" />
-                <circle cx="255" cy="195" r="8" fill="#10b981" />
-                <circle cx="420" cy="195" r="8" fill="#38bdf8" />
-                <circle cx="580" cy="195" r="8" fill="#c084fc" />
-                <circle cx="745" cy="195" r="8" fill="#34d399" />
-                <circle cx="910" cy="195" r="8" fill="#fb7185" />
-
-                <g class="core">
-                    <rect x="200" y="20" width="600" height="90" rx="45" fill="#0f172a" stroke="#f59e0b" stroke-width="3" />
-                    <text x="500" y="53" text-anchor="middle" fill="#6ee7b7" font-size="14.5" font-weight="800">__PROJ__</text>
-                    <text x="500" y="84" text-anchor="middle" fill="#ffffff" font-size="17.5" font-weight="900">__TITLE__</text>
-                </g>
-            </svg>
-            <div class="grid6">__CARDS__</div>
-        </div>
-    </body>
-    </html>
-    """
-    raw_html = raw_html.replace("__PROJ__", proj).replace("__TITLE__", title).replace("__CARDS__", cards_html)
-    components.html(raw_html, height=555, scrolling=True)
+    if undelivered_pests:
+        lines.append(f"\n*🪲 دواء حشرات ({len(undelivered_pests)}) — (کیڑے مار دوا):*")
+        for p in sorted(undelivered_pests, key=lambda x: str(x.get("room_code", ""))):
+            rc = str(p.get("room_code", ""))
+            urgent = " 🚨 *(متأخر +48س)*" if is_sla_breached(p.get("ts", 0)) else ""
+            if len(rc) >= 3 and rc[0] in FLOORS and rc.isdigit():
+                flr = FLOORS[rc[0]]
+                lines.append(f"• 🪲 *{rc}* ({flr['name']} / {flr['urdu']}){urgent} — ✅ نعم | ❌ لا")
+            else:
+                lines.append(f"• 🪲 {p['loc']}{urgent} — ✅ نعم | ❌ لا")
+    if open_repairs:
+        lines.append(f"\n*🛠️ صيانة مطلوبة ({len(open_repairs)}) — (مرمت کا کام):*")
+        for r in sorted(open_repairs, key=lambda x: str(x.get("room_code", ""))):
+            rc = str(r.get("room_code", ""))
+            emo = MAINT_EMOJI.get(r["item"], "🛠️")
+            urdu_act = MAINT_URDU.get(r["item"], r["item"])
+            urgent = " 🚨 *(متأخر +48س)*" if is_sla_breached(r.get("ts", 0)) else ""
+            if len(rc) >= 3 and rc[0] in FLOORS and rc.isdigit():
+                flr = FLOORS[rc[0]]
+                lines.append(f"• {emo} *{rc}* ({flr['urdu']}) : *{r['item']}* ({urdu_act}){urgent} — ✅ نعم | ❌ لا")
+            else:
+                lines.append(f"• {emo} {r['loc']} : *{r['item']}* ({urdu_act}){urgent} — ✅ نعم | ❌ لا")
+    lines.append("\n📲 *رد برقم الغرفة + ✅ عند الانتهاء | کمرہ نمبر + ✅ لکھ کر ریپلائی کریں*")
+    return "\n".join(lines)
 
 
-# ==============================================================================
-# 4. الخريطة الذهنية التفاعلية الشاملة (SVG Mind Map)
-# ==============================================================================
-def render_mindmap_svg():
-    mm_html = """
-    <!DOCTYPE html>
-    <html lang="ar" dir="rtl">
-    <head>
-    <meta charset="UTF-8">
-    <style>
-        body {
-            margin: 0; padding: 8px; background: #080c14; color: #f8fafc;
-            font-family: -apple-system, BlinkMacSystemFont, "Cairo", "Segoe UI", sans-serif;
-            direction: rtl;
-        }
-        .canvas {
-            background: #0f172a; border: 1.5px solid rgba(99, 102, 241, 0.45);
-            border-radius: 20px; padding: 16px;
-        }
-        .root {
-            background: linear-gradient(135deg, #1d4ed8 0%, #6d28d9 100%);
-            border: 2px solid #93c5fd; border-radius: 18px;
-            padding: 14px 20px; text-align: center; max-width: 820px; margin: 0 auto 14px auto;
-        }
-        .root h3 { margin: 0 0 6px 0; font-size: 1.15em; color: #ffffff; }
-        .pill {
-            display: inline-block; background: rgba(9, 13, 22, 0.8);
-            border: 1px solid #6ee7b7; color: #6ee7b7; padding: 5px 14px;
-            border-radius: 99px; font-size: 0.86em; font-weight: 800;
-        }
-        .branches {
-            display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-            gap: 12px;
-        }
-        .br {
-            background: #111827; border-radius: 14px; padding: 13px;
-            border: 1px solid rgba(255,255,255,0.1);
-        }
-        .br h4 { margin: 0 0 8px 0; font-size: 0.98em; }
-        .br ul { margin: 0; padding-right: 18px; font-size: 0.83em; color: #cbd5e1; line-height: 1.65; }
-    </style>
-    </head>
-    <body>
-        <div class="canvas">
-            <div class="root">
-                <h3>🧠 الخريطة الذهنية للمنظومة المحصّنة 2026 (سكن 3 + مَقسوم + قروب 99 + مكّوك)</h3>
-                <div class="pill">النظام = كيان + إيموجي مختصر + حواجز حماية (Lock &amp; SLA) + محرك قرارات خلفي + سجل Audit</div>
-            </div>
-            <div class="branches">
-                <div class="br" style="border-top: 4px solid #38bdf8;">
-                    <h4 style="color:#38bdf8;">1️⃣ اختصار النظرات وسيميائية الإيموجي</h4>
-                    <ul>
-                        <li><b>❄️ مكيف | 💧 صوبر/موية | ⚡ كهرباء:</b> لغة عالمية يفهمها الفني فوراً دون قراءة.</li>
-                        <li><b>تشك تشك (VANISH_STATES):</b> إخفاء الغرف المنجزة لتفريغ الذاكرة البصرية أثناء المشي.</li>
-                        <li><b>ضغط المتتاليات:</b> تحويل 16 غرفة نظيفة إلى (من 101 إلى 116) للإدارة.</li>
-                        <li><b>فصل اللحظي عن التراكمي:</b> الواتساب للوجبات، والتطبيق لما يمتد عبر الأيام.</li>
-                    </ul>
-                </div>
-                <div class="br" style="border-top: 4px solid #f59e0b;">
-                    <h4 style="color:#fbbf24;">2️⃣ محرك القرارات الخلفي وإدارة المخاطر</h4>
-                    <ul>
-                        <li><b>معادلة FMEA:</b> R = P × I × D لتحديد أولوية الخطر (السخانات والكهرباء أولاً).</li>
-                        <li><b>تصعيد SLA 48 ساعة:</b> تنبيه تلقائي عند تأخر المقاول + اقتراح اجتماع تخصصي.</li>
-                        <li><b>درع العدالة (🛡️):</b> منع مخالفة أي غرفة تنتظر صيانة أو مبيداً من المشغل.</li>
-                        <li><b>الكتابة الذرية:</b> os.replace + threading.Lock + سجل Audit غير قابل للتلاعب.</li>
-                    </ul>
-                </div>
-                <div class="br" style="border-top: 4px solid #c084fc;">
-                    <h4 style="color:#d8b4fe;">3️⃣ علم النفس السلوكي والتواصل الذكي</h4>
-                    <ul>
-                        <li><b>النظام 1 و 2 (كانمان):</b> لمسات إبهام 60px في الممر (1) ومراجعة تحليلية (2).</li>
-                        <li><b>التعزيز الإيجابي:</b> بوابة ?basket=1 والدور الذهبي 🏆 لحفظ الكرامة ورفع الالتزام.</li>
-                        <li><b>الارتكاز واكتمال الهدف:</b> خصم 50% (33 بدل 66) وشريط 3/4 مقاعد + عداد 15 دقيقة.</li>
-                        <li><b>التحرر من التكلفة الغارقة:</b> حذف الميزات الثقيلة لتسريع الأداء الميداني.</li>
-                    </ul>
-                </div>
-                <div class="br" style="border-top: 4px solid #10b981;">
-                    <h4 style="color:#34d399;">4️⃣ الحسبة المالية واقتصاديات الوحدة</h4>
-                    <ul>
-                        <li><b>الوقاية vs العلاج:</b> صوبر بـ 20 ريالاً يمنع تلف سقف بـ 1,600 ريال.</li>
-                        <li><b>فصل السيولة:</b> ممنوع الشراء بالإيراد المعلّق قبل اكتمال الكاش المحقق (4/4).</li>
-                        <li><b>نقطة التعادل المحصّنة:</b> إدخال مخصص المخاطر (R_reserve) في معادلة الربح.</li>
-                        <li><b>القابلية للتوسع (مكّوك):</b> نواة معيارية واحدة تخدم السكن والتجارة والمصانع.</li>
-                    </ul>
-                </div>
-            </div>
-        </div>
-    </body>
-    </html>
-    """
-    components.html(mm_html, height=430, scrolling=True)
+def build_supervisor_whatsapp(followups: list[dict], open_reps: list[dict], fixed_reps: list[dict], sup_label: str, kpi: dict) -> str:
+    valid_f = [f for f in followups if f["state"] != ST_LOCKED]
+    active_f = [f for f in valid_f if f["state"] not in RESOLVED_STATES]
+    cooking_w = [f for f in active_f if f["state"] == ST_COOKING]
+    heater_r = [f for f in active_f if f["cat"] == "سحب سخان"]
+    clean_r = [f for f in active_f if f["cat"] == "إنذار نظافة"]
+    both_r = [f for f in active_f if f["cat"] == "سخان ونظافة"]
+    pest_r = [f for f in active_f if f["cat"] == "مبيد"]
+    done_clean = [f for f in valid_f if f["state"] == ST_DONE]
+    in_basket = [f for f in valid_f if f["state"] == ST_BASKET]
+    star_recs = [f for f in valid_f if f["cat"] == "نظيفة"]
+
+    lines = [
+        "السلام عليكم ورحمة الله وبركاته 🌹",
+        f"🏢 *{LOCATION_TAG}* — المشرف: *{sup_label}*",
+        f"📅 {now_str()}",
+        f"📊 *المؤشرات:* التغطية *{kpi['checked_count']}/{TOTAL_ROOMS}* ({kpi['coverage_pct']}%) | الالتزام: *{kpi['compliance_pct']}%* | للمتابعة: *{len(active_f)}*",
+    ]
+
+    insights = []
+    if kpi["golden_floor"]:
+        insights.append(f"  • 🏆 الدور الذهبي: {kpi['golden_floor']}")
+    if kpi["hotspot_floor"]:
+        insights.append(f"  • 🎯 بؤرة التركيز (80/20): {kpi['hotspot_floor']}")
+    if kpi["sla_breaches"] > 0:
+        insights.append(f"  • 🚨 متأخرات المشغّل (+48 ساعة): {kpi['sla_breaches']} بلاغ")
+    if kpi["chronic_rooms"]:
+        insights.append(f"  • 🔁 غرف متكررة: {'، '.join(kpi['chronic_rooms'])}")
+    if insights:
+        lines.append("\n*💡 ملخص الأداء والمخاطر:*")
+        lines.extend(insights)
+
+    if cooking_w:
+        lines.append(f"\n🍳 *يطبخ وقت الجولة (بانتظار سبت المُسلّم — {len(cooking_w)}):*\n{format_category_by_floor(cooking_w)}")
+    if heater_r:
+        lines.append(f"\n🔌 *سحب سخان — للمراجعة ({len(heater_r)}):*\n{format_category_by_floor(heater_r)}")
+    if clean_r:
+        lines.append(f"\n🗑️ *إنذار نظافة — للمراجعة ({len(clean_r)}):*\n{format_category_by_floor(clean_r)}")
+    if both_r:
+        lines.append(f"\n⚠️ *سخان ونظافة — للمراجعة ({len(both_r)}):*\n{format_category_by_floor(both_r)}")
+    if pest_r:
+        wait_p = [p for p in pest_r if p["state"] in {ST_PEST_WAIT, ST_PEST_LATE}]
+        act_p = [p for p in pest_r if p["state"] == ST_CHECK]
+        lines.append(f"\n🪲 *طلبات دواء حشرات ({len(pest_r)}):*")
+        if wait_p:
+            lines.append(f"  • عند المشغل ({len(wait_p)}): {compress_room_ranges([str(x.get('room_code', x['loc'])) for x in wait_p])}")
+        if act_p:
+            lines.append(f"  • وصل ونراجع بعد 3 أيام ({len(act_p)}): {compress_room_ranges([str(x.get('room_code', x['loc'])) for x in act_p])}")
+    if open_reps:
+        lines.append(f"\n🛠️ *صيانة مفتوحة ({len(open_reps)}):*\n  • {fmt_repair_list(open_reps)}")
+    if in_basket:
+        lines.append(f"\n📥 *تم تسليم السخان بالسبت ({len(in_basket)}):*\n  • {compress_room_ranges([str(x.get('room_code', x['loc'])) for x in in_basket])}")
+    if done_clean:
+        lines.append(f"\n✅ *غرف ضبطت وصارت نظيفة ({len(done_clean)}):*\n  • {compress_room_ranges([str(x.get('room_code', x['loc'])) for x in done_clean])}")
+    if star_recs:
+        clean_flr_lines = []
+        for f_code, f_info in FLOORS.items():
+            c_codes = sorted({str(x["room_code"]) for x in star_recs if str(x.get("room_code", "")).startswith(f_code)})
+            if not c_codes:
+                continue
+            if len(c_codes) >= f_info["count"]:
+                clean_flr_lines.append(f"  • {f_info['name']}: كاملة ({f_info['count']}/{f_info['count']}) 🌟")
+            else:
+                clean_flr_lines.append(f"  • {f_info['name']}: {compress_room_ranges(c_codes)}")
+        if clean_flr_lines:
+            lines.append(f"\n🌟 *الغرف النظيفة في الجولة ({len(set(x['loc'] for x in star_recs))}):*")
+            lines.extend(clean_flr_lines)
+    if fixed_reps:
+        lines.append(f"\n✔️ *صيانة تصلّحت ({len(fixed_reps)}):* {fmt_repair_list(fixed_reps)}")
+
+    lines.append(f"\nمع التحية والتقدير، *{sup_label}*")
+    return "\n".join(lines)
+
+
+def advance_to_next_unvisited(current_room: str):
+    rc = short_room(current_room)
+    if len(rc) < 3 or not rc.isdigit() or rc[0] not in FLOORS:
+        return
+    f_code = rc[0]
+    cur_idx = build_room_index(db["followups"], db["repairs"])
+    unvisited = get_unvisited_in_floor(f_code, cur_idx)
+
+    if unvisited:
+        cur_n = int(rc)
+        nearest = min(unvisited, key=lambda r: (abs(int(r) - cur_n), int(r) < cur_n))
+        st.session_state["sel_room"] = nearest
+        st.session_state["floor_done_msg"] = ""
+    else:
+        locked_cnt = get_locked_count_in_floor(f_code, cur_idx)
+        flr_name = FLOORS[f_code]["name"]
+        if locked_cnt > 0:
+            st.session_state["floor_done_msg"] = f"✅ مررت على كل {flr_name} (متبقي {locked_cnt} غرفة مقفلة 🔒)"
+        else:
+            st.session_state["floor_done_msg"] = f"🎉 بطل! خلّصت {flr_name} بالكامل ({FLOORS[f_code]['count']}/{FLOORS[f_code]['count']})"
+
+
+def set_tab(tab_name: str):
+    st.session_state["active_tab"] = tab_name
+    st.session_state["shield_block_msg"] = ""
+
+
+def select_floor(f_code: str):
+    st.session_state["sel_floor"] = f_code
+    cur_idx = build_room_index(db["followups"], db["repairs"])
+    unvisited = get_unvisited_in_floor(f_code, cur_idx)
+    st.session_state["sel_room"] = unvisited[0] if unvisited else f"{f_code}01"
+    st.session_state["floor_done_msg"] = ""
+    st.session_state["shield_block_msg"] = ""
+
+
+def select_room(room_num: str):
+    st.session_state["sel_room"] = room_num
+    rc = short_room(room_num)
+    if len(rc) >= 3 and rc.isdigit() and rc[0] in FLOORS:
+        st.session_state["sel_floor"] = rc[0]
+    st.session_state["floor_done_msg"] = ""
+    st.session_state["shield_block_msg"] = ""
+
+
+def toggle_show_hidden():
+    st.session_state["show_hidden"] = not st.session_state.get("show_hidden", False)
+
+
+def push_undo(action_obj: dict):
+    stack = st.session_state.setdefault("undo_stack", [])
+    stack.append(action_obj)
+    if len(stack) > 30:
+        stack.pop(0)
 
 
 # ==============================================================================
-# 5. واجهة التطبيق الرئيسية (4 تبويبات تفاعلية متكاملة)
+# 6. دوال التسجيل المحصّنة + محرك الإملاء الصوتي/النصي السريع
 # ==============================================================================
-if "active_scn" not in st.session_state:
-    st.session_state["active_scn"] = "plumbing_spike"
+def record_daily(cat: str, label: str, target_room: str = ""):
+    raw_room = (target_room or st.session_state.get("sel_room", "")).strip()
+    if not raw_room:
+        return
+    st.session_state["shield_block_msg"] = ""
+    loc, ts, now_ep = format_room(raw_room), now_str(), time.time()
+    is_star = cat == "نظيفة"
+    is_locked = cat == "مقفلة"
+    is_pest = cat == "مبيد"
+    is_drop = cat == "تنزيل سخان"
+
+    with db["lock"]:
+        if cat in VIOLATION_CATS:
+            cur_idx = build_room_index(db["followups"], db["repairs"])
+            shield_reasons = get_justice_shield_reasons(raw_room, cur_idx)
+            if shield_reasons:
+                st.session_state["shield_block_msg"] = (
+                    f"🛡️ درع العدالة منع تسجيل «{label}» على {loc}: "
+                    f"يوجد طلب معلق ({' + '.join(shield_reasons)})."
+                )
+                log_audit_event("SHIELD_BLOCKED", loc, f"منع {label}")
+                save_db()
+                return
+
+        existing_idx = next(
+            (i for i, f in enumerate(db["followups"]) if f["loc"] == loc and f["state"] in REPLACEABLE_STATES),
+            None,
+        )
+        if existing_idx is not None and db["followups"][existing_idx]["cat"] == cat:
+            advance_to_next_unvisited(raw_room)
+            return
+
+        replaced_rec = None
+        if existing_idx is not None:
+            replaced_rec = db["followups"].pop(existing_idx)
+            old_hk = f"{loc}_{replaced_rec['cat']}"
+            if old_hk in db["history"]:
+                db["history"][old_hk] = max(0, db["history"][old_hk] - 1)
+
+        hk = f"{loc}_{cat}"
+        if not is_locked:
+            db["history"][hk] = db["history"].get(hk, 0) + 1
+            cnt = db["history"][hk]
+        else:
+            cnt = 1
+
+        if is_locked:
+            init_state, detail_txt = ST_LOCKED, "مقفلة"
+        elif is_pest:
+            init_state, detail_txt = ST_PEST_WAIT, "دواء حشرات"
+        elif is_drop:
+            init_state, detail_txt = ST_COOKING, "سخان (يخلص طبخ وينزّله في السبت)"
+        elif is_star:
+            init_state, detail_txt = ST_CLEAN, "نظيفة"
+        else:
+            init_state, detail_txt = ST_CHECK, label
+
+        fid = uuid.uuid4().hex[:8]
+        db["followups"].append({
+            "id": fid,
+            "room_code": short_room(raw_room),
+            "loc": loc,
+            "cat": cat,
+            "detail": detail_txt,
+            "time": ts,
+            "checked_at": "",
+            "ts": now_ep,
+            "state": init_state,
+            "count": cnt,
+            "not_done": cnt >= 2 and not (is_star or is_pest or is_drop or is_locked),
+            "root_cause": "",
+        })
+        log_audit_event("RECORD_DAILY", loc, f"{detail_txt} (مرّة {cnt})")
+        trim_followups()
+        save_db()
+        push_undo({
+            "type": "daily",
+            "fid": fid,
+            "h_key": "" if is_locked else hk,
+            "prev_room": raw_room,
+            "replaced_rec": replaced_rec,
+        })
+
+    advance_to_next_unvisited(raw_room)
+
+
+def record_maint(issue_label: str, target_room: str = ""):
+    raw_room = (target_room or st.session_state.get("sel_room", "")).strip()
+    if not raw_room:
+        return
+    st.session_state["shield_block_msg"] = ""
+    loc = format_room(raw_room)
+    with db["lock"]:
+        if any(r["loc"] == loc and r["item"] == issue_label and r["status"] in {REP_OPEN, REP_VERIFY} for r in db["repairs"]):
+            advance_to_next_unvisited(raw_room)
+            return
+        hk = f"{loc}_{issue_label}"
+        db["history"][hk] = db["history"].get(hk, 0) + 1
+        tid = uuid.uuid4().hex[:8]
+        db["repairs"].append({
+            "id": tid,
+            "room_code": short_room(raw_room),
+            "loc": loc,
+            "item": issue_label,
+            "time": now_str(),
+            "ts": time.time(),
+            "closed": "",
+            "status": REP_OPEN,
+            "repeat": db["history"][hk],
+        })
+        db["repairs"] = db["repairs"][-MAX_RECORDS:]
+        log_audit_event("RECORD_MAINT", loc, f"{issue_label} (درع العدالة)")
+        save_db()
+        push_undo({"type": "maint", "tid": tid, "h_key": hk, "prev_room": raw_room})
+    advance_to_next_unvisited(raw_room)
+
+
+def execute_quick_voice_command(raw_cmd: str):
+    """محرك الإدخال السريع بالصوت/النص: مثال '304 صوبر ومكيف' أو '412 سخان'."""
+    txt = str(raw_cmd).strip().translate(ARABIC_DIGITS)
+    m = re.search(r"\b([1-6]\d{2})\b", txt)
+    if not m:
+        st.session_state["quick_cmd_feedback"] = "⚠️ اكتب رقم الغرفة الصحيح (مثل: 304 صوبر ومكيف)"
+        return
+    rm = m.group(1)
+    if not is_valid_room(rm):
+        st.session_state["quick_cmd_feedback"] = f"⚠️ رقم الغرفة {rm} غير موجود في خريطة السكن"
+        return
+
+    select_room(rm)
+    executed = []
+
+    if "مكيف" in txt:
+        record_maint("المكيف", target_room=rm)
+        executed.append("❄️ مكيف")
+    if any(w in txt for w in ["موية", "ماء", "تهريب", "صوبر", "سيفون"]):
+        record_maint("تهريب خفيف", target_room=rm)
+        executed.append("💧 موية/صوبر")
+    if any(w in txt for w in ["كهرباء", "فيش", "لمبة"]):
+        record_maint("كهرباء / فيش", target_room=rm)
+        executed.append("⚡ كهرباء")
+
+    if "نظيفة" in txt:
+        record_daily("نظيفة", "نظيفة", target_room=rm)
+        executed.append("🌟 نظيفة")
+    elif "مقفلة" in txt:
+        record_daily("مقفلة", "مقفلة", target_room=rm)
+        executed.append("🔒 مقفلة")
+    elif any(w in txt for w in ["مبيد", "دواء", "حشرات"]):
+        record_daily("مبيد", "دواء", target_room=rm)
+        executed.append("🪲 مبيد")
+    elif any(w in txt for w in ["يطبخ", "سبت"]):
+        record_daily("تنزيل سخان", "سخان (يخلص طبخ وينزّله في السبت)", target_room=rm)
+        executed.append("🍳 يطبخ")
+    elif "سخان" in txt and "نظافة" in txt:
+        record_daily("سخان ونظافة", "سخان ونظافة", target_room=rm)
+        executed.append("⚠️ سخان + نظافة")
+    elif "سخان" in txt:
+        record_daily("سحب سخان", "سحب سخان", target_room=rm)
+        executed.append("🔌 سحب سخان")
+    elif "نظافة" in txt:
+        record_daily("إنذار نظافة", "نظافة", target_room=rm)
+        executed.append("🗑️ نظافة")
+
+    if executed:
+        st.session_state["quick_cmd_feedback"] = f"✅ نُفّذ لغرفة {rm}: {' + '.join(executed)}"
+    else:
+        st.session_state["quick_cmd_feedback"] = f"🚪 تم الانتقال لغرفة {rm} — اختر الحالة بالأسفل"
+
+
+def mark_remaining_floor_clean(flr_code: str):
+    cur_idx = build_room_index(db["followups"], db["repairs"])
+    unvisited = get_unvisited_in_floor(flr_code, cur_idx)
+    if not unvisited:
+        return
+    ts, now_ep = now_str(), time.time()
+    added_ids, added_keys = [], []
+    with db["lock"]:
+        for rm in unvisited:
+            loc = format_room(rm)
+            hk = f"{loc}_نظيفة"
+            db["history"][hk] = db["history"].get(hk, 0) + 1
+            fid = uuid.uuid4().hex[:8]
+            db["followups"].append({
+                "id": fid,
+                "room_code": rm,
+                "loc": loc,
+                "cat": "نظيفة",
+                "detail": "نظيفة",
+                "time": ts,
+                "checked_at": "",
+                "ts": now_ep,
+                "state": ST_CLEAN,
+                "count": db["history"][hk],
+                "not_done": False,
+                "root_cause": "",
+            })
+            added_ids.append(fid)
+            added_keys.append(hk)
+        log_audit_event("BATCH_CLEAN", FLOORS[flr_code]["name"], f"إنهاء {len(unvisited)} غرفة")
+        trim_followups()
+        save_db()
+        push_undo({
+            "type": "batch_clean",
+            "fids": added_ids,
+            "h_keys": added_keys,
+            "prev_room": unvisited[0],
+        })
+    advance_to_next_unvisited(unvisited[-1])
+
+
+def clear_room_status(room_num: str):
+    loc = format_room(room_num)
+    st.session_state["shield_block_msg"] = ""
+    with db["lock"]:
+        rem_f = [f for f in db["followups"] if f["loc"] == loc]
+        rem_r = [r for r in db["repairs"] if r["loc"] == loc and r["status"] in {REP_OPEN, REP_VERIFY}]
+        if not rem_f and not rem_r:
+            return
+        db["followups"] = [f for f in db["followups"] if f["loc"] != loc]
+        db["repairs"] = [r for r in db["repairs"] if not (r["loc"] == loc and r["status"] in {REP_OPEN, REP_VERIFY})]
+        for f in rem_f:
+            if f["state"] != ST_LOCKED:
+                hk = f"{loc}_{f['cat']}"
+                if hk in db["history"]:
+                    db["history"][hk] = max(0, db["history"][hk] - 1)
+        for r in rem_r:
+            hk = f"{loc}_{r['item']}"
+            if hk in db["history"]:
+                db["history"][hk] = max(0, db["history"][hk] - 1)
+        log_audit_event("CLEAR_ROOM", loc, "تصفير حالة الغرفة")
+        save_db()
+        push_undo({"type": "clear_room", "prev_room": room_num, "removed_f": rem_f, "removed_r": rem_r})
+
+
+def undo_multi():
+    stack = st.session_state.get("undo_stack", [])
+    if not stack:
+        return
+    st.session_state["shield_block_msg"] = ""
+    act = stack.pop()
+    with db["lock"]:
+        atype = act.get("type")
+        if atype == "daily":
+            db["followups"] = [f for f in db["followups"] if f["id"] != act.get("fid")]
+            hk = act.get("h_key")
+            if hk and hk in db["history"]:
+                db["history"][hk] = max(0, db["history"][hk] - 1)
+            rep_rec = act.get("replaced_rec")
+            if rep_rec:
+                db["followups"].append(rep_rec)
+                if rep_rec["state"] != ST_LOCKED:
+                    old_k = f"{rep_rec['loc']}_{rep_rec['cat']}"
+                    db["history"][old_k] = db["history"].get(old_k, 0) + 1
+        elif atype == "batch_clean":
+            fids_set = set(act.get("fids", []))
+            db["followups"] = [f for f in db["followups"] if f["id"] not in fids_set]
+            for hk in act.get("h_keys", []):
+                if hk in db["history"]:
+                    db["history"][hk] = max(0, db["history"][hk] - 1)
+        elif atype == "maint":
+            db["repairs"] = [r for r in db["repairs"] if r["id"] != act.get("tid")]
+            hk = act.get("h_key")
+            if hk and hk in db["history"]:
+                db["history"][hk] = max(0, db["history"][hk] - 1)
+        elif atype == "clear_room":
+            for f in act.get("removed_f", []):
+                db["followups"].append(f)
+                if f["state"] != ST_LOCKED:
+                    hk = f"{f['loc']}_{f['cat']}"
+                    db["history"][hk] = db["history"].get(hk, 0) + 1
+            for r in act.get("removed_r", []):
+                db["repairs"].append(r)
+                hk = f"{r['loc']}_{r['item']}"
+                db["history"][hk] = db["history"].get(hk, 0) + 1
+        log_audit_event("UNDO", format_room(act.get("prev_room", "")), f"تراجع عن ({atype})")
+        save_db()
+
+    prev_rm = act.get("prev_room", "")
+    if prev_rm:
+        select_room(prev_rm)
+
+
+# ==============================================================================
+# 7. التجهيز اللحظي والشريط العلوي
+# ==============================================================================
+room_index = build_room_index(db["followups"], db["repairs"])
+open_reps = [r for r in db["repairs"] if r.get("status") == REP_OPEN]
+verify_reps = [r for r in db["repairs"] if r.get("status") == REP_VERIFY]
+fixed_reps = [r for r in db["repairs"] if r.get("status") == REP_FIXED]
+cooking_heaters = [f for f in db["followups"] if f["state"] == ST_COOKING]
+undelivered_pests = [f for f in db["followups"] if f["state"] in {ST_PEST_WAIT, ST_PEST_LATE}]
+pending_checks = [f for f in db["followups"] if f["state"] == ST_CHECK]
+resolved_today = [f for f in db["followups"] if f["state"] in {ST_DONE, ST_BASKET}]
+
+worker_basket_count = len(undelivered_pests) + len(open_reps)
+review_total_count = len(cooking_heaters) + worker_basket_count + len(verify_reps) + len(pending_checks)
+undo_len = len(st.session_state.get("undo_stack", []))
+kpi_data = compute_insights_and_predictions(db["followups"], db["repairs"], db["history"])
+sla_badge = f" | 🚨 {kpi_data['sla_breaches']}" if kpi_data["sla_breaches"] > 0 else ""
 
 st.markdown(
-    """
-    <div class="hero-header">
-        <div class="hero-title">🧠 المنظومة التشغيلية الشاملة 2026: الخرائط الذهنية، محرك القرارات الخلفي، وإدارة المخاطر</div>
-        <div class="hero-sub">
-            اضغط على أي حدث ميداني أو مالي وشاهد كيف يضيء <b>الترابط السداسي</b>، وماذا يقترح <b>محرك القرارات الخلفي</b> (الاجتماع، التكلفة، وأسلوب الحديث مع كل تخصص)
-        </div>
+    f"""
+    <div class="top-bar">
+        <span>🏢 {LOCATION_TAG} ({kpi_data['coverage_pct']}%)</span>
+        <span>🔍 للمراجعة: {review_total_count}{sla_badge} &nbsp;|&nbsp; ✅ تم: {len(resolved_today)}</span>
     </div>
     """,
     unsafe_allow_html=True,
 )
 
-tab1, tab2, tab3, tab4 = st.tabs(
-    [
-        "🎛️ 1. المحاكي الحي + محرك القرارات الخلفي",
-        "🗺️ 2. الخريطة الذهنية + فائدة كل قرار",
-        "🗣️ 3. هندسة التواصل والإيموجي لكل تخصص",
-        "📋 4. مختبر الحسابات + التقرير التنفيذي الكامل",
-    ]
-)
+n_cols = st.columns(3)
+n_cols[0].button("1️⃣ الغرف", key="nav_rooms", on_click=set_tab, args=("rooms",), use_container_width=True)
+n_cols[1].button(f"2️⃣ المراجعة ({review_total_count})", key="nav_review", on_click=set_tab, args=("review",), use_container_width=True)
+n_cols[2].button("3️⃣ واتساب 📲", key="nav_whatsapp", on_click=set_tab, args=("whatsapp",), use_container_width=True)
 
 # ==============================================================================
-# التبويب 1: المحاكي الحي + محرك القرارات الخلفي
+# الشاشة 1: الشبكة المتبخرة + الإملاء السريع + درع العدالة
 # ==============================================================================
-with tab1:
-    st.markdown("#### 👇 اضغط على أي سيناريو لتشغيل الدائرة السداسية واستخراج توصية محرك القرارات الخلفي:")
-    scn_keys = list(SCENARIOS.keys())
-    cols = st.columns(5)
-    for idx, k in enumerate(scn_keys):
-        with cols[idx]:
-            if st.button(SCENARIOS[k]["btn"], key=f"scn_btn_{k}", use_container_width=True):
-                st.session_state["active_scn"] = k
-
-    cur = SCENARIOS[st.session_state["active_scn"]]
-
-    m1, m2, m3, m4 = st.columns(4)
-    m1.markdown(f"<div class='kpi-tile'><div class='kpi-lbl'>🛡️ أثر المخاطر</div><div class='kpi-val' style='color:#f59e0b;'>{cur['kpis']['risk']}</div></div>", unsafe_allow_html=True)
-    m2.markdown(f"<div class='kpi-tile'><div class='kpi-lbl'>💰 المعادلة المالية</div><div class='kpi-val' style='color:#10b981;'>{cur['kpis']['cost']}</div></div>", unsafe_allow_html=True)
-    m3.markdown(f"<div class='kpi-tile'><div class='kpi-lbl'>⚡ القرار الإداري</div><div class='kpi-val' style='color:#38bdf8;'>{cur['kpis']['sla']}</div></div>", unsafe_allow_html=True)
-    m4.markdown(f"<div class='kpi-tile'><div class='kpi-lbl'>⚙️ المحرك البرمجي</div><div class='kpi-val' style='color:#c084fc;'>{cur['kpis']['code']}</div></div>", unsafe_allow_html=True)
-
-    st.markdown("")
-    render_hex_circle(cur)
-
-    eng = cur["background_engine"]
-    c_left, c_right = st.columns([1.25, 1])
-    with c_left:
-        sol_html = "<br>".join(eng["solutions"])
-        st.markdown(
-            f"""
-            <div class="advisor-panel">
-                <b style="color:#fbbf24; font-size:1.06em;">🤖 محرك القرارات الخلفي (Background Decision Advisor):</b><br>
-                • <b>الشرط المُحفِّز في الخلفية:</b> {eng['trigger']}<br>
-                • <b>الاجتماع المقترح فوراً:</b> <span style="color:#6ee7b7; font-weight:800;">{eng['meeting']}</span><br>
-                • <b>خطة الحلول التنفيذية:</b><br>{sol_html}<br>
-                • <b>الحسبة المالية (الجدوى):</b> <span style="color:#fde047;">{eng['cost_math']}</span>
-            </div>
-            """,
-            unsafe_allow_html=True,
+if cur_tab == "rooms":
+    # شريط الإملاء الصوتي / الأمر السريع
+    qc1, qc2 = st.columns([2.3, 1])
+    with qc1:
+        q_txt = st.text_input(
+            "أمر سريع:",
+            placeholder="🎙️ إملاء سريع: مثلاً 304 صوبر ومكيف",
+            label_visibility="collapsed",
+            key="quick_voice_input",
         )
-    with c_right:
+    with qc2:
+        if st.button("⚡ نفّذ", key="btn_quick_exec", use_container_width=True):
+            execute_quick_voice_command(q_txt)
+            st.rerun()
+
+    if st.session_state.get("quick_cmd_feedback"):
+        st.markdown(f'<div class="done-banner">{st.session_state.pop("quick_cmd_feedback")}</div>', unsafe_allow_html=True)
+
+    f_cols = st.columns(6)
+    for idx, (f_code, f_info) in enumerate(FLOORS.items()):
+        f_cols[idx].button(f_info["short"], key=f"flr_{f_code}", on_click=select_floor, args=(f_code,), use_container_width=True)
+
+    flr_info = FLOORS[active_flr]
+    room_count = flr_info["count"]
+    all_floor_rooms = [str(int(active_flr) * 100 + i) for i in range(1, room_count + 1)]
+
+    hidden_rooms = [rm for rm in all_floor_rooms if is_room_vanished(rm, room_index)]
+    show_all = st.session_state.get("show_hidden", False)
+    visible_rooms = all_floor_rooms if show_all else [rm for rm in all_floor_rooms if rm not in hidden_rooms]
+
+    if visible_rooms:
+        for r_start in range(0, len(visible_rooms), 4):
+            g_cols = st.columns(4)
+            for c_i in range(4):
+                idx_rm = r_start + c_i
+                if idx_rm < len(visible_rooms):
+                    rm_num = visible_rooms[idx_rm]
+                    g_cols[c_i].button(get_room_label(rm_num, room_index), key=f"rm_{rm_num}", on_click=select_room, args=(rm_num,), use_container_width=True)
+    else:
         st.markdown(
-            f"""
-            <div class="script-box">
-                {eng['talk_script'].replace(chr(10), '<br>')}<br><br>
-                <small style="color:#94a3b8;">💡 <b>لماذا نتكلم معه بهذا الأسلوب؟</b> {eng['why_talk']}</small>
-            </div>
-            """,
+            f'<div class="done-banner">🎉 {flr_info["name"]} منجز بالكامل ({room_count}/{room_count}) — يعود بيضاء بعد {CLEAN_RESET_DAYS} أيام!</div>',
             unsafe_allow_html=True,
         )
 
-# ==============================================================================
-# التبويب 2: الخريطة الذهنية + فائدة كل قرار
-# ==============================================================================
-with tab2:
-    st.markdown("### 🗺️ الخريطة الذهنية الشاملة للمنظومة")
-    render_mindmap_svg()
-
-    st.markdown("### 🎯 جدول القرارات الهندسية والإدارية: ماذا قررنا؟ ولماذا؟ وما الفائدة؟")
-    decisions_table = [
-        ("1. اختصار النصوص إلى إيموجيات (`❄️ 💧 ⚡ 🪲`)", "توحيد الفهم بين المشرف والعامل الناطق بالأوردو في أقل من ثانية.", "تقليل أخطاء التنفيذ وإلغاء الحاجة للاتصالات الهاتفية المطولة."),
-        ("2. الشبكة المتبخرة (`تشك تشك`) + القفز لأقرب غرفة", "تطبيق قانون فيتس والنظام الأول لكانمان وتفريغ الذاكرة البصرية.", "اختصار جولة 90 غرفة من 4.5 ساعات إلى 72 دقيقة (توفير 73%)."),
-        ("3. ضغط الأرقام المتتالية (`من 101 إلى 116`)", "تطبيق الإدارة بالاستثناء واحترام وقت الإدارة العليا.", "تحويل تقرير من 90 سطراً إلى 8 أسطر مركّزة تبرز بؤر باريتو (80/20)."),
-        ("4. تفعيل درع العدالة التلقائي (`🛡️`)", "منع النظام برمجياً من مخالفة غرفة تنتظر صيانة أو مبيداً من المقاول.", "تحقيق الإنصاف التشغيلي ومنع الصدام مع السكان بسبب تقصير المشغل."),
-        ("5. تصعيد تجاوز المهلة (`SLA 48h`)", "مراقبة عمر كل بلاغ بالساعات وتصعيده تلقائياً عند تجاوز يومين.", "توثيق تأخر المقاول بالأرقام وربط مستحقاته بالإنجاز الفعلي."),
-        ("6. بوابة التسليم الذاتي (`?basket=1`)", "تطبيق التعزيز الإيجابي وهرم ماسلو (التقدير) بدلاً من سحب البطاقات.", "تحويل سحب السخانات إلى تعاون طوعي يحفظ كرامة الطالب."),
-        ("7. فصل الإيراد المعلّق عن المحقق في «مَقسوم»", "تطبيق القيد المزدوج وحارس السيولة ومخصص المخاطر ($R_{\\text{reserve}}$).", "منع شراء أي باقة (2+2) قبل اكتمال 132 ريالاً كاش (صفر عجز نقدي)."),
-        ("8. الكتابة الذرية (`os.replace`) + قفل التزامن", "منع تلف ملف JSON عند انقطاع الشبكة أو الضغط المتزامن + سجل Audit.", "موثوقية بيانات 100% وحماية المسؤولية القانونية والتشغيلية."),
-    ]
-    for d_what, d_why, d_gain in decisions_table:
-        st.markdown(
-            f"""
-            <div class="emoji-card">
-                <b style="color:#38bdf8;">{d_what}</b><br>
-                • <b>السبب العلمي (لماذا؟):</b> {d_why}<br>
-                • <b>العائد الفعلي (الفائدة):</b> <span style="color:#6ee7b7;">{d_gain}</span>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-# ==============================================================================
-# التبويب 3: هندسة التواصل والإيموجي لكل تخصص
-# ==============================================================================
-with tab3:
-    st.markdown("### 🗣️ المترجم الوسيط: كيف تخاطب كل تخصص بلغته الذهنية؟")
-
-    stakeholder = st.selectbox(
-        "اختر الطرف الذي ستتواصل معه أو تعقد معه اجتماعاً:",
-        [
-            "💧 مهندس / فني السباكة (الصوبر والعوامات والتهريب)",
-            "❄️ مهندس التكييف (التبريد والتصريف والكباستور)",
-            "🪲 عامل النظافة ومكافحة الحشرات (الناطق بالأوردو)",
-            "📋 الإدارة العليا / مدير السكن (التقارير والقرارات)",
-            "🚪 الطالب / الساكن (التعاون والالتزام)",
-            "🧴 عميل ومورد «مَقسوم» (التسعير والتوريد)",
-        ],
-    )
-
-    playbooks = {
-        "💧 مهندس / فني السباكة (الصوبر والعوامات والتهريب)": {
-            "mindset": "يفكر بـ **القطعة والمكان والزمن**. يكره الكلام النظري، ويقدّر تحديد نوع العطل (صوبر، سيفون، محبس) ليحضر عدّته من أول مرة.",
-            "emoji_fmt": "• غرفة *204* (د2) : 💧 تهريب سيفون (صوبر) — ✅ نعم | ❌ لا",
-            "script": "«يا مهندس، رصدنا 4 غرف في الدور الثاني (204، 207، 211، 215) فيها تهريب 💧، كلها مؤشرات صوبر سيفون. جهّز معك 6 عوامات صوبر وعدتك، نمسح الدور كامل في 15 دقيقة ونقفلها اليوم».",
-            "kpis": "الهدف: إغلاق 100% من بلاغات الدور في زيارة واحدة | التكلفة التقديرية: 20 ريالاً/قطعة.",
-        },
-        "❄️ مهندس التكييف (التبريد والتصريف والكباستور)": {
-            "mindset": "يفكر بـ **المسار الهندسي وفرز الأعطال**. تجميع الغرف المتجاورة في نفس الدور يوفر طاقته ويمنع تشتته.",
-            "emoji_fmt": "• غرفة *302* (د1) : ❄️ مكيف (اے سی ٹھیک کرنا ہے) 🚨 متأخر +48س — ✅ نعم | ❌ لا",
-            "script": "«حياك الله يا هندسة، رتبت لك بلاغات التكييف ❄️ حسب الدور عشان تختصر وقتك: الدور الأول (302، 309) تسليك تصريف، والدور الثالث (504) كباستور. نبدأ بالأول الحين؟».",
-            "kpis": "الهدف: الالتزام بسقف 48 ساعة (SLA) | التكلفة التقديرية: 30 ريالاً تنظيف vs 900 ريال كمبروسر.",
-        },
-        "🪲 عامل النظافة ومكافحة الحشرات (الناطق بالأوردو)": {
-            "mindset": "يحتاج **وضوحاً بصرياً قاطعاً** بلغته (الأوردو) مع رقم الغرفة وأيقونة الحسم (`✅ نعم | ❌ لا`) دون فقرات معقدة.",
-            "emoji_fmt": "• غرفة *105* (ایم ٹو فلور M2) — 🪲 دواء حشرات (کیڑے مار دوا دینی ہے) — ✅ نعم | ❌ لا",
-            "script": "رسالة واتساب آلية ثنائية اللغة (عربي/أوردو) مع طلب الرد برقم الغرفة + ✅ فور التسليم.",
-            "kpis": "الهدف: التسليم خلال 24 ساعة + جدولة مراجعة الفعالية تلقائياً بعد 3 أيام.",
-        },
-        "📋 الإدارة العليا / مدير السكن (التقارير والقرارات)": {
-            "mindset": "يفكر بـ **المؤشرات الصافية (KPIs)، الاستثناءات، والجدوى المالية**. لا وقت لديه لقراءة 90 سطراً.",
-            "emoji_fmt": "📊 التغطية: 90/90 (100%) | الالتزام: 94% | 🏆 الدور الذهبي: M2 | 🎯 بؤرة باريتو: د2",
-            "script": "«تغطية اليوم 100% والالتزام 94%. الدور M2 محقق التزام كامل 🏆. لدينا 3 بلاغات صيانة تجاوزت 48 ساعة تم تصعيدها للمقاول، ونوصي بصيانة وقائية لصوبر السباكة في الدور الثاني لتوفير 1,500 ريال من تكاليف التهريب».",
-            "kpis": "الهدف: اعتماد القرارات الوقائية ومحاسبة المقاولين بالأدلة الرقمية.",
-        },
-        "🚪 الطالب / الساكن (التعاون والالتزام)": {
-            "mindset": "يستجيب لـ **الاحترام والتقدير وحفظ الكرامة** (هرم ماسلو)، وينفر من التشهير أو الظلم.",
-            "emoji_fmt": "📥 سَبَت المُسَلَّم (?basket=1): المس رقم غرفتك لتوثيق تعاونك 🌟",
-            "script": "«بطل يا راعي غرفة 412! تعاونك في تنزيل السخان يرفع جودة وأمان السكن للجميع 🌟 (وغرفتك محمية بدرع العدالة 🛡️ لحين إصلاح المكيف)».",
-            "kpis": "الهدف: رفع الامتثال الطوعي وتقليل تكرار المخالفات دون احتكاك.",
-        },
-        "🧴 عميل ومورد «مَقسوم» (التسعير والتوريد)": {
-            "mindset": "العميل يبحث عن **توفير واضح وسهولة حجز (Zero-Friction)**، والمورد يبحث عن **طلب جاهز مدفوع بالكامل**.",
-            "emoji_fmt": "🧴 سلة (2+2): [■■■□] 3/4 مقاعد | 33 ريالاً بدل 66 (توفير 50%) | ⏳ 14:30",
-            "script": "للعميل: «احجز بلمسة واحدة ووفّر 50% — باقي مقعد واحد وتُغلق السلة!». للمورد (بعد إغلاق 9900): «طلب مؤكد لباقة 2+2 بقيمة 132 ريالاً جاهز للتحويل والاستلام».",
-            "kpis": "الهدف: كاش محقق 100% قبل الشراء + صفر مخزون راكد.",
-        },
-    }
-
-    pb = playbooks[stakeholder]
+    unvisited_flr = get_unvisited_in_floor(active_flr, room_index)
+    locked_flr = get_locked_count_in_floor(active_flr, room_index)
+    locked_txt = f" | 🔒 مقفلة: {locked_flr}" if locked_flr > 0 else ""
     st.markdown(
         f"""
-        <div class="advisor-panel">
-            <b>🧠 الخريطة الذهنية لهذا التخصص (لماذا نتعامل معه هكذا؟):</b><br>{pb['mindset']}<br><br>
-            <b>🔣 صيغة الاختصار بالإيموجي في النظام:</b><br><code>{pb['emoji_fmt']}</code><br><br>
-            <b>🗣️ نص الحديث / الرسالة المعتمدة:</b><br>{pb['script']}<br><br>
-            <b>📊 مؤشر النجاح والجدوى (KPI):</b> <span style="color:#6ee7b7;">{pb['kpis']}</span>
+        <div class="radar-bar">
+            <span>📍 {flr_info['name']} | ✅ منجزة: {len(hidden_rooms)}/{room_count}</span>
+            <span>⚪ متبقي: {len(unvisited_flr)}{locked_txt}</span>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
+    if st.session_state.get("floor_done_msg") and visible_rooms:
+        st.markdown(f'<div class="done-banner">{st.session_state["floor_done_msg"]}</div>', unsafe_allow_html=True)
+
+    if 1 <= len(unvisited_flr) <= 4:
+        st.button(
+            f"🌟 الباقي كله نظيف ({len(unvisited_flr)} غرف) — إنهاء الدور بلمسة",
+            key="btn_batch_clean",
+            on_click=mark_remaining_floor_clean,
+            args=(active_flr,),
+            use_container_width=True,
+        )
+
+    floor_cooking = [ch for ch in cooking_heaters if str(ch.get("room_code", "")).startswith(active_flr)]
+    if floor_cooking:
+        st.markdown(
+            f'<div class="floor-wait-title">🍳 بانتظار تسليم السخان في {flr_info["name"]} ({len(floor_cooking)}):</div>',
+            unsafe_allow_html=True,
+        )
+        for start in range(0, len(floor_cooking), 3):
+            batch = floor_cooking[start : start + 3]
+            q_cols = st.columns(len(batch))
+            for idx_c, ch in enumerate(batch):
+                with q_cols[idx_c]:
+                    if st.button(f"📥 {ch['room_code']} بالسبت", key=f"quick_drop_{ch['id']}", use_container_width=True):
+                        mark_heater_in_basket(ch["id"])
+                        st.rerun()
+
+    rm_status_txt, rm_has_status = get_room_status_summary(active_rm, room_index)
+    active_shield_reasons = get_justice_shield_reasons(active_rm, room_index)
+    hero_cls = "room-hero room-hero-shield" if active_shield_reasons else "room-hero"
+    shield_html = (
+        "<div class='shield-badge'>🛡️ درع العدالة مفعّل — محمية لحين إغلاق طلب المشغّل</div>"
+        if active_shield_reasons
+        else ""
+    )
+
+    st.markdown(
+        f"""
+        <div class="{hero_cls}">
+            <div class="room-hero-big">🚪 {format_room(active_rm)}</div>
+            <div class="room-hero-sub">{rm_status_txt}</div>
+            {shield_html}
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    if st.session_state.get("shield_block_msg"):
+        st.markdown(f'<div class="shield-alert">{st.session_state["shield_block_msg"]}</div>', unsafe_allow_html=True)
+
+    st.button("🌟 نظيفة", key="b_star", on_click=record_daily, args=("نظيفة", "نظيفة"), use_container_width=True)
+
+    c1, c2 = st.columns(2)
+    with c1:
+        st.button("🍳 يطبخ (سبت المُسلّم)", key="b_drop_heater", on_click=record_daily, args=("تنزيل سخان", "سخان (يخلص طبخ وينزّله في السبت)"), use_container_width=True)
+        st.button("🗑️ نظافة", key="b_clean", on_click=record_daily, args=("إنذار نظافة", "نظافة"), use_container_width=True)
+    with c2:
+        st.button("🔌 سحب سخان", key="b_heater", on_click=record_daily, args=("سحب سخان", "سحب سخان"), use_container_width=True)
+        st.button("⚠️ سخان + نظافة", key="b_both", on_click=record_daily, args=("سخان ونظافة", "سخان ونظافة"), use_container_width=True)
+
+    st.button("🪲 دواء حشرات", key="b_pest", on_click=record_daily, args=("مبيد", "دواء"), use_container_width=True)
+
+    m1, m2, m3 = st.columns(3)
+    with m1:
+        st.button("❄️ مكيف", key="m_ac", on_click=record_maint, args=("المكيف",), use_container_width=True)
+    with m2:
+        st.button("💧 موية", key="m_leak", on_click=record_maint, args=("تهريب خفيف",), use_container_width=True)
+    with m3:
+        st.button("⚡ كهرباء", key="m_elec", on_click=record_maint, args=("كهرباء / فيش",), use_container_width=True)
+
+    bottom_btns = ["lock"]
+    if undo_len > 0:
+        bottom_btns.append("undo")
+    if rm_has_status:
+        bottom_btns.append("clear")
+
+    b_cols = st.columns(len(bottom_btns))
+    for i_b, b_type in enumerate(bottom_btns):
+        with b_cols[i_b]:
+            if b_type == "lock":
+                st.button("🔒 مقفلة", key="b_locked", on_click=record_daily, args=("مقفلة", "مقفلة"), use_container_width=True)
+            elif b_type == "undo":
+                st.button(f"↩️ رجوع ({undo_len})", key="btn_undo", on_click=undo_multi, use_container_width=True)
+            elif b_type == "clear":
+                st.button("🧹 مسح", key="btn_clear_room", on_click=clear_room_status, args=(active_rm,), use_container_width=True)
+
+    if hidden_rooms:
+        toggle_lbl = f"🙈 إخفاء الغرف المنجزة ({len(hidden_rooms)})" if show_all else f"👁️ إظهار الغرف المنجزة ({len(hidden_rooms)})"
+        st.button(toggle_lbl, key="btn_toggle_hidden", on_click=toggle_show_hidden, use_container_width=True)
+
 # ==============================================================================
-# التبويب 4: مختبر الحسابات + التقرير التنفيذي الكامل
+# الشاشة 2: المراجعة المرتبة مكانياً حسب الأدوار (Spatial Route Optimization)
 # ==============================================================================
-with tab4:
-    st.markdown("### 🧮 أولاً: مختبر قرارات الصيانة والمخاطر (الوقاية vs العلاج)")
-    c1, c2, c3, c4 = st.columns(4)
-    issue_type = c1.selectbox("نوع العطل المتكرر:", ["💧 سباكة (صوبر / عوامات)", "❄️ تكييف (فلاتر / تصريف)", "🔥 سخانات / كهرباء"])
-    rooms_affected = c2.slider("عدد الغرف المتأثرة في الدور:", 1, 19, 4)
-    prev_cost = c3.number_input("تكلفة الإصلاح الوقائي للغرفة (ريال):", min_value=5.0, max_value=200.0, value=20.0, step=5.0)
-    reac_cost = c4.number_input("تكلفة التلف عند الإهمال للغرفة (ريال):", min_value=50.0, max_value=2000.0, value=400.0, step=50.0)
+elif cur_tab == "review":
+    if not cooking_heaters and not undelivered_pests and not open_reps and not verify_reps and not pending_checks and not resolved_today:
+        st.markdown('<div class="done-banner">🏆 ممتاز! لا توجد غرف تحتاج مراجعة الآن</div>', unsafe_allow_html=True)
 
-    total_prev = rooms_affected * prev_cost
-    total_reac = rooms_affected * reac_cost
-    net_savings = total_reac - total_prev
-    roi_pct = round((net_savings / total_prev) * 100, 1) if total_prev > 0 else 0
+    if cooking_heaters:
+        st.markdown("##### 🍳 بانتظار وضعه في سبت المُسلّم")
+        for dh in sorted(cooking_heaters, key=lambda x: str(x.get("room_code", ""))):
+            st.markdown(f"<div class='task-card task-due'><b>🍳 {dh['loc']}</b> — كان يطبخ (ينزّله في السبت)</div>", unsafe_allow_html=True)
+            dh1, dh2 = st.columns(2)
+            with dh1:
+                if st.button("📥 حطّه بالسبت ✅", key=f"drop_ok_{dh['id']}", use_container_width=True):
+                    mark_heater_in_basket(dh["id"])
+                    st.rerun()
+            with dh2:
+                if st.button("❌ ما نزّله", key=f"drop_no_{dh['id']}", use_container_width=True):
+                    with db["lock"]:
+                        dh["cat"] = "سحب سخان"
+                        dh["detail"] = "سحب سخان (ما نزّله في السبت)"
+                        dh["state"] = ST_CHECK
+                        hk = f"{dh['loc']}_سحب سخان"
+                        db["history"][hk] = db["history"].get(hk, 1) + 1
+                        dh["count"] = db["history"][hk]
+                        dh["not_done"] = True
+                        dh["ts"] = time.time()
+                        log_audit_event("ESCALATE_HEATER", dh["loc"], "تحويل إلى سحب سخان")
+                        save_db()
+                    st.rerun()
 
-    k1, k2, k3 = st.columns(3)
-    k1.markdown(f"<div class='kpi-tile'><div class='kpi-lbl'>🛠️ تكلفة التدخل الوقائي</div><div class='kpi-val' style='color:#38bdf8;'>{total_prev:.0f} ريال</div></div>", unsafe_allow_html=True)
-    k2.markdown(f"<div class='kpi-tile'><div class='kpi-lbl'>💥 الخسارة المتجنبة (الإهمال)</div><div class='kpi-val' style='color:#fb7185;'>{total_reac:.0f} ريال</div></div>", unsafe_allow_html=True)
-    k3.markdown(f"<div class='kpi-tile'><div class='kpi-lbl'>💰 صافي الوفر المحقق (ROI)</div><div class='kpi-val' style='color:#10b981;'>{net_savings:.0f} ريال ({roi_pct}%)</div></div>", unsafe_allow_html=True)
+    if verify_reps:
+        st.markdown("##### 👍 بانتظار تأكيد الساكن (?verify=1)")
+        for vr in sorted(verify_reps, key=lambda x: str(x.get("room_code", ""))):
+            emo = MAINT_EMOJI.get(vr["item"], "🛠️")
+            st.markdown(f"<div class='task-card task-verify'><b>{emo} {vr['loc']}</b> — {vr['item']} (أفاد المشغّل بالإصلاح)</div>", unsafe_allow_html=True)
+            v1, v2 = st.columns(2)
+            with v1:
+                if st.button("✅ اعتماد الإغلاق", key=f"ver_ok_{vr['id']}", use_container_width=True):
+                    with db["lock"]:
+                        vr["status"] = REP_FIXED
+                        vr["closed"] = now_str()
+                        log_audit_event("SUP_VERIFIED_FIX", vr["loc"], vr["item"])
+                        save_db()
+                    st.rerun()
+            with v2:
+                if st.button("❌ لا زال عطلان", key=f"ver_no_{vr['id']}", use_container_width=True):
+                    with db["lock"]:
+                        vr["status"] = REP_OPEN
+                        vr["repeat"] = vr.get("repeat", 1) + 1
+                        vr["ts"] = time.time()
+                        log_audit_event("SUP_REOPEN_FIX", vr["loc"], vr["item"])
+                        save_db()
+                    st.rerun()
 
-    st.markdown("---")
-    st.markdown("### 📋 ثانياً: التقرير التنفيذي الكامل وقراءة القرارات (جاهز للعرض والنسخ)")
+    if undelivered_pests or open_reps:
+        st.markdown("##### 👷 عند المشغّل (مرتبة حسب الدور لتوفير الحركة)")
+        if len(undelivered_pests) >= 2:
+            if st.button(f"✅ الكل وصل ({len(undelivered_pests)})", key="deliv_all_pests", use_container_width=True):
+                with db["lock"]:
+                    now_ep, now_t = time.time(), now_str()
+                    for p in undelivered_pests:
+                        p["state"], p["ts"], p["time"] = ST_CHECK, now_ep, now_t
+                    log_audit_event("PEST_ALL_DELIVERED", "الكل", f"تسليم {len(undelivered_pests)} مبيد")
+                    save_db()
+                st.rerun()
 
-    eng_target = "مهندس السباكة 💧" if "سباكة" in issue_type else ("مهندس التكييف ❄️" if "تكييف" in issue_type else "فني الكهرباء والسلامة ⚡")
-    full_report = f"""
-### 📑 التقرير التشغيلي والمالي الشامل — منظومة «سكن جامعة 3» و«مَقسوم»
+        for p in sorted(undelivered_pests, key=lambda x: str(x.get("room_code", ""))):
+            hrs = hours_since(p.get("ts", 0))
+            breached = is_sla_breached(p.get("ts", 0))
+            is_late_marked = p["state"] == ST_PEST_LATE
+            card_c = "task-card task-sla" if (breached or is_late_marked) else "task-card task-worker"
+            late_tag = " • ⚠️ لم يُسلّم بعد" if is_late_marked else ""
+            sla_line = (
+                f"<br><small style='color:#fda4af;'>🚨 <b>تجاوز 48س ({hrs}س)</b>{late_tag} • 🛡️ محمية</small>"
+                if breached
+                else f"<br><small style='color:#c4b5fd;'>⏳ منذ {hrs}س{late_tag} • 🛡️ محمية</small>"
+            )
+            st.markdown(f"<div class='{card_c}'><b>🪲 {p['loc']}</b> — دواء حشرات{sla_line}</div>", unsafe_allow_html=True)
+            d1, d2 = st.columns(2)
+            with d1:
+                if st.button("✅ وصل", key=f"deliv_ok_{p['id']}", use_container_width=True):
+                    with db["lock"]:
+                        p["state"], p["ts"], p["time"] = ST_CHECK, time.time(), now_str()
+                        log_audit_event("PEST_DELIVERED", p["loc"], "وصول المبيد")
+                        save_db()
+                    st.rerun()
+            with d2:
+                if st.button("❌ ما وصل", key=f"deliv_no_{p['id']}", use_container_width=True):
+                    with db["lock"]:
+                        p["state"] = ST_PEST_LATE
+                        log_audit_event("PEST_DELAYED", p["loc"], f"تأخر المبيد ({hrs}س)")
+                        save_db()
+                    st.rerun()
 
-**1. الملخص التنفيذي (KPIs):**
-* **نطاق التشغيل:** 90 غرفة موزعة على 6 أدوار (`M2` إلى `د4`)، تُدار بواجهة إبهام سريعة (`تشك تشك`) وفهرسة لحظية `O(N)`.
-* **الحالة الراهنة المرصودة في المختبر:** ارتفاع مؤشر **{issue_type}** في **{rooms_affected} غرف** متجاورة (تجاوز عتبة باريتو 80/20).
+        for r in sorted(open_reps, key=lambda x: str(x.get("room_code", ""))):
+            hrs = hours_since(r.get("ts", 0))
+            rep_cnt = r.get("repeat", 1)
+            emo = MAINT_EMOJI.get(r["item"], "🛠️")
+            breached = is_sla_breached(r.get("ts", 0))
+            card_c = "task-card task-sla" if (breached or rep_cnt >= 2) else "task-card task-worker"
+            rep_tag = f" • ❗ مرّة {rep_cnt}" if rep_cnt > 1 else ""
+            sla_line = (
+                f"<br><small style='color:#fda4af;'>🚨 <b>تجاوز 48س ({hrs}س)</b> • 🛡️ محمية</small>"
+                if breached
+                else f"<br><small style='color:#bae6fd;'>⏳ منذ {hrs}س • 🛡️ محمية</small>"
+            )
+            st.markdown(f"<div class='{card_c}'><b>{emo} {r['loc']}</b> — {r['item']}{rep_tag}{sla_line}</div>", unsafe_allow_html=True)
+            r1, r2 = st.columns(2)
+            with r1:
+                if st.button("✅ تصلّح", key=f"chk_ok_rep_{r['id']}", use_container_width=True):
+                    with db["lock"]:
+                        r["status"] = REP_VERIFY
+                        log_audit_event("REPAIR_TO_VERIFY", r["loc"], f"تحويل لتأكيد الساكن: {r['item']}")
+                        save_db()
+                    st.rerun()
+            with r2:
+                if st.button("❌ ما تصلّح", key=f"chk_no_rep_{r['id']}", use_container_width=True):
+                    with db["lock"]:
+                        r["repeat"] = r.get("repeat", 1) + 1
+                        log_audit_event("REPAIR_PENDING", r["loc"], f"تأخر: {r['item']}")
+                        save_db()
+                    st.rerun()
 
-**2. قراءة محرك القرارات الخلفي والإجراءات الفورية:**
-* **الاجتماع الموصى به:** عقد اجتماع وقوف تخصصي (10 دقائق) مع **{eng_target}** لتنفيذ مسح وقائي شامل للدور المتأثر في زيارة واحدة.
-* **الجدوى المالية (الوقاية vs العلاج):** اعتماد التدخل الوقائي بتكلفة إجمالية **{total_prev:.0f} ريال** يجنّب المنشأة خسائر وأضراراً تقدّر بـ **{total_reac:.0f} ريال**، محققاً صافي وفر قدره **{net_savings:.0f} ريال** بعائد وقاية **{roi_pct}%**.
-* **ضوابط الحوكمة وحماية الحقوق:**
-  * تفعيل **درع العدالة التلقائي (`🛡️`)** لمنع تسجيل أي مخالفة على الغرف الـ ({rooms_affected}) لحين إغلاق بلاغات الصيانة.
-  * مراقبة **سقف الـ 48 ساعة (`SLA`)**؛ أي تأخر للمقاول يُصعّد تلقائياً ويُوثّق في سجل التدقيق (`Audit Log`) لربط المستخلصات بالإنجاز الفعلي.
+    if pending_checks:
+        st.markdown("##### 🔍 مراجعة المخالفات (مرتبة حسب الدور 🗺️)")
+        spatial_sorted = sorted(pending_checks, key=lambda x: (str(x.get("room_code", "999")), -x.get("count", 1)))
+        last_flr_shown = None
+        for f in spatial_sorted:
+            rc = str(f.get("room_code", ""))
+            flr_code = rc[0] if len(rc) >= 3 and rc[0] in FLOORS else ""
+            if flr_code and flr_code != last_flr_shown:
+                st.markdown(f"<div class='floor-header-pill'>📍 {FLOORS[flr_code]['name']}</div>", unsafe_allow_html=True)
+                last_flr_shown = flr_code
 
-**3. التكامل التجاري والمالي (نموذج «مَقسوم» و«مكّوك»):**
-* تطبيق نفس النواة المعيارية في **«مَقسوم»** يضمن فصل **الإيراد المعلّق** (مؤقت 15 دقيقة) عن **الكاش المحقق (`4/4` = 132 ريالاً)**، مع إدراج مخصص المخاطر (`R_reserve`) في نقطة التعادل لحماية رأس المال بنسبة 100%.
-"""
-    st.markdown(f"<div class='report-paper'>{full_report}</div>", unsafe_allow_html=True)
+            d_passed, cnt = days_since(f.get("ts", 0)), f.get("count", 1)
+            is_due, is_rep = (d_passed >= CHECK_CYCLE_DAYS), (f.get("not_done") or cnt >= 2)
+            card_cls = "task-card task-repeat" if is_rep else ("task-card task-due" if is_due else "task-card")
+            age_badge = f"🔔 مرّ {d_passed} أيام (راجع الآن)" if is_due else f"⏳ مرّ {d_passed} يوم"
+            attempt_badge = f" • ❗ مرّة {cnt}" if cnt > 1 else ""
+
+            st.markdown(
+                f"<div class='{card_cls}'><b>{f['loc']}</b> — {f['detail']}{attempt_badge}<br>"
+                f"<small style='color:#fbbf24;'>{age_badge}</small></div>",
+                unsafe_allow_html=True,
+            )
+
+            # قائمة منسدلة خفيفة للسبب الجذري (بدون حشو أزرار) عند التكرار فقط
+            if is_rep:
+                cur_c = f.get("root_cause", "") or "غير محدد"
+                idx_c = ROOT_CAUSES_ISHIKAWA.index(cur_c) if cur_c in ROOT_CAUSES_ISHIKAWA else 0
+                chosen_c = st.selectbox(
+                    "السبب:",
+                    ROOT_CAUSES_ISHIKAWA,
+                    index=idx_c,
+                    key=f"sel_rc_{f['id']}",
+                    label_visibility="collapsed",
+                )
+                if chosen_c != cur_c:
+                    set_ishikawa_cause(f["id"], chosen_c)
+                    st.rerun()
+
+            c1, c2 = st.columns(2)
+            with c1:
+                if st.button("✅ تم (ضبطت)", key=f"chk_ok_{f['id']}", use_container_width=True):
+                    with db["lock"]:
+                        f["state"], f["ts"], f["checked_at"], f["not_done"] = ST_DONE, time.time(), now_str(), False
+                        log_audit_event("CHECK_RESOLVED", f["loc"], f["detail"])
+                        save_db()
+                    st.rerun()
+            with c2:
+                if st.button("❌ ما تم", key=f"chk_no_{f['id']}", use_container_width=True):
+                    with db["lock"]:
+                        hk = f"{f['loc']}_{f['cat']}"
+                        db["history"][hk] = db["history"].get(hk, 1) + 1
+                        f["count"], f["not_done"], f["ts"], f["checked_at"] = db["history"][hk], True, time.time(), now_str()
+                        log_audit_event("CHECK_REPEAT", f["loc"], f"لم يتم — مرّة {f['count']}")
+                        save_db()
+                    st.rerun()
+
+    if resolved_today:
+        st.markdown("---")
+        st.markdown(f"##### ✅ تم الإنجاز والمراجعة ({len(resolved_today)})")
+        for res in reversed(resolved_today):
+            st.markdown(f"<div class='task-card task-resolved'>✅ <b>{res['loc']}</b> — {res['detail']} ({res['state']})</div>", unsafe_allow_html=True)
+
+# ==============================================================================
+# الشاشة 3: التنبؤ الوقائي + التقارير المختصرة (3️⃣ واتساب 📲)
+# ==============================================================================
+elif cur_tab == "whatsapp":
+    sup_label = SUPERVISOR_NAME.strip() or "فارس العصيمي"
+
+    # تنبيه التنبؤ الوقائي (يظهر فقط عند رصد بؤرة سباكة أو تكييف)
+    pred = kpi_data.get("predictive_alert")
+    if pred:
+        st.markdown(
+            f"""
+            <div class="pred-box">
+                <b>🔮 تنبيه الصيانة الوقائية (باريتو 80/20):</b><br>
+                • <b>البؤرة:</b> {pred['title']}<br>
+                • <b>التوصية:</b> {pred['action']}<br>
+                • <b>الجدوى:</b> <span style="color:#6ee7b7;">{pred['math']}</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        st.markdown(f'<a href="{wa_app_url(pred["wa_script"])}" class="wa-btn-pred">🔧 أرسل خطة المسح الوقائي للمهندس 📲</a>', unsafe_allow_html=True)
+
+    golden_line = f"<br>🏆 <b>الدور الذهبي:</b> {kpi_data['golden_floor']}" if kpi_data["golden_floor"] else ""
+    hotspot_line = f"<br>🎯 <b>بؤرة التركيز:</b> {kpi_data['hotspot_floor']}" if kpi_data["hotspot_floor"] else ""
+    sla_line = f"<br>🚨 <b>تجاوز +48س:</b> {kpi_data['sla_breaches']} بلاغ" if kpi_data["sla_breaches"] > 0 else ""
+
+    st.markdown(
+        f"""
+        <div class="kaizen-box">
+            <b>📊 مؤشرات الجولة (KPIs):</b><br>
+            • التغطية: <b>{kpi_data['checked_count']}/{TOTAL_ROOMS}</b> ({kpi_data['coverage_pct']}%) | الالتزام: <b>{kpi_data['compliance_pct']}%</b>
+            {golden_line}{hotspot_line}{sla_line}
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    if worker_basket_count > 0:
+        op_msg = build_operator_whatsapp(undelivered_pests, open_reps)
+        st.markdown(f'<a href="{wa_app_url(op_msg)}" class="wa-btn-worker">👷 1. أرسل طلبات المشغّل ({worker_basket_count}) 📲</a>', unsafe_allow_html=True)
+
+    sup_msg = build_supervisor_whatsapp(db["followups"], open_reps, fixed_reps, sup_label, kpi_data)
+    st.markdown(f'<a href="{wa_app_url(sup_msg)}" class="wa-btn">📋 2. أرسل التقرير للإدارة 📲</a>', unsafe_allow_html=True)
+
+    with st.expander("🔗 روابط البوابات الذاتية للسكان (?basket=1 و ?verify=1)"):
+        st.caption("ملصق سبت المُسلّم الذاتي للسخانات:")
+        st.code("?basket=1", language="text")
+        st.caption("ملصق تأكيد الساكن لإغلاق الصيانة:")
+        st.code("?verify=1", language="text")
+
+    with st.expander("💾 النسخ الاحتياطي وسجل التدقيق (Audit Log)"):
+        backup_json = json.dumps(
+            {
+                "updated_at": time.time(),
+                "repairs": db["repairs"],
+                "followups": db["followups"],
+                "history": db["history"],
+                "audit_log": db.get("audit_log", []),
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+        st.download_button(
+            "⬇️ تحميل نسخة احتياطية (JSON)",
+            data=backup_json,
+            file_name=f"sakan_u3_{datetime.now(KSA_TZ).strftime('%Y%m%d_%H%M')}.json",
+            mime="application/json",
+            use_container_width=True,
+        )
+
+    if st.button("🌅 يوم جديد (احفظ الغرف اللي تحتاج مراجعة)", use_container_width=True):
+        with db["lock"]:
+            db["repairs"] = [r for r in db["repairs"] if r.get("status") != REP_FIXED]
+            db["followups"] = [f for f in db["followups"] if f["state"] in KEEP_NEXT_DAY_STATES]
+            log_audit_event("NEW_DAY_RESET", "النظام", "بدء يوم جديد")
+            save_db()
+        st.session_state["undo_stack"].clear()
+        st.session_state["floor_done_msg"] = ""
+        st.rerun()
+
+    if st.checkbox("تأكيد مسح كل السجلات"):
+        if st.button("🗑️ مسح الكل", use_container_width=True):
+            with db["lock"]:
+                db["repairs"].clear()
+                db["followups"].clear()
+                db["history"].clear()
+                log_audit_event("FULL_WIPE", "النظام", "مسح كافة السجلات")
+                save_db()
+            st.session_state["undo_stack"].clear()
+            st.session_state["floor_done_msg"] = ""
+            st.rerun()
