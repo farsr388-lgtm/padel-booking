@@ -10,7 +10,7 @@ import uuid
 import streamlit as st
 
 # ==============================================================================
-# 1. الثوابت المركزية وخريطة السكن (90 غرفة)
+# 1. الثوابت المركزية وخريطة السكن (90 غرفة) ومعايير الجودة (ISO & Ishikawa)
 # ==============================================================================
 KSA_TZ = timezone(timedelta(hours=3))
 LOCATION_TAG = "سكن جامعة 3"
@@ -19,7 +19,7 @@ SUPERVISOR_NAME = "فارس العصيمي"
 DATA_FILE = "sakan_u3_pro.json"
 CLOUD_DOC_ID = "sakan_u3_main"
 MAX_RECORDS = 200
-CHECK_CYCLE_DAYS = 3       # دورة مراجعة الملاحظات
+CHECK_CYCLE_DAYS = 3       # دورة مراجعة الملاحظات (Sprint)
 CLEAN_RESET_DAYS = 5       # مدة اختفاء الغرفة النظيفة قبل عودتها بيضاء تلقائياً
 
 # ثوابت الحالات
@@ -36,6 +36,21 @@ VANISH_STATES = {ST_CLEAN, ST_DONE, ST_BASKET}
 RESOLVED_STATES = {ST_DONE, ST_BASKET, ST_CLEAN}
 REPLACEABLE_STATES = {ST_CHECK, ST_COOKING, ST_PEST_WAIT, ST_PEST_LATE, ST_CLEAN, ST_LOCKED}
 KEEP_NEXT_DAY_STATES = {ST_CHECK, ST_COOKING, ST_PEST_WAIT, ST_PEST_LATE}
+
+# أسباب إيشيكاوا الجذرية لتكرار المخالفات
+ROOT_CAUSES_ISHIKAWA = [
+    "نقص تجهيزات بالمبنى",
+    "عدم وضوح التعليمات",
+    "تأخر صيانة سابقة",
+    "تكرار مخالفة متعمدة",
+]
+
+# معيار ISO 9001 الموحد للفحص الميداني بين المشرف والمشرف المساعد
+ISO_STANDARD_RULES = (
+    "1) خلو الغرفة تماماً من أجهزة الطبخ المكشوفة.\n"
+    "2) نظافة الأرضية وعدم تكدس النفايات أو بقايا الطعام.\n"
+    "3) سلامة المكيف والسباكة والكهرباء دون تسريب أو عبث."
+)
 
 FLOORS = {
     "1": {"short": "M2", "name": "الدور M2", "urdu": "ایم ٹو فلور M2", "count": 7},
@@ -127,6 +142,9 @@ div.st-key-b_pest button {{ height: 50px !important; background: rgba(168, 85, 2
 div.st-key-m_ac button, div.st-key-m_leak button, div.st-key-m_elec button {{ height: 47px !important; font-size: 0.94em !important; background: rgba(14, 165, 233, 0.16) !important; border-color: rgba(56, 189, 248, 0.5) !important; color: #bae6fd !important; }}
 div[class*="st-key-quick_drop_"] button, div[class*="st-key-kiosk_drop_"] button {{ height: 50px !important; background: rgba(234, 179, 8, 0.2) !important; border: 2px solid #eab308 !important; color: #fef08a !important; font-size: 0.98em !important; }}
 
+/* أزرار اختيار السبب الجذري (إيشيكاوا) المدمجة */
+div[class*="st-key-rc_"] button {{ height: 38px !important; font-size: 0.81em !important; border-radius: 10px !important; background: #1e293b !important; border: 1.5px solid #6366f1 !important; color: #c7d2fe !important; }}
+
 /* صف التحكم السفلي: مقفلة + رجوع + مسح */
 div.st-key-b_locked button {{ height: 46px !important; font-size: 0.94em !important; background: rgba(148, 163, 184, 0.16) !important; border: 1.5px solid #64748b !important; color: #e2e8f0 !important; }}
 div.st-key-btn_undo button {{ height: 46px !important; font-size: 0.94em !important; background: rgba(244, 63, 94, 0.18) !important; border: 1.5px solid #f43f5e !important; color: #fda4af !important; }}
@@ -143,6 +161,7 @@ div[class*="st-key-deliv_no_"] button, div[class*="st-key-chk_no_"] button, div[
 .room-hero-sub {{ font-size: 0.86em; color: #a7f3d0; margin-top: 2px; font-weight: 800; }}
 .done-banner {{ background: rgba(16, 185, 129, 0.22); border: 2px solid #34d399; border-radius: 13px; padding: 12px; margin: 6px 0; text-align: center; font-weight: 900; font-size: 1.0em; color: #a7f3d0; }}
 .kaizen-box {{ background: linear-gradient(135deg, #1e1b4b 0%, #0f172a 100%); border: 1.5px solid #6366f1; border-radius: 14px; padding: 11px 13px; margin: 8px 0; font-size: 0.91em; line-height: 1.65; }}
+.standup-box {{ background: linear-gradient(135deg, #0f2942 0%, #0f172a 100%); border: 1.5px solid #0ea5e9; border-radius: 14px; padding: 11px 13px; margin: 8px 0; font-size: 0.9em; line-height: 1.65; }}
 .task-card {{ background: #111827; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 13px; padding: 10px 12px; margin-top: 6px; margin-bottom: 4px; font-size: 0.96em; }}
 .task-due {{ background: rgba(245, 158, 11, 0.18) !important; border: 2px solid #f59e0b !important; }}
 .task-repeat {{ background: rgba(244, 63, 94, 0.16) !important; border: 2px solid rgba(244, 63, 94, 0.6) !important; }}
@@ -150,6 +169,7 @@ div[class*="st-key-deliv_no_"] button, div[class*="st-key-chk_no_"] button, div[
 .task-resolved {{ background: rgba(16, 185, 129, 0.14) !important; border: 1.5px solid #10b981 !important; color: #a7f3d0 !important; }}
 .wa-btn {{ display: block; background: #10b981 !important; color: #022c22 !important; text-align: center; padding: 16px; border-radius: 15px; font-weight: 900; font-size: 1.1em; text-decoration: none !important; margin: 8px 0; }}
 .wa-btn-worker {{ display: block; background: linear-gradient(135deg, #8b5cf6 0%, #0ea5e9 100%) !important; color: #ffffff !important; text-align: center; padding: 16px; border-radius: 15px; font-weight: 900; font-size: 1.1em; text-decoration: none !important; margin: 8px 0; }}
+.wa-btn-standup {{ display: block; background: #0284c7 !important; color: #f0f9ff !important; text-align: center; padding: 13px; border-radius: 14px; font-weight: 900; font-size: 1.0em; text-decoration: none !important; margin: 6px 0; }}
 </style>
 """,
     unsafe_allow_html=True,
@@ -379,6 +399,15 @@ def mark_heater_in_basket(item_id: str):
                 break
 
 
+def set_ishikawa_cause(item_id: str, cause: str):
+    with db["lock"]:
+        for f in db["followups"]:
+            if f["id"] == item_id:
+                f["root_cause"] = "" if f.get("root_cause") == cause else cause
+                save_db()
+                break
+
+
 def compute_kaizen_insights(followups: list[dict], repairs: list[dict]) -> dict:
     inspected = [f for f in followups if f["state"] != ST_LOCKED]
     checked = {f["loc"] for f in inspected}
@@ -418,6 +447,17 @@ def compute_kaizen_insights(followups: list[dict], repairs: list[dict]) -> dict:
         )
     )
 
+    cause_counter = Counter(
+        f["root_cause"]
+        for f in inspected
+        if f.get("root_cause") and f["state"] not in RESOLVED_STATES
+    )
+    top_cause = (
+        f"{cause_counter.most_common(1)[0][0]} ({cause_counter.most_common(1)[0][1]})"
+        if cause_counter
+        else ""
+    )
+
     return {
         "checked_count": len(checked),
         "coverage_pct": coverage_pct,
@@ -426,7 +466,25 @@ def compute_kaizen_insights(followups: list[dict], repairs: list[dict]) -> dict:
         "hotspot_floor": hotspot_floor,
         "top_repair": top_repair,
         "chronic_rooms": chronic,
+        "top_cause": top_cause,
     }
+
+
+def build_daily_standup_summary(followups: list[dict], open_reps: list[dict], kpi: dict) -> str:
+    """توليد أجندة اجتماع الوقوف اليومي (Agile Stand-up — 5 دقائق) مع المشرف المساعد."""
+    overdue = [f for f in followups if f["state"] == ST_CHECK and days_since(f.get("ts", 0)) >= CHECK_CYCLE_DAYS]
+    late_pest = [f for f in followups if f["state"] == ST_PEST_LATE]
+    focus = kpi["hotspot_floor"] or "لا توجد بؤرة حرجة اليوم"
+    lines = [
+        f"⚡ *اجتماع الوقوف السريع (Stand-up — 5 دقائق) | {LOCATION_TAG}*",
+        f"📅 {now_str()}",
+        f"🎯 *هدف اليوم (MBO):* التركيز على {focus}",
+        f"🔔 *متأخرات تتطلب حسماً:* {len(overdue)} ملاحظة (3+ أيام) | {len(late_pest)} مبيد | {len(open_reps)} صيانة",
+    ]
+    if kpi["top_cause"]:
+        lines.append(f"🔍 *أبرز سبب جذري (إيشيكاوا):* {kpi['top_cause']}")
+    lines.append(f"📏 *معيار التقييم الموحد (ISO 9001):*\n{ISO_STANDARD_RULES}")
+    return "\n".join(lines)
 
 
 # ==============================================================================
@@ -490,19 +548,21 @@ def format_category_by_floor(items: list[dict]) -> str:
     for it in items:
         rc = str(it.get("room_code", ""))
         cnt = it.get("count", 1)
-        label = f"{rc} (مرّة {cnt})" if cnt > 1 else rc
+        rcause = it.get("root_cause", "")
+        cause_tag = f" - {rcause}" if rcause else ""
+        label = f"{rc} (مرّة {cnt}{cause_tag})" if cnt > 1 else (f"{rc} ({rcause})" if rcause else rc)
         if len(rc) >= 3 and rc[0] in FLOORS and rc.isdigit():
-            by_flr[rc[0]].append((rc, cnt, label))
+            by_flr[rc[0]].append((rc, cnt, rcause, label))
         else:
-            others.append(f"{it['loc']} (مرّة {cnt})" if cnt > 1 else it["loc"])
+            others.append(f"{it['loc']} (مرّة {cnt}{cause_tag})" if cnt > 1 else it["loc"])
 
     lines = []
     for f_code, f_info in FLOORS.items():
         entries = by_flr[f_code]
         if not entries:
             continue
-        singles = [rc for rc, cnt, _ in entries if cnt == 1]
-        multis = [lbl for _, cnt, lbl in entries if cnt > 1]
+        singles = [rc for rc, cnt, rcause, _ in entries if cnt == 1 and not rcause]
+        multis = [lbl for _, cnt, rcause, lbl in entries if cnt > 1 or rcause]
         segs = ([compress_room_ranges(singles)] if singles else []) + ([" | ".join(multis)] if multis else [])
         lines.append(f"  • {f_info['name']}: {' | '.join(segs)}")
     for o in dict.fromkeys(others):
@@ -572,7 +632,8 @@ def get_room_status_summary(room_num: str, room_idx: dict) -> tuple[str, bool]:
             statuses.append("🪲 دواء")
         else:
             rep_s = f" (مرّة {f['count']})" if f.get("count", 1) > 1 else ""
-            statuses.append(f"🟠 {f['detail']}{rep_s}")
+            cause_s = f" • 🔍 {f['root_cause']}" if f.get("root_cause") else ""
+            statuses.append(f"🟠 {f['detail']}{rep_s}{cause_s}")
     for r in info["r"]:
         statuses.append(f"🛠️ {r['item']}")
     return (" | ".join(statuses), True) if statuses else ("⚪ لم تُفحص بعد", False)
@@ -636,8 +697,10 @@ def build_supervisor_whatsapp(followups: list[dict], open_reps: list[dict], fixe
         kaizen_notes.append(f"  • 🔧 أكثر عطل متكرر: {kpi['top_repair']}")
     if kpi["chronic_rooms"]:
         kaizen_notes.append(f"  • 🔁 غرف متكررة (AAR): {'، '.join(kpi['chronic_rooms'])}")
+    if kpi["top_cause"]:
+        kaizen_notes.append(f"  • 🔍 أبرز سبب جذري (إيشيكاوا): {kpi['top_cause']}")
     if kaizen_notes:
-        lines.append("\n*💡 مؤشرات الجودة والتحسين المستمر (Kaizen):*")
+        lines.append("\n*💡 مؤشرات الجودة والتحسين المستمر (TQM & Kaizen):*")
         lines.extend(kaizen_notes)
 
     if cooking_w:
@@ -800,6 +863,7 @@ def record_daily(cat: str, label: str):
             "state": init_state,
             "count": cnt,
             "not_done": cnt >= 2 and not (is_star or is_pest or is_drop or is_locked),
+            "root_cause": "",
         })
         trim_followups()
         save_db()
@@ -840,6 +904,7 @@ def mark_remaining_floor_clean(flr_code: str):
                 "state": ST_CLEAN,
                 "count": db["history"][hk],
                 "not_done": False,
+                "root_cause": "",
             })
             added_ids.append(fid)
             added_keys.append(hk)
@@ -1109,7 +1174,7 @@ if cur_tab == "rooms":
         st.button(toggle_lbl, key="btn_toggle_hidden", on_click=toggle_show_hidden, use_container_width=True)
 
 # ==============================================================================
-# الشاشة 2: المراجعة (2️⃣ المراجعة)
+# الشاشة 2: المراجعة (2️⃣ المراجعة) + تحديد السبب الجذري (إيشيكاوا) للتكرار
 # ==============================================================================
 elif cur_tab == "review":
     if not cooking_heaters and not undelivered_pests and not open_reps and not pending_checks and not resolved_today:
@@ -1190,12 +1255,32 @@ elif cur_tab == "review":
             card_cls = "task-card task-repeat" if is_rep else ("task-card task-due" if is_due else "task-card")
             age_badge = f"🔔 مرّ {d_passed} أيام (راجع الآن)" if is_due else f"⏳ مرّ {d_passed} يوم"
             attempt_badge = f" • ❗ مرّة {cnt}" if cnt > 1 else " • مرّة 1"
+            cur_cause = f.get("root_cause", "")
+            cause_line = f"<br><small style='color:#a5b4fc;'>🔍 السبب الجذري (إيشيكاوا): <b>{cur_cause}</b></small>" if cur_cause else ""
 
             st.markdown(
                 f"<div class='{card_cls}'><b>{f['loc']}</b> — {f['detail']}{attempt_badge}<br>"
-                f"<small style='color:#fbbf24;'>{age_badge}</small></div>",
+                f"<small style='color:#fbbf24;'>{age_badge}</small>{cause_line}</div>",
                 unsafe_allow_html=True,
             )
+
+            # قائمة اختيار السبب الجذري (إيشيكاوا) عند تكرار المخالفة
+            if is_rep:
+                rc_row1 = st.columns(2)
+                rc_row2 = st.columns(2)
+                rc_slots = [rc_row1[0], rc_row1[1], rc_row2[0], rc_row2[1]]
+                for idx_rc, cause_txt in enumerate(ROOT_CAUSES_ISHIKAWA):
+                    is_selected = cur_cause == cause_txt
+                    btn_prefix = "✔️ " if is_selected else "🔍 "
+                    with rc_slots[idx_rc]:
+                        st.button(
+                            f"{btn_prefix}{cause_txt}",
+                            key=f"rc_{f['id']}_{idx_rc}",
+                            on_click=set_ishikawa_cause,
+                            args=(f["id"], cause_txt),
+                            use_container_width=True,
+                        )
+
             c1, c2 = st.columns(2)
             with c1:
                 if st.button("✅ تم (ضبطت)", key=f"chk_ok_{f['id']}", use_container_width=True):
@@ -1219,7 +1304,7 @@ elif cur_tab == "review":
             st.markdown(f"<div class='task-card task-resolved'>✅ <b>{res['loc']}</b> — {res['detail']} ({res['state']})</div>", unsafe_allow_html=True)
 
 # ==============================================================================
-# الشاشة 3: لوحة كايزن والإرسال للواتساب (3️⃣ واتساب 📲)
+# الشاشة 3: لوحة كايزن، اجتماع الوقوف، والإرسال للواتساب (3️⃣ واتساب 📲)
 # ==============================================================================
 elif cur_tab == "whatsapp":
     sup_label = SUPERVISOR_NAME.strip() or "فارس العصيمي"
@@ -1227,13 +1312,14 @@ elif cur_tab == "whatsapp":
     hotspot_line = f"<br>🎯 <b>بؤرة التركيز (باريتو):</b> {kpi_data['hotspot_floor']}" if kpi_data["hotspot_floor"] else ""
     repair_line = f"<br>🔧 <b>أكثر عطل متكرر:</b> {kpi_data['top_repair']}" if kpi_data["top_repair"] else ""
     chronic_line = f"<br>🔁 <b>غرف متكررة (AAR):</b> {'، '.join(kpi_data['chronic_rooms'])}" if kpi_data["chronic_rooms"] else ""
+    cause_kpi_line = f"<br>🔍 <b>أبرز سبب جذري (إيشيكاوا):</b> {kpi_data['top_cause']}" if kpi_data["top_cause"] else ""
 
     st.markdown(
         f"""
         <div class="kaizen-box">
-            <b>📊 لوحة الجودة والتحسين المستمر (Kaizen & KPIs):</b><br>
+            <b>📊 لوحة الجودة والتحسين المستمر (TQM & Kaizen):</b><br>
             • التغطية: <b>{kpi_data['checked_count']}/{TOTAL_ROOMS}</b> ({kpi_data['coverage_pct']}%) | الالتزام: <b>{kpi_data['compliance_pct']}%</b>
-            {golden_line}{hotspot_line}{repair_line}{chronic_line}
+            {golden_line}{hotspot_line}{repair_line}{chronic_line}{cause_kpi_line}
         </div>
         """,
         unsafe_allow_html=True,
@@ -1246,7 +1332,13 @@ elif cur_tab == "whatsapp":
     sup_msg = build_supervisor_whatsapp(db["followups"], open_reps, fixed_reps, sup_label, kpi_data)
     st.markdown(f'<a href="{wa_app_url(sup_msg)}" class="wa-btn">📋 2. أرسل التقرير للواتساب 📲</a>', unsafe_allow_html=True)
 
-    with st.expander("👁️ قراءة التقرير قبل الإرسال"):
+    standup_msg = build_daily_standup_summary(db["followups"], open_reps, kpi_data)
+    st.markdown(f'<a href="{wa_app_url(standup_msg)}" class="wa-btn-standup">⚡ 3. أرسل أجندة اجتماع الوقوف (5 دقائق) 📲</a>', unsafe_allow_html=True)
+
+    with st.expander("📏 معيار الفحص الموحد (ISO 9001) وأجندة Stand-up"):
+        st.text_area("اجتماع الوقوف:", value=standup_msg, height=160, label_visibility="collapsed")
+
+    with st.expander("👁️ قراءة التقرير الكامل قبل الإرسال"):
         st.text_area("التقرير:", value=sup_msg, height=220, label_visibility="collapsed")
 
     with st.expander("📥 رابط ملصق سبت المُسلّم (لتسجيل الطالب ذاتياً بدون ID)"):
