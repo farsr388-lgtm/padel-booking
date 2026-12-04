@@ -5,7 +5,6 @@ import html
 import json
 import math
 import os
-import random
 import re
 import threading
 import time
@@ -15,8 +14,7 @@ import uuid
 import streamlit as st
 
 # ==============================================================================
-# 1. الثوابت المركزية وخريطة السكن (90 غرفة) وحوكمة الإبداع والابتكار
-#    [الفصل 1: تعريف الإبداع والابتكار | الفصل 7: الإدارة الابتكارية | الفصل 14: المدن الذكية]
+# 1. الثوابت المركزية وخريطة السكن (90 غرفة) وضوابط الأمان والحوكمة
 # ==============================================================================
 KSA_TZ = timezone(timedelta(hours=3))
 LOCATION_TAG = "سكن جامعة 3"
@@ -26,12 +24,12 @@ DATA_FILE = "sakan_u3_pro.json"
 CLOUD_DOC_ID = "sakan_u3_main"
 MAX_RECORDS = 200
 MAX_AUDIT_LOGS = 500
-CHECK_CYCLE_DAYS = 3       # دورة مراجعة المخالفات والسخانات (3 أيام - Sprint Cycle)
+CHECK_CYCLE_DAYS = 3       # دورة مراجعة المخالفات والسخانات (3 أيام)
 CLEAN_RESET_DAYS = 5       # عودة الغرف النظيفة بيضاء تلقائياً بعد 5 أيام
 SLA_HOURS = 48             # سقف استجابة المشغّل قبل تصعيد التأخير (48 ساعة)
-MAX_PIN_ATTEMPTS = 3       # قفل الدخول بعد 3 محاولات خاطئة (الأمن السيبراني - الفصل 11 و14)
+MAX_PIN_ATTEMPTS = 3       # قفل الدخول بعد 3 محاولات خاطئة
 
-# ثوابت الحالات (تدفق Kanban الرشيق - الفصل 6: الإدارة الرشيقة Agile & Lean)
+# ثوابت الحالات
 ST_CLEAN = "غرفة نظيفة (تخطي) 🌟"
 ST_LOCKED = "🔒 مقفلة"
 ST_COOKING = "🍳 يطبخ — ينزّله في السبت"
@@ -41,7 +39,7 @@ ST_PEST_WAIT = "📦 بانتظار تسليم المبيد"
 ST_PEST_LATE = "⚠️ لم يُسلّم المبيد بعد"
 ST_DONE = "تم ✅"
 
-# حالات الصيانة (إغلاق الحلقة مع المستفيد - الفصل 6: الابتكار الخدمي)
+# حالات الصيانة
 REP_OPEN = "مفتوح"
 REP_VERIFY = "بانتظار تأكيد الساكن 👍"
 REP_FIXED = "تم الإصلاح"
@@ -52,68 +50,36 @@ REPLACEABLE_STATES = {ST_CHECK, ST_COOKING, ST_PEST_WAIT, ST_PEST_LATE, ST_CLEAN
 KEEP_NEXT_DAY_STATES = {ST_CHECK, ST_COOKING, ST_PEST_WAIT, ST_PEST_LATE}
 VIOLATION_CATS = {"سحب سخان", "إنذار نظافة", "سخان ونظافة", "تنزيل سخان"}
 
-# ------------------------------------------------------------------------------
-# [الفصل 5 + الفصل 6]: أدوات الجودة السبع (مخطط إيشيكاوا للسبب والنتيجة + الأسباب الخمسة 5 Whys)
-# ------------------------------------------------------------------------------
+# أدوات الجودة الشاملة وإدارة المعرفة (إيشيكاوا + SECI + قبعات التفكير الست)
 ROOT_CAUSES_ISHIKAWA = [
     "غير محدد",
-    "نقص تجهيزات بالمبنى (بيئة مادية)",
-    "عدم وضوح التعليمات (تواصل)",
-    "تأخر صيانة سابقة (عمليات)",
-    "تكرار مخالفة متعمدة (سلوكي)",
-    "ضغط امتحانات وظروف طارئة (إنساني)",
+    "نقص تجهيزات بالمبنى",
+    "عدم وضوح التعليمات",
+    "تأخر صيانة سابقة",
+    "تكرار مخالفة متعمدة",
 ]
 
-FIVE_WHYS_TEMPLATES = {
-    "سحب سخان": "1. وجود سخان بالغرفة ← 2. حاجة الطالب لوجبة ساخنة ليلاً ← 3. بُعد أو إغلاق البوفيه ليلاً ← 4. غياب ركن تسخين آمن مشترك بالدور ← 5. الجذر: توفير ركن تسخين مركزي آمن يغني عن السخانات الفردية.",
-    "إنذار نظافة": "1. تراكم نفايات بالغرفة ← 2. تأخر إخراجها للممرات ← 3. امتلاء سلة الدور أو نسيان موعد الجمع ← 4. غياب تذكير بصري محفز ← 5. الجذر: تفعيل لوحة الشرف والتذكير التعاوني بالدور.",
-    "سخان ونظافة": "1. مخالفة مزدوجة ← 2. انشغال أو ضعف وعي باللوائح ← 3. غياب التوجيه المبكر ← 4. حاجة لتواصل إرشادي مباشر ← 5. الجذر: جلسة توعية ودية مع تطبيق درع العدالة.",
-    "تهريب خفيف": "1. تسرب مياه مستمر ← 2. تلف جلدة أو عوامة السيفون ← 3. تآكل القطع الاستهلاكية في نفس الخط ← 4. الصيانة التفاعلية الفردية ← 5. الجذر: مسح وقائي شامل لخط السباكة بالدور دفعة واحدة.",
-    "المكيف": "1. ضعف التبريد أو تنقيط ماء ← 2. انسداد ليّ التصريف أو اتساخ الفلتر ← 3. غياب الصيانة الدورية المجدولة ← 4. انتظار البلاغ بعد العطل ← 5. الجذر: جدول غسيل وقائي دوري قبل ذروة الصيف.",
+SECI_MODES = [
+    "التنشئة الاجتماعية (ملاحظة ميدانية)",
+    "التخارج (توثيق قاعدة جديدة)",
+    "التراكم (دمج بيانات الأدوار)",
+    "الاستيعاب (تطبيق عملي يومي)",
+]
+
+SIX_THINKING_HATS = {
+    "🤍 البيضاء (الحقائق)": "كم عدد الغرف المتأخرة فعلياً؟ وأي دور يستهلك 80% من البلاغات؟",
+    "❤️ الحمراء (المشاعر)": "هل يشعر الساكن بالإنصاف عندما نصلح مكيفه قبل محاسبته على السخان؟",
+    "🖤 السوداء (المخاطر)": "تجاوز صيانة السباكة 48 ساعة يهدد بتسرب للأسقف وتلف كهربائي.",
+    "💛 الصفراء (الفوائد)": "سبت المُسلّم الذاتي يوفر على المشرف الجدل ويزيد تعاون الطلاب طوعياً.",
+    "💚 الخضراء (البدائل)": "مسح وقائي شامل لصوبر السيفونات في الدور البؤرة دفعة واحدة في 15 دقيقة.",
+    "💙 الزرقاء (التنظيم)": "ترتيب الجولة مكانياً حسب الدور وتوثيق الدروس في ذاكرة السكن.",
 }
 
-# ------------------------------------------------------------------------------
-# [الفصل 2 - الوحدة 2]: نموذج هيرمان الرباعي للدماغ (HBDI Whole Brain Model)
-# ------------------------------------------------------------------------------
-HERMANN_QUADRANTS = {
-    "A_Analytical": {"name": "A التحليلي (الأرقام والتنبؤ)", "color": "#38bdf8", "icon": "📊"},
-    "B_Sequential": {"name": "B التنظيمي (الإجراءات والانضباط)", "color": "#10b981", "icon": "📋"},
-    "C_Interpersonal": {"name": "C التفاعلي (الإنساني والعدالة)", "color": "#fb7185", "icon": "🤝"},
-    "D_Imaginative": {"name": "D التخيلي (الابتكار والرؤية)", "color": "#fbbf24", "icon": "💡"},
-}
-
-# ------------------------------------------------------------------------------
-# [الفصل 9 - الوحدة 2]: قبعات التفكير الست لإدوارد دي بونو (Six Thinking Hats)
-# ------------------------------------------------------------------------------
-SIX_THINKING_HATS = [
-    {"hat": "🤍 القبعة البيضاء (الحقائق والأرقام)", "color": "#f8fafc", "bg": "rgba(248,250,252,0.12)", "focus": "البيانات المجردة: نسبة التغطية، عدد البلاغات المفتوحة، وساعات التأخير."},
-    {"hat": "❤️ القبعة الحمراء (المشاعر والتعاطف)", "color": "#fda4af", "bg": "rgba(244,63,94,0.15)", "focus": "شعور الساكن عند تعطل مكيفه: درع العدالة يحمي نفسيته من الظلم."},
-    {"hat": "🖤 القبعة السوداء (المخاطر والحذر)", "color": "#cbd5e1", "bg": "rgba(100,116,139,0.22)", "focus": "مخاطر الحرائق من السخانات، وتلف الأسقف من تهريب السيفونات."},
-    {"hat": "💛 القبعة الصفراء (الإيجابيات والقيمة)", "color": "#fde047", "bg": "rgba(234,179,8,0.16)", "focus": "التوفير المالي والبيئي، وارتفاع روح التعاون في سبت المُسلّم."},
-    {"hat": "💚 القبعة الخضراء (الإبداع والبدائل)", "color": "#6ee7b7", "bg": "rgba(16,185,129,0.16)", "focus": "بدائل مبتكرة: ركن تسخين آمن، صيانة وقائية جماعية، وتلعيب الأدوار."},
-    {"hat": "💙 القبعة الزرقاء (التحكم والقرار)", "color": "#7dd3fc", "bg": "rgba(14,165,233,0.18)", "focus": "خطة العمل التنفيذية الموحدة وتوزيع الأولويات حسب قاعدة 80/20."},
-]
-
-# ------------------------------------------------------------------------------
-# [الفصل 12 - الوحدة 2]: نموذج التفكير التصميمي (Design Thinking - 5 مراحل)
-# ------------------------------------------------------------------------------
-DESIGN_THINKING_STAGES = [
-    ("1. التعاطف (Empathize)", "فهم معاناة الطالب عند تعطل المكيف أو الماء عبر درع العدالة."),
-    ("2. التعريف (Define)", "تحديد البؤر الحقيقية بدقة (مبيد معلق، سباكة دور، سخان وقت الطبخ)."),
-    ("3. التخيل (Ideate)", "توليد حلول غير تقليدية (سبت المُسلّم الذاتي، المسح الوقائي المجمع)."),
-    ("4. النمذجة (Prototype)", "تطبيق البوابات الذاتية (?basket=1, ?verify=1, ?ideas=1) بواجهة لمس واحدة."),
-    ("5. الاختبار (Test)", "قياس رضا السكان (NPS) ومؤشرات الالتزام وتحسين النظام باستمرار (Kaizen)."),
-]
-
-# ------------------------------------------------------------------------------
-# [الفصل 10 - الوحدة 3]: محفزات التفكير الجانبي والعكسي (Lateral & Reverse Thinking)
-# ------------------------------------------------------------------------------
 LATERAL_PROVOCATIONS = [
-    "🔄 عكس الافتراضات: ماذا لو كافأنا الغرف الملتزمة بأوسمة شرف بدلاً من الاكتفاء برصد المخالفات؟ (مطبّق في الدور الذهبي!)",
-    "🎲 كلمة عشوائية (مطار): في المطار تُصان الطائرة قبل الإقلاع لا بعد العطل — طبّق الصيانة التنبؤية قبل تفاقم البلاغات.",
-    "🔙 التفكير العكسي: ابدأ من هدف «صفر بلاغات متأخرة» ← ما الذي يمنع الفني؟ المسافات! الحل: تجميع البلاغات مكانياً حسب الدور.",
-    "🌉 استعارة من الطبيعة (خلية النحل): كل نحلة تعرف دورها دون بيروقراطية — بوابات السكان (?basket=1) تحول 90 طالباً لفريق جودة.",
-    "⚡ الاستفزاز الإبداعي: «ماذا لو اختفت الغرف المنجزة من الشاشة؟» — ولد من هنا ابتكار الشبكة المتبخرة (Vanishing Grid) لتصفير العبء الذهني!",
+    "🔄 تفكير عكسي: بدل ملاحقة السخانات في 90 غرفة، اجعل سبت المُسلّم أقرب لمخرج المصعد مع مكافأة تقدير للدور الذهبي.",
+    "⚡ استفزاز إبداعي: ماذا لو أُغلق كل بلاغ صيانة بصورة أو تأكيد من الساكن نفسه؟ (مفعّل عبر ?verify=1).",
+    "🎯 قاعدة باريتو 80/20: أصلح عطلين متكررين في نفس الدور اليوم لتمنع 8 بلاغات طارئة الأسبوع القادم.",
+    "🛡️ هرم ماسلو التشغيلي: لا تطلب من الساكن التزاماً تنظيمياً قبل تلبية حاجته الأساسية للصيانة والأمان.",
 ]
 
 FLOORS = {
@@ -142,7 +108,7 @@ MAINT_EMOJI = {
 ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
 
 st.set_page_config(
-    page_title="سكن جامعة 3 — منظومة الإبداع والابتكار",
+    page_title="سكن جامعة 3",
     page_icon="🏢",
     layout="centered",
     initial_sidebar_state="collapsed",
@@ -159,10 +125,8 @@ for k, v in [
     ("is_supervisor", False),
     ("sup_pin_fails", 0),
     ("kiosk_confirm_id", ""),
-    ("verify_confirm_id", ""),
-    ("mindmap_scope", "building"),
-    ("selected_hat_idx", 0),
-    ("lateral_idx", 0),
+    ("mindmap_scope", "all"),
+    ("selected_hat", "💚 الخضراء (البدائل)"),
 ]:
     if k not in st.session_state:
         st.session_state[k] = v
@@ -174,13 +138,21 @@ cur_tab = st.session_state["active_tab"]
 
 def _get_secret(key: str, default: str = "") -> str:
     try:
-        val = str(st.secrets.get(key, "")).strip()
+        raw = st.secrets.get(key, "")
+        val = str(raw).strip().translate(ARABIC_DIGITS) if raw is not None else ""
         return val if val else default
     except Exception:
         return default
 
 
-SUP_PIN = _get_secret("SUP_PIN", "9900")
+def verify_pin(entered: object, expected: object) -> bool:
+    """مقارنة آمنة للرمز السري تدعم الأرقام العربية والإنجليزية دون أي TypeError."""
+    a = str(entered or "").strip().translate(ARABIC_DIGITS).encode("utf-8")
+    b = str(expected or "").strip().translate(ARABIC_DIGITS).encode("utf-8")
+    return bool(a) and bool(b) and hmac.compare_digest(a, b)
+
+
+SUP_PIN = _get_secret("SUP_PIN", "999000")
 
 is_basket_kiosk = False
 is_verify_kiosk = False
@@ -194,13 +166,12 @@ try:
 except Exception:
     pass
 
-if url_sup_key and hmac.compare_digest(url_sup_key, SUP_PIN):
+if url_sup_key and verify_pin(url_sup_key, SUP_PIN):
     st.session_state["is_supervisor"] = True
     st.session_state["sup_pin_fails"] = 0
 
 # ==============================================================================
-# 2. التصميم البصري المدمج (One-Thumb UX + مريح للعين + هوية إبداعية)
-#    [الفصل 6: تحسين بيئة العمل | الفصل 12: التعلم المبتكر عبر الجوال m-Learning]
+# 2. التصميم البصري المدمج (One-Thumb UX + مريح للعين)
 # ==============================================================================
 st.markdown(
     f"""
@@ -212,7 +183,7 @@ html, body, .stApp {{
     font-family: -apple-system, BlinkMacSystemFont, "Cairo", sans-serif;
     overflow-x: hidden !important;
 }}
-.block-container {{ max-width: 455px !important; width: 100% !important; padding: 0.35rem 0.6rem 2rem 0.6rem !important; margin: 0 auto !important; }}
+.block-container {{ max-width: 440px !important; width: 100% !important; padding: 0.35rem 0.6rem 2rem 0.6rem !important; margin: 0 auto !important; }}
 div[data-testid="stHorizontalBlock"] {{ display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important; gap: 5px !important; width: 100% !important; }}
 div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"],
 div[data-testid="stHorizontalBlock"] > div[data-testid="column"] {{ flex: 1 1 0% !important; min-width: 0 !important; width: auto !important; }}
@@ -224,58 +195,57 @@ div.stButton > button {{
     border: 2px solid rgba(255, 255, 255, 0.14) !important; white-space: nowrap !important;
 }}
 div.stButton > button:active {{ transform: scale(0.95) !important; }}
-div[class*="st-key-nav_"] button {{ height: 44px !important; font-size: 0.84em !important; border-radius: 11px !important; background: #111827 !important; border: 1.5px solid rgba(255, 255, 255, 0.14) !important; }}
+div[class*="st-key-nav_"] button {{ height: 44px !important; font-size: 0.86em !important; border-radius: 12px !important; background: #111827 !important; border: 1.5px solid rgba(255, 255, 255, 0.14) !important; }}
 div.st-key-nav_{cur_tab} button {{ background: #10b981 !important; color: #022c22 !important; border-color: #10b981 !important; }}
-div[class*="st-key-flr_"] button {{ height: 40px !important; font-size: 0.9em !important; border-radius: 11px !important; background: #111827 !important; }}
+div[class*="st-key-flr_"] button {{ height: 40px !important; font-size: 0.89em !important; border-radius: 11px !important; background: #111827 !important; }}
 div.st-key-flr_{active_flr} button {{ background: #0ea5e9 !important; color: #082f49 !important; border-color: #38bdf8 !important; }}
-div[class*="st-key-rm_"] button {{ height: 40px !important; font-size: 0.89em !important; border-radius: 11px !important; background: #111827 !important; }}
+div[class*="st-key-rm_"] button {{ height: 40px !important; font-size: 0.88em !important; border-radius: 11px !important; background: #111827 !important; }}
 div.st-key-rm_{active_rm} button {{ border: 3px solid #10b981 !important; background: rgba(16, 185, 129, 0.28) !important; color: #ecfdf5 !important; }}
 
 div.st-key-b_star button {{ height: 58px !important; font-size: 1.18em !important; background: rgba(16, 185, 129, 0.24) !important; border: 2.5px solid #10b981 !important; color: #6ee7b7 !important; }}
-div.st-key-btn_batch_clean button {{ height: 43px !important; font-size: 0.91em !important; background: rgba(16, 185, 129, 0.14) !important; border: 1.5px dashed #34d399 !important; color: #a7f3d0 !important; }}
-div.st-key-btn_quick_exec button {{ height: 43px !important; font-size: 0.94em !important; background: rgba(56, 189, 248, 0.22) !important; border: 2px solid #38bdf8 !important; color: #e0f2fe !important; }}
+div.st-key-btn_batch_clean button {{ height: 44px !important; font-size: 0.92em !important; background: rgba(16, 185, 129, 0.14) !important; border: 1.5px dashed #34d399 !important; color: #a7f3d0 !important; }}
+div.st-key-btn_quick_exec button {{ height: 44px !important; font-size: 0.94em !important; background: rgba(56, 189, 248, 0.22) !important; border: 2px solid #38bdf8 !important; color: #e0f2fe !important; }}
 
 div.st-key-b_drop_heater button {{ background: rgba(234, 179, 8, 0.2) !important; border-color: #eab308 !important; color: #fef08a !important; }}
 div.st-key-b_heater button, div.st-key-b_clean button, div.st-key-b_both button {{ background: rgba(245, 158, 11, 0.16) !important; border-color: rgba(251, 191, 36, 0.55) !important; color: #fde68a !important; }}
 div.st-key-b_pest button {{ height: 48px !important; background: rgba(168, 85, 247, 0.2) !important; border-color: rgba(192, 132, 252, 0.65) !important; color: #e9d5ff !important; }}
-div.st-key-m_ac button, div.st-key-m_leak button, div.st-key-m_elec button {{ height: 46px !important; font-size: 0.93em !important; background: rgba(14, 165, 233, 0.16) !important; border-color: rgba(56, 189, 248, 0.5) !important; color: #bae6fd !important; }}
+div.st-key-m_ac button, div.st-key-m_leak button, div.st-key-m_elec button {{ height: 46px !important; font-size: 0.92em !important; background: rgba(14, 165, 233, 0.16) !important; border-color: rgba(56, 189, 248, 0.5) !important; color: #bae6fd !important; }}
 div[class*="st-key-quick_drop_"] button, div[class*="st-key-kiosk_drop_"] button {{ height: 48px !important; background: rgba(234, 179, 8, 0.2) !important; border: 2px solid #eab308 !important; color: #fef08a !important; font-size: 0.96em !important; }}
 
 div.st-key-b_locked button {{ height: 45px !important; font-size: 0.92em !important; background: rgba(148, 163, 184, 0.16) !important; border: 1.5px solid #64748b !important; color: #e2e8f0 !important; }}
 div.st-key-btn_undo button {{ height: 45px !important; font-size: 0.92em !important; background: rgba(244, 63, 94, 0.18) !important; border: 1.5px solid #f43f5e !important; color: #fda4af !important; }}
 div.st-key-btn_clear_room button {{ height: 45px !important; font-size: 0.92em !important; background: rgba(148, 163, 184, 0.12) !important; border: 1.5px solid #475569 !important; color: #cbd5e1 !important; }}
-div.st-key-btn_toggle_hidden button {{ height: 39px !important; font-size: 0.85em !important; background: #111827 !important; border: 1px dashed #475569 !important; color: #94a3b8 !important; }}
+div.st-key-btn_toggle_hidden button {{ height: 40px !important; font-size: 0.85em !important; background: #111827 !important; border: 1px dashed #475569 !important; color: #94a3b8 !important; }}
 
-div[class*="st-key-deliv_ok_"] button, div[class*="st-key-chk_ok_"] button, div[class*="st-key-drop_ok_"] button, div[class*="st-key-ver_ok_"] button, div[class*="st-key-confirm_"] button, div[class*="st-key-adopt_idea_"] button {{ height: 50px !important; background: rgba(16, 185, 129, 0.24) !important; border: 2px solid #10b981 !important; color: #6ee7b7 !important; font-size: 0.98em !important; }}
-div[class*="st-key-deliv_no_"] button, div[class*="st-key-chk_no_"] button, div[class*="st-key-drop_no_"] button, div[class*="st-key-ver_no_"] button, div[class*="st-key-cancel_"] button {{ height: 50px !important; background: rgba(244, 63, 94, 0.18) !important; border: 2px solid rgba(244, 63, 94, 0.6) !important; color: #fda4af !important; font-size: 0.98em !important; }}
+div[class*="st-key-deliv_ok_"] button, div[class*="st-key-chk_ok_"] button, div[class*="st-key-drop_ok_"] button, div[class*="st-key-ver_ok_"] button, div[class*="st-key-confirm_"] button {{ height: 50px !important; background: rgba(16, 185, 129, 0.24) !important; border: 2px solid #10b981 !important; color: #6ee7b7 !important; font-size: 1.0em !important; }}
+div[class*="st-key-deliv_no_"] button, div[class*="st-key-chk_no_"] button, div[class*="st-key-drop_no_"] button, div[class*="st-key-ver_no_"] button, div[class*="st-key-cancel_"] button {{ height: 50px !important; background: rgba(244, 63, 94, 0.18) !important; border: 2px solid rgba(244, 63, 94, 0.6) !important; color: #fda4af !important; font-size: 1.0em !important; }}
 
 .top-bar {{ display: flex; justify-content: space-between; align-items: center; background: #111827; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 12px; padding: 7px 11px; margin-bottom: 5px; font-weight: 900; font-size: 0.84em; }}
-.gamify-bar {{ display: flex; justify-content: space-between; align-items: center; background: linear-gradient(90deg, rgba(16,185,129,0.16) 0%, rgba(245,158,11,0.16) 100%); border: 1px solid rgba(251, 191, 36, 0.35); border-radius: 10px; padding: 5px 10px; margin-bottom: 5px; font-size: 0.8em; font-weight: 900; color: #fde68a; }}
-.radar-bar {{ display: flex; justify-content: space-between; align-items: center; background: rgba(30, 41, 59, 0.65); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 5px 10px; margin: 4px 0; font-size: 0.82em; font-weight: 800; color: #94a3b8; }}
+.twin-bar {{ display: flex; justify-content: space-between; align-items: center; background: #0f172a; border: 1px solid rgba(56, 189, 248, 0.22); border-radius: 10px; padding: 5px 8px; margin-bottom: 6px; font-size: 0.77em; font-weight: 800; color: #cbd5e1; }}
+.radar-bar {{ display: flex; justify-content: space-between; align-items: center; background: rgba(30, 41, 59, 0.65); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 5px 10px; margin: 4px 0; font-size: 0.83em; font-weight: 800; color: #94a3b8; }}
 .floor-header-pill {{ background: #1e293b; border-right: 4px solid #38bdf8; border-radius: 8px; padding: 5px 10px; margin: 8px 0 4px 0; font-size: 0.88em; font-weight: 900; color: #bae6fd; }}
-.floor-wait-title {{ font-size: 0.84em; font-weight: 900; color: #fde047; margin: 5px 2px 3px 0; }}
+.floor-wait-title {{ font-size: 0.85em; font-weight: 900; color: #fde047; margin: 5px 2px 3px 0; }}
 .room-hero {{ background: linear-gradient(135deg, #064e3b 0%, #0f172a 100%); border: 2.5px solid #10b981; border-radius: 16px; padding: 9px 10px; margin: 5px 0 6px 0; text-align: center; }}
 .room-hero-shield {{ background: linear-gradient(135deg, #1e3a8a 0%, #0f172a 100%) !important; border: 2.5px solid #38bdf8 !important; }}
-.room-hero-big {{ font-size: 1.36em; font-weight: 900; color: #ecfdf5; }}
+.room-hero-big {{ font-size: 1.38em; font-weight: 900; color: #ecfdf5; }}
 .room-hero-sub {{ font-size: 0.85em; color: #a7f3d0; margin-top: 2px; font-weight: 800; }}
-.shield-badge {{ display: inline-block; background: rgba(56, 189, 248, 0.2); border: 1px solid #38bdf8; color: #bae6fd; border-radius: 8px; padding: 2px 8px; font-size: 0.78em; margin-top: 4px; font-weight: 900; }}
-.shield-alert {{ background: rgba(56, 189, 248, 0.18); border: 2px solid #38bdf8; border-radius: 12px; padding: 9px 11px; margin: 5px 0; font-size: 0.86em; font-weight: 900; color: #e0f2fe; text-align: center; }}
-.done-banner {{ background: rgba(16, 185, 129, 0.22); border: 2px solid #34d399; border-radius: 13px; padding: 10px; margin: 5px 0; text-align: center; font-weight: 900; font-size: 0.93em; color: #a7f3d0; }}
-.pred-box {{ background: linear-gradient(135deg, #311042 0%, #0f172a 100%); border: 1.5px solid #f59e0b; border-radius: 14px; padding: 11px 13px; margin: 6px 0; font-size: 0.88em; line-height: 1.65; }}
-.kaizen-box {{ background: linear-gradient(135deg, #1e1b4b 0%, #0f172a 100%); border: 1.5px solid #6366f1; border-radius: 14px; padding: 11px 13px; margin: 6px 0; font-size: 0.88em; line-height: 1.65; }}
-.green-box {{ background: linear-gradient(135deg, #064e3b 0%, #0f172a 100%); border: 1.5px solid #10b981; border-radius: 14px; padding: 11px 13px; margin: 6px 0; font-size: 0.88em; line-height: 1.65; }}
-.mindmap-frame {{ background: radial-gradient(circle at center, #131c31 0%, #090d16 100%); border: 2px solid rgba(56, 189, 248, 0.45); border-radius: 16px; padding: 6px; margin: 6px 0; text-align: center; }}
-.task-card {{ background: #111827; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 13px; padding: 10px 12px; margin-top: 5px; margin-bottom: 4px; font-size: 0.92em; line-height: 1.55; }}
+.shield-badge {{ display: inline-block; background: rgba(56, 189, 248, 0.2); border: 1px solid #38bdf8; color: #bae6fd; border-radius: 8px; padding: 2px 8px; font-size: 0.79em; margin-top: 4px; font-weight: 900; }}
+.shield-alert {{ background: rgba(56, 189, 248, 0.18); border: 2px solid #38bdf8; border-radius: 12px; padding: 9px 11px; margin: 5px 0; font-size: 0.88em; font-weight: 900; color: #e0f2fe; text-align: center; }}
+.done-banner {{ background: rgba(16, 185, 129, 0.22); border: 2px solid #34d399; border-radius: 13px; padding: 10px; margin: 5px 0; text-align: center; font-weight: 900; font-size: 0.94em; color: #a7f3d0; }}
+.pred-box {{ background: linear-gradient(135deg, #311042 0%, #0f172a 100%); border: 1.5px solid #f59e0b; border-radius: 14px; padding: 11px 13px; margin: 7px 0; font-size: 0.89em; line-height: 1.65; }}
+.kaizen-box {{ background: linear-gradient(135deg, #1e1b4b 0%, #0f172a 100%); border: 1.5px solid #6366f1; border-radius: 14px; padding: 11px 13px; margin: 7px 0; font-size: 0.89em; line-height: 1.65; }}
+.green-box {{ background: linear-gradient(135deg, #064e3b 0%, #0f172a 100%); border: 1.5px solid #10b981; border-radius: 14px; padding: 11px 13px; margin: 7px 0; font-size: 0.88em; line-height: 1.65; }}
+.task-card {{ background: #111827; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 13px; padding: 10px 12px; margin-top: 5px; margin-bottom: 4px; font-size: 0.94em; }}
 .task-due {{ background: rgba(245, 158, 11, 0.18) !important; border: 2px solid #f59e0b !important; }}
 .task-repeat {{ background: rgba(244, 63, 94, 0.16) !important; border: 2px solid rgba(244, 63, 94, 0.6) !important; }}
 .task-sla {{ background: rgba(244, 63, 94, 0.24) !important; border: 2.5px solid #f43f5e !important; }}
 .task-worker {{ background: rgba(168, 85, 247, 0.15) !important; border: 2px solid rgba(192, 132, 252, 0.55) !important; }}
 .task-verify {{ background: rgba(14, 165, 233, 0.16) !important; border: 2px solid #38bdf8 !important; }}
 .task-resolved {{ background: rgba(16, 185, 129, 0.14) !important; border: 1.5px solid #10b981 !important; color: #a7f3d0 !important; }}
-.wa-btn {{ display: block; background: #10b981 !important; color: #022c22 !important; text-align: center; padding: 15px; border-radius: 15px; font-weight: 900; font-size: 1.06em; text-decoration: none !important; margin: 7px 0; }}
-.wa-btn-worker {{ display: block; background: linear-gradient(135deg, #8b5cf6 0%, #0ea5e9 100%) !important; color: #ffffff !important; text-align: center; padding: 15px; border-radius: 15px; font-weight: 900; font-size: 1.06em; text-decoration: none !important; margin: 7px 0; }}
+.mindmap-wrap {{ background: #0f172a; border: 2px solid #38bdf8; border-radius: 16px; padding: 6px; margin: 6px 0; text-align: center; }}
+.wa-btn {{ display: block; background: #10b981 !important; color: #022c22 !important; text-align: center; padding: 15px; border-radius: 15px; font-weight: 900; font-size: 1.06em; text-decoration: none !important; margin: 8px 0; }}
+.wa-btn-worker {{ display: block; background: linear-gradient(135deg, #8b5cf6 0%, #0ea5e9 100%) !important; color: #ffffff !important; text-align: center; padding: 15px; border-radius: 15px; font-weight: 900; font-size: 1.06em; text-decoration: none !important; margin: 8px 0; }}
 .wa-btn-pred {{ display: block; background: #d97706 !important; color: #ffffff !important; text-align: center; padding: 13px; border-radius: 14px; font-weight: 900; font-size: 0.96em; text-decoration: none !important; margin: 6px 0; }}
-.twin-bar {{ display: flex; gap: 3px; margin: 4px 0 6px 0; height: 10px; border-radius: 6px; overflow: hidden; background: #1e293b; padding: 1px; }}
 </style>
 """,
     unsafe_allow_html=True,
@@ -283,8 +253,7 @@ div[class*="st-key-deliv_no_"] button, div[class*="st-key-chk_no_"] button, div[
 
 
 # ==============================================================================
-# 3. طبقة البيانات وإدارة المعرفة المؤسسية (SECI Knowledge & Cloud Sync)
-#    [الفصل 11: إدارة المعرفة (نوناكا وتاكيوتشي) + الحوسبة السحابية + الأمن]
+# 3. طبقة البيانات الآمنة والمزامنة الحية المستمرة (Live Auto-Sync + Atomic Write)
 # ==============================================================================
 def get_cloud_config() -> dict:
     sb_url = _get_secret("SUPABASE_URL").rstrip("/")
@@ -357,10 +326,9 @@ def load_db() -> dict:
         "followups": chosen.get("followups", []),
         "history": chosen.get("history", {}),
         "audit_log": chosen.get("audit_log", []),
-        # أصول إدارة المعرفة والابتكار المفتوح (الفصل 7 و 11 و 12)
-        "ideas_box": chosen.get("ideas_box", []),          # العصف الذهني والابتكار المفتوح
-        "knowledge_base": chosen.get("knowledge_base", []), # الذاكرة المؤسسية SECI & AAR
-        "nps_scores": chosen.get("nps_scores", []),         # مؤشر رضا السكان NPS
+        "seci_lessons": chosen.get("seci_lessons", []),
+        "resident_ideas": chosen.get("resident_ideas", []),
+        "nps_scores": chosen.get("nps_scores", []),
     }
 
 
@@ -374,8 +342,8 @@ def get_db():
         "followups": data["followups"],
         "history": data["history"],
         "audit_log": data["audit_log"],
-        "ideas_box": data["ideas_box"],
-        "knowledge_base": data["knowledge_base"],
+        "seci_lessons": data["seci_lessons"],
+        "resident_ideas": data["resident_ideas"],
         "nps_scores": data["nps_scores"],
     }
 
@@ -406,17 +374,20 @@ def log_audit_event(action: str, target: str, note: str = "", actor: str = SUPER
     db["audit_log"] = db["audit_log"][-MAX_AUDIT_LOGS:]
 
 
-def capture_seci_lesson(category: str, lesson: str, seci_mode: str = "التخارج (Externalization)"):
-    """[الفصل 8 + الفصل 11]: تحويل المعرفة الضمنية إلى صريحة وحفظها في الذاكرة المؤسسية."""
-    entry = {
-        "id": uuid.uuid4().hex[:6],
-        "time": now_str(),
-        "category": category,
-        "lesson": lesson,
-        "seci_mode": seci_mode,
-    }
-    db.setdefault("knowledge_base", []).append(entry)
-    db["knowledge_base"] = db["knowledge_base"][-60:]
+def capture_seci_lesson(mode: str, lesson_text: str):
+    clean_txt = str(lesson_text or "").strip()
+    if not clean_txt:
+        return
+    with db["lock"]:
+        db.setdefault("seci_lessons", []).append({
+            "id": uuid.uuid4().hex[:8],
+            "time": now_str(),
+            "mode": mode,
+            "text": clean_txt,
+        })
+        db["seci_lessons"] = db["seci_lessons"][-60:]
+        log_audit_event("SECI_KNOWLEDGE", mode, clean_txt[:45])
+        save_db()
 
 
 def trim_followups():
@@ -435,8 +406,8 @@ def save_db():
         "followups": db["followups"],
         "history": db["history"],
         "audit_log": db.get("audit_log", []),
-        "ideas_box": db.get("ideas_box", []),
-        "knowledge_base": db.get("knowledge_base", []),
+        "seci_lessons": db.get("seci_lessons", []),
+        "resident_ideas": db.get("resident_ideas", []),
         "nps_scores": db.get("nps_scores", []),
     }
     try:
@@ -454,39 +425,42 @@ def save_db():
 if hasattr(st, "fragment"):
     @st.fragment(run_every=8)
     def live_auto_sync_watcher():
-        # [الفصل 2: مرحلة الاحتضان Incubation] معالجة تلقائية في الخلفية دون إرهاق المستخدم
-        cutoff = time.time() - (CLEAN_RESET_DAYS * 86400)
-        changed = False
-        with db["lock"]:
-            before_len = len(db["followups"])
-            db["followups"] = [
-                f for f in db["followups"]
-                if not (f["state"] in VANISH_STATES and f.get("ts", 0) > 0 and f.get("ts", 0) <= cutoff)
-            ]
-            if len(db["followups"]) != before_len:
-                save_db()
-                changed = True
-
-        remote = cloud_load()
-        if remote and remote.get("updated_at", 0) > db.get("updated_at", 0) + 0.5:
+        try:
+            cutoff = time.time() - (CLEAN_RESET_DAYS * 86400)
+            changed = False
             with db["lock"]:
-                db["updated_at"] = remote["updated_at"]
-                db["repairs"] = remote.get("repairs", [])
-                db["followups"] = remote.get("followups", [])
-                db["history"] = remote.get("history", {})
-                db["audit_log"] = remote.get("audit_log", [])
-                db["ideas_box"] = remote.get("ideas_box", [])
-                db["knowledge_base"] = remote.get("knowledge_base", [])
-                db["nps_scores"] = remote.get("nps_scores", [])
-                changed = True
+                before_len = len(db["followups"])
+                db["followups"] = [
+                    f for f in db["followups"]
+                    if not (f["state"] in VANISH_STATES and f.get("ts", 0) > 0 and f.get("ts", 0) <= cutoff)
+                ]
+                if len(db["followups"]) != before_len:
+                    save_db()
+                    changed = True
 
-        if changed:
-            trigger_full_rerun()
+            remote = cloud_load()
+            if remote and remote.get("updated_at", 0) > db.get("updated_at", 0) + 0.5:
+                with db["lock"]:
+                    db["updated_at"] = remote["updated_at"]
+                    db["repairs"] = remote.get("repairs", [])
+                    db["followups"] = remote.get("followups", [])
+                    db["history"] = remote.get("history", {})
+                    db["audit_log"] = remote.get("audit_log", [])
+                    db["seci_lessons"] = remote.get("seci_lessons", [])
+                    db["resident_ideas"] = remote.get("resident_ideas", [])
+                    db["nps_scores"] = remote.get("nps_scores", [])
+                    changed = True
+
+            if changed:
+                trigger_full_rerun()
+        except Exception:
+            pass
 
     live_auto_sync_watcher()
 
 
 def esc(val: object) -> str:
+    """تنظيف أي نص قبل عرضه في HTML لمنع ثغرات XSS."""
     return html.escape(str(val or ""))
 
 
@@ -551,10 +525,6 @@ def build_room_index(followups: list[dict], repairs: list[dict]) -> dict[str, di
 
 
 def get_justice_shield_reasons(room_num: str, room_idx: dict) -> list[str]:
-    """
-    [الفصل 4: هرم ماسلو (الأمان والفسيولوجيا قبل الانضباط) + الفصل 14: أخلاقيات الذكاء الاصطناعي]
-    درع العدالة التفسيري: يمنع تسجيل مخالفة على غرفة لم تُلبَّ حاجاتها الأساسية من صيانة أو مبيد.
-    """
     info = room_idx.get(short_room(room_num))
     if not info:
         return []
@@ -584,7 +554,6 @@ def mark_heater_in_basket(item_id: str):
                 f["ts"] = time.time()
                 f["checked_at"] = now_str()
                 log_audit_event("BASKET_RETURN", f["loc"], "تسليم السخان في سبت المُسلّم", actor="الساكن (بوابة ذاتية)")
-                capture_seci_lesson("الابتكار الخدمي", f"تعاون ذاتي من {f['loc']} عبر سبت المُسلّم دون احتكاك", "التنشئة الاجتماعية (Socialization)")
                 save_db()
                 break
 
@@ -595,17 +564,14 @@ def set_ishikawa_cause(item_id: str, cause: str):
             if f["id"] == item_id:
                 f["root_cause"] = "" if cause == "غير محدد" else cause
                 log_audit_event("ISHIKAWA_CAUSE", f["loc"], f["root_cause"] or "مسح السبب")
-                if f["root_cause"]:
-                    capture_seci_lesson("تحليل إيشيكاوا", f"{f['loc']}: {f['detail']} ← السبب: {f['root_cause']}", "التخارج (Externalization)")
                 save_db()
                 break
 
 
 # ==============================================================================
-# 4. محرك الذكاء التنبؤي والتلعيب والابتكار الأخضر ومؤشرات هيرمان
-#    [الفصل 6: التنبؤ بالأعطال | الفصل 12: Gamification | الفصل 14: الابتكار الأخضر]
+# 4. محرك التنبؤ الوقائي، التلعيب (Gamification)، والابتكار الأخضر
 # ==============================================================================
-def compute_insights_and_predictions(followups: list[dict], repairs: list[dict], ideas: list[dict], kb: list[dict], nps_list: list[dict]) -> dict:
+def compute_insights_and_predictions(followups: list[dict], repairs: list[dict]) -> dict:
     inspected = [f for f in followups if f["state"] != ST_LOCKED]
     checked = {f["loc"] for f in inspected}
     compliant = {f["loc"] for f in inspected if f["state"] in RESOLVED_STATES}
@@ -684,42 +650,19 @@ def compute_insights_and_predictions(followups: list[dict], repairs: list[dict],
             ),
         }
 
-    # --------------------------------------------------------------------------
-    # [الفصل 12 - الوحدة 1]: محرك التلعيب والتحفيز الرقمي (Gamification XP & Levels)
-    # --------------------------------------------------------------------------
-    basket_cnt = sum(1 for f in followups if f["state"] == ST_BASKET)
-    fixed_cnt = sum(1 for r in repairs if r.get("status") == REP_FIXED)
-    xp_points = (len(compliant) * 10) + (basket_cnt * 25) + (fixed_cnt * 20) + (len(ideas) * 30) + (len(kb) * 15)
-    if xp_points >= 800:
-        level_badge = "🏆 المستوى 5: سكن نموذجي مستدام"
-    elif xp_points >= 500:
-        level_badge = "💎 المستوى 4: قيادة ابتكارية رشيقة"
-    elif xp_points >= 250:
-        level_badge = "🚀 المستوى 3: بيئة تعاونية نشطة"
-    elif xp_points >= 100:
-        level_badge = "🌟 المستوى 2: انطلاقة الجودة"
-    else:
-        level_badge = "🌱 المستوى 1: التأسيس الذكي"
+    # الابتكار الأخضر والاستدامة (تقدير وفورات المياه والطاقة)
+    plumbing_fixed = sum(1 for r in repairs if r["item"] == "تهريب خفيف" and r.get("status") == REP_FIXED)
+    heaters_removed = sum(1 for f in followups if f["cat"] in {"سحب سخان", "سخان ونظافة", "تنزيل سخان"} and f["state"] in RESOLVED_STATES)
+    water_saved_l = plumbing_fixed * 450
+    kwh_saved = heaters_removed * 4.5
 
-    # --------------------------------------------------------------------------
-    # [الفصل 14 - الوحدة 1]: مؤشرات الابتكار الأخضر والاستدامة (Green Innovation)
-    # --------------------------------------------------------------------------
-    fixed_leaks = sum(1 for r in repairs if r["item"] == "تهريب خفيف" and r.get("status") in {REP_VERIFY, REP_FIXED})
-    open_leaks = sum(1 for r in repairs if r["item"] == "تهريب خفيف" and r.get("status") == REP_OPEN)
-    heaters_removed = sum(1 for f in followups if f["cat"] in {"سحب سخان", "سخان ونظافة", "تنزيل سخان"} and f["state"] in {ST_DONE, ST_BASKET})
-    water_saved_liters = (fixed_leaks * 450) + (open_leaks * 150)  # تقدير توفير المياه المعالجة مبكراً
-    energy_saved_kwh = heaters_removed * 45                        # توفير الطاقة ومنع الأحمال الخطرة
-    co2_reduced_kg = round((energy_saved_kwh * 0.65) + (water_saved_liters * 0.001), 1)
+    # التلعيب والتحفيز الذاتي للمشرف (XP & Level)
+    xp = (len(checked) * 10) + (len(compliant) * 15) + (len(db.get("seci_lessons", [])) * 25)
+    level_title = "مشرف ميداني" if xp < 300 else ("قائد كايزن" if xp < 800 else "مبتكر مؤسسي 🏆")
 
-    # --------------------------------------------------------------------------
-    # [الفصل 6 - الوحدة 3]: مؤشر صافي المروجين لرضا السكان (Net Promoter Score - NPS)
-    # --------------------------------------------------------------------------
-    if nps_list:
-        promoters = sum(1 for s in nps_list if s >= 9)
-        detractors = sum(1 for s in nps_list if s <= 6)
-        nps_value = round(((promoters - detractors) / len(nps_list)) * 100)
-    else:
-        nps_value = None
+    # مؤشر صافي المسوقين للطلاب (NPS)
+    nps_list = db.get("nps_scores", [])
+    avg_nps = round(sum(nps_list) / len(nps_list), 1) if nps_list else 0.0
 
     return {
         "checked_count": len(checked),
@@ -730,160 +673,165 @@ def compute_insights_and_predictions(followups: list[dict], repairs: list[dict],
         "chronic_rooms": chronic,
         "sla_breaches": len(sla_breached_reps) + len(sla_breached_pests),
         "predictive_alert": predictive_alert,
-        "xp_points": xp_points,
-        "level_badge": level_badge,
-        "water_saved_liters": water_saved_liters,
-        "energy_saved_kwh": energy_saved_kwh,
-        "co2_reduced_kg": co2_reduced_kg,
-        "nps_value": nps_value,
-        "ideas_count": len(ideas),
-        "kb_count": len(kb),
+        "water_saved_l": water_saved_l,
+        "kwh_saved": round(kwh_saved, 1),
+        "xp": xp,
+        "level_title": level_title,
+        "avg_nps": avg_nps,
+        "nps_count": len(nps_list),
     }
 
 
 # ==============================================================================
-# 5. مولّد الخريطة الذهنية الشعاعية الحية (Tony Buzan Radial Mind Map SVG)
-#    [الفصل 10 - الوحدة 2: مبادئ تصميم الخرائط الذهنية الفعالة والألوان والرموز]
+# 5. مولّد الخرائط الذهنية الشعاعية التفاعلية (نموذج توني بوزان — الفصل 10)
 # ==============================================================================
-def render_buzan_mind_map_svg(scope: str, active_rm: str, room_idx: dict, kpi: dict, open_reps: list[dict], pending_checks: list[dict]) -> str:
-    """
-    يبني خريطة ذهنية شعاعية تفاعلية وفق قواعد توني بوزان (Tony Buzan):
-    1. مركز قوي مشع في المنتصف.
-    2. 6 فروع رئيسية سميكة ومنحنية بألوان ذات دلالة نفسية (أخضر للنمو، أزرق للاستقرار، أحمر للأولويات...).
-    3. كلمات مفتاحية مركزة + رموز وأيقونات + تدرج السماكة + توزيع متوازن 360 درجة.
-    """
-    if scope == "room":
-        rc = short_room(active_rm)
-        info = room_idx.get(rc, {"f": None, "r": []})
-        f_obj = info["f"]
-        r_list = info["r"]
-        shield_r = get_justice_shield_reasons(rc, room_idx)
-        flr_name = FLOORS[rc[0]]["name"] if len(rc) >= 3 and rc[0] in FLOORS else "السكن"
-        hist_hits = sum(v for k, v in db["history"].items() if k.startswith(f"غرفة {rc}"))
+def render_buzan_mind_map_svg(scope: str, room_idx: dict, followups: list[dict], repairs: list[dict], kpi: dict) -> str:
+    """يرسم خريطة ذهنية شعاعية حية (SVG) بمركز قوي وفروع سميكة منحنية ملونة وكلمات مفتاحية."""
+    w, h = 410, 410
+    cx, cy = w // 2, h // 2
 
+    if scope == "room":
+        rc = short_room(st.session_state.get("sel_room", "101"))
+        info = room_idx.get(rc)
         center_title = f"غرفة {rc}"
-        center_sub = flr_name
+        flr_name = FLOORS[rc[0]]["short"] if len(rc) >= 3 and rc[0] in FLOORS else "سكن"
+        center_sub = f"دور {flr_name}"
+
+        shield_reasons = get_justice_shield_reasons(rc, room_idx)
+        f_rec = info["f"] if info else None
+        r_recs = info["r"] if info else []
+
         branches = [
             {
-                "angle": 270, "color": "#10b981", "title": "🌟 الحالة الحالية",
-                "leaves": [f_obj["state"][:18] if f_obj else "لم تُفحص بعد", f"سجل التاريخ: {hist_hits} مرة"],
+                "title": "الحالة",
+                "color": "#10b981",
+                "leaves": [f_rec["state"][:16] if f_rec else "⚪ لم تُفحص", f"زيارات: {f_rec.get('count', 1) if f_rec else 0}"],
             },
             {
-                "angle": 330, "color": "#38bdf8", "title": "🛡️ درع العدالة",
-                "leaves": ["مفعّل (محمية)" if shield_r else "غير مفعّل (متاحة)", shield_r[0][:18] if shield_r else "لا توجد عوائق"],
+                "title": "درع العدالة",
+                "color": "#38bdf8",
+                "leaves": ["🛡️ محمية" if shield_reasons else "🔓 غير محمية", shield_reasons[0][:15] if shield_reasons else "لا أعطال معلقة"],
             },
             {
-                "angle": 30, "color": "#fb7185", "title": "🛠️ الصيانة",
-                "leaves": [f"{len(r_list)} بلاغ مفتوح", r_list[0]["item"][:18] if r_list else "جميع الأنظمة سليمة"],
+                "title": "الصيانة",
+                "color": "#f59e0b",
+                "leaves": [f"{MAINT_EMOJI.get(r['item'], '🛠️')} {r['item'][:12]}" for r in r_recs[:2]] or ["لا بلاغات مفتوحة"],
             },
             {
-                "angle": 90, "color": "#c084fc", "title": "🔮 التنبؤ والوقاية",
-                "leaves": ["فحص صوبر ومكيف", "تذكير دورة 3 أيام"],
+                "title": "المخالفات",
+                "color": "#f43f5e",
+                "leaves": [f_rec["cat"] if (f_rec and f_rec["cat"] in VIOLATION_CATS) else "سجل نظيف", f_rec.get("root_cause", "")[:14] or "بدون تكرار" if f_rec else "—"],
             },
             {
-                "angle": 150, "color": "#34d399", "title": "🌱 الأثر الأخضر",
-                "leaves": ["توفير مياه وطاقة", "بيئة سكنية آمنة"],
+                "title": "التوقيت",
+                "color": "#a855f7",
+                "leaves": [f"منذ {days_since(f_rec.get('ts', 0))} يوم" if f_rec else "جديدة", f"دورة {CHECK_CYCLE_DAYS} أيام"],
             },
             {
-                "angle": 210, "color": "#fbbf24", "title": "🧠 التحليل المعرفي",
-                "leaves": [f_obj.get("root_cause", "لا يوجد سبب جذري")[:18] if f_obj else "جاهزة للتقييم", "نموذج هيرمان متوازن"],
+                "title": "الإجراء",
+                "color": "#14b8a6",
+                "leaves": ["متابعة ميدانية" if (f_rec and f_rec["state"] not in RESOLVED_STATES) else "مكتملة ✅", "تحديث لحظي"],
             },
         ]
     else:
         center_title = LOCATION_TAG
-        center_sub = f"{TOTAL_ROOMS} غرفة • {kpi['coverage_pct']}%"
+        center_sub = f"{kpi['coverage_pct']}% تغطية"
+        cooking_cnt = sum(1 for f in followups if f["state"] == ST_COOKING)
+        basket_cnt = sum(1 for f in followups if f["state"] == ST_BASKET)
+        pest_cnt = sum(1 for f in followups if f["state"] in {ST_PEST_WAIT, ST_PEST_LATE})
+        open_rep_cnt = sum(1 for r in repairs if r.get("status") == REP_OPEN)
+        verify_rep_cnt = sum(1 for r in repairs if r.get("status") == REP_VERIFY)
+
         branches = [
             {
-                "angle": 270, "color": "#10b981", "title": "🌟 النمو والالتزام",
-                "leaves": [f"الالتزام: {kpi['compliance_pct']}%", kpi["golden_floor"][:19] if kpi["golden_floor"] else "بناء الأدوار الذهبية"],
+                "title": "التغطية",
+                "color": "#10b981",
+                "leaves": [f"{kpi['checked_count']}/{TOTAL_ROOMS} غرفة", f"التزام {kpi['compliance_pct']}%"],
             },
             {
-                "angle": 330, "color": "#38bdf8", "title": "📋 التنظيم والعمليات",
-                "leaves": [f"التغطية: {kpi['checked_count']}/{TOTAL_ROOMS}", f"صيانة مفتوحة: {len(open_reps)}"],
+                "title": "الصيانة",
+                "color": "#38bdf8",
+                "leaves": [f"مفتوح: {open_rep_cnt}", f"تأكيد ساكن: {verify_rep_cnt}"],
             },
             {
-                "angle": 30, "color": "#fb7185", "title": "🚨 الأولويات والمخاطر",
-                "leaves": [f"تجاوز 48س: {kpi['sla_breaches']}", f"مراجعة: {len(pending_checks)} غرفة"],
+                "title": "السخانات",
+                "color": "#eab308",
+                "leaves": [f"يطبخ: {cooking_cnt}", f"بالسبت: {basket_cnt}"],
             },
             {
-                "angle": 90, "color": "#c084fc", "title": "🔮 التنبؤ (80/20)",
-                "leaves": [kpi["predictive_alert"]["title"][:19] if kpi["predictive_alert"] else "لا بؤر حرجة حالياً", "صيانة استباقية"],
+                "title": "البؤر 80/20",
+                "color": "#f43f5e",
+                "leaves": [kpi["hotspot_floor"][:16] if kpi["hotspot_floor"] else "لا بؤر حرجة", f"تجاوز 48س: {kpi['sla_breaches']}"],
             },
             {
-                "angle": 150, "color": "#34d399", "title": "🌱 الابتكار الأخضر",
-                "leaves": [f"مياه: {kpi['water_saved_liters']} لتر", f"طاقة: {kpi['energy_saved_kwh']} ك.و.س"],
+                "title": "الوقاية",
+                "color": "#a855f7",
+                "leaves": [f"مبيد: {pest_cnt}", f"مياه وفّرت: {kpi['water_saved_l']}ل"],
             },
             {
-                "angle": 210, "color": "#fbbf24", "title": "💡 المعرفة والتلعيب",
-                "leaves": [f"نقاط XP: {kpi['xp_points']}", f"أفكار: {kpi['ideas_count']} | معرفة: {kpi['kb_count']}"],
+                "title": "المعرفة",
+                "color": "#14b8a6",
+                "leaves": [f"دروس SECI: {len(db.get('seci_lessons', []))}", f"أفكار: {len(db.get('resident_ideas', []))}"],
             },
         ]
 
-    cx, cy = 350, 270
-    r1 = 152
     svg_parts = [
-        '<svg viewBox="0 0 700 540" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:Cairo,sans-serif;">',
-        '<defs><radialGradient id="hubGrad" cx="50%" cy="50%" r="50%">'
-        '<stop offset="0%" stop-color="#10b981"/><stop offset="100%" stop-color="#064e3b"/></radialGradient></defs>',
+        f'<svg viewBox="0 0 {w} {h}" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg" style="font-family: Cairo, sans-serif;">',
+        '<defs><radialGradient id="coreGrad" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#10b981"/><stop offset="100%" stop-color="#065f46"/></radialGradient></defs>',
     ]
 
-    # رسم الفروع الرئيسية السميكة والفرعية الرشيقة (تدرج السماكة حسب بوزان)
-    for br in branches:
-        rad = math.radians(br["angle"])
-        bx = cx + r1 * math.cos(rad)
-        by = cy + r1 * math.sin(rad)
-        col = br["color"]
+    r_main = 112
+    r_leaf = 178
+    for idx, br in enumerate(branches):
+        ang_deg = -90 + idx * 60
+        ang = math.radians(ang_deg)
+        bx = cx + r_main * math.cos(ang)
+        by = cy + r_main * math.sin(ang)
 
-        # منحنى بيزييه عضوي من المركز إلى العقدة الرئيسية
-        ctrl_x = (cx + bx) / 2 + (18 * math.sin(rad))
-        ctrl_y = (cy + by) / 2 - (18 * math.cos(rad))
+        # منحنى بوزان العضوي السميك من المركز إلى الفرع الرئيسي
+        ctrl_x = cx + (r_main * 0.52) * math.cos(ang + 0.18)
+        ctrl_y = cy + (r_main * 0.52) * math.sin(ang + 0.18)
         svg_parts.append(
             f'<path d="M {cx} {cy} Q {ctrl_x:.1f} {ctrl_y:.1f} {bx:.1f} {by:.1f}" '
-            f'stroke="{col}" stroke-width="6.5" fill="none" stroke-linecap="round" opacity="0.92"/>'
+            f'stroke="{br["color"]}" stroke-width="5.5" fill="none" stroke-linecap="round" opacity="0.9"/>'
         )
 
-        # الفروع الثانوية (Twigs) للكلمات المفتاحية
-        for idx_l, leaf_txt in enumerate(br["leaves"]):
-            offset_deg = -22 if idx_l == 0 else 22
-            l_rad = math.radians(br["angle"] + offset_deg)
-            r2 = 108 if br["angle"] in (270, 90) else 102
-            lx = bx + r2 * math.cos(l_rad)
-            ly = by + r2 * math.sin(l_rad)
-            lx = max(72, min(628, lx))
-            ly = max(32, min(508, ly))
-
+        # الفروع الثانوية (الكلمات المفتاحية)
+        for l_idx, leaf_txt in enumerate(br["leaves"]):
+            l_ang = ang + (-0.24 if l_idx == 0 else 0.24)
+            lx = cx + r_leaf * math.cos(l_ang)
+            ly = cy + r_leaf * math.sin(l_ang)
             svg_parts.append(
-                f'<path d="M {bx:.1f} {by:.1f} Q {(bx+lx)/2:.1f} {by:.1f} {lx:.1f} {ly:.1f}" '
-                f'stroke="{col}" stroke-width="2.6" fill="none" stroke-linecap="round" opacity="0.78"/>'
-            )
-            # كبسولة الكلمة المفتاحية الفرعية
-            svg_parts.append(
-                f'<rect x="{lx - 66:.1f}" y="{ly - 14:.1f}" width="132" height="28" rx="9" '
-                f'fill="#111827" stroke="{col}" stroke-width="1.5"/>'
+                f'<path d="M {bx:.1f} {by:.1f} Q {(bx + lx) / 2:.1f} {(by + ly) / 2:.1f} {lx:.1f} {ly:.1f}" '
+                f'stroke="{br["color"]}" stroke-width="2.2" fill="none" stroke-dasharray="4,2" opacity="0.8"/>'
             )
             svg_parts.append(
-                f'<text x="{lx:.1f}" y="{ly + 4:.1f}" fill="#f8fafc" font-size="11.5" font-weight="800" text-anchor="middle">{esc(leaf_txt)}</text>'
+                f'<rect x="{lx - 44:.1f}" y="{ly - 12:.1f}" width="88" height="24" rx="8" '
+                f'fill="#111827" stroke="{br["color"]}" stroke-width="1.3"/>'
+            )
+            svg_parts.append(
+                f'<text x="{lx:.1f}" y="{ly + 4:.1f}" fill="#f8fafc" font-size="9.5" font-weight="800" text-anchor="middle">{esc(leaf_txt)}</text>'
             )
 
-        # كبسولة الفرع الرئيسي
+        # عقدة الفرع الرئيسي
         svg_parts.append(
-            f'<rect x="{bx - 74:.1f}" y="{by - 18:.1f}" width="148" height="36" rx="12" '
-            f'fill="#0f172a" stroke="{col}" stroke-width="2.5"/>'
+            f'<rect x="{bx - 42:.1f}" y="{by - 15:.1f}" width="84" height="30" rx="12" '
+            f'fill="#1e293b" stroke="{br["color"]}" stroke-width="2.4"/>'
         )
         svg_parts.append(
-            f'<text x="{bx:.1f}" y="{by + 5:.1f}" fill="{col}" font-size="13" font-weight="900" text-anchor="middle">{esc(br["title"])}</text>'
+            f'<text x="{bx:.1f}" y="{by + 4:.1f}" fill="#ffffff" font-size="11" font-weight="900" text-anchor="middle">{esc(br["title"])}</text>'
         )
 
-    # المركز المشع القوي (Central Hub)
-    svg_parts.append(f'<circle cx="{cx}" cy="{cy}" r="58" fill="url(#hubGrad)" stroke="#6ee7b7" stroke-width="3.5"/>')
-    svg_parts.append(f'<text x="{cx}" y="{cy - 4}" fill="#ffffff" font-size="15" font-weight="900" text-anchor="middle">{esc(center_title)}</text>')
-    svg_parts.append(f'<text x="{cx}" y="{cy + 16}" fill="#a7f3d0" font-size="11.5" font-weight="800" text-anchor="middle">{esc(center_sub)}</text>')
+    # المركز المشع للخريطة الذهنية
+    svg_parts.append(f'<circle cx="{cx}" cy="{cy}" r="46" fill="url(#coreGrad)" stroke="#6ee7b7" stroke-width="3"/>')
+    svg_parts.append(f'<text x="{cx}" y="{cy - 3}" fill="#ffffff" font-size="12" font-weight="900" text-anchor="middle">{esc(center_title)}</text>')
+    svg_parts.append(f'<text x="{cx}" y="{cy + 14}" fill="#d1fae5" font-size="10" font-weight="800" text-anchor="middle">{esc(center_sub)}</text>')
     svg_parts.append("</svg>")
     return "".join(svg_parts)
 
 
 # ==============================================================================
-# بوابة 1: «سَبَت المُسَلَّم» الذاتي (?basket=1) — الابتكار الجذري والتعزيز السلوكي
+# بوابة 1: «سَبَت المُسَلَّم» الذاتي (?basket=1) — الابتكار السلوكي والتعزيز الإيجابي
 # ==============================================================================
 if is_basket_kiosk:
     waiting_list = [f for f in db["followups"] if f["state"] == ST_COOKING]
@@ -919,7 +867,7 @@ if is_basket_kiosk:
                     if st.button("✅ نعم، أؤكد التسليم", key=f"confirm_kiosk_{item['id']}", use_container_width=True):
                         mark_heater_in_basket(item["id"])
                         st.session_state["kiosk_confirm_id"] = ""
-                        st.session_state["kiosk_done_msg"] = f"🌟 بطل يا راعي {item['loc']}! تم توثيق تسليمك تلقائياً (+25 نقطة تعاون)."
+                        st.session_state["kiosk_done_msg"] = f"🌟 بطل يا راعي {item['loc']}! تم توثيق تسليمك تلقائياً."
                         st.rerun()
                 with kc2:
                     if st.button("❌ إلغاء", key=f"cancel_kiosk_{item['id']}", use_container_width=True):
@@ -932,7 +880,7 @@ if is_basket_kiosk:
     st.stop()
 
 # ==============================================================================
-# بوابة 2: إغلاق الحلقة من طرف الساكن (?verify=1) — الابتكار الخدمي وTQM
+# بوابة 2: إغلاق الحلقة من طرف الساكن (?verify=1) — إدارة الجودة الشاملة TQM
 # ==============================================================================
 if is_verify_kiosk:
     verify_list = [r for r in db["repairs"] if r.get("status") == REP_VERIFY]
@@ -961,7 +909,6 @@ if is_verify_kiosk:
                         rep["status"] = REP_FIXED
                         rep["closed"] = now_str()
                         log_audit_event("RESIDENT_VERIFIED_OK", rep["loc"], f"تأكيد الساكن: {rep['item']}", actor="الساكن (بوابة التحقق)")
-                        capture_seci_lesson("إغلاق الجودة (TQM)", f"تم إصلاح {rep['item']} في {rep['loc']} بتأكيد الساكن 100%", "الاستيعاب (Internalization)")
                         save_db()
                     st.session_state["verify_done_msg"] = f"🌟 شكراً يا راعي {rep['loc']}! تم إغلاق البلاغ بنجاح."
                     st.rerun()
@@ -978,61 +925,40 @@ if is_verify_kiosk:
     st.stop()
 
 # ==============================================================================
-# بوابة 3: الابتكار المفتوح والعصف الذهني الجماعي (?ideas=1)
-#          [الفصل 7: الابتكار المفتوح | الفصل 10: العصف الذهني وتأجيل النقد | الفصل 6: NPS]
+# بوابة 3: صندوق الابتكار المفتوح وقياس رضا السكان (?ideas=1) — الفصل 7 و 8
 # ==============================================================================
 if is_ideas_kiosk:
     st.markdown(
         f"""
         <div class="room-hero">
-            <div class="room-hero-big">💡 بوابة الابتكار المفتوح — {esc(LOCATION_TAG)}</div>
-            <div class="room-hero-sub">شارك فكرتك بحرية لتطوير السكن (قاعدة أوزبورن: لا نقد للأفكار، كل فكرة مرحب بها 🌟)</div>
+            <div class="room-hero-big">💡 صوت الساكن والابتكار المفتوح — {esc(LOCATION_TAG)}</div>
+            <div class="room-hero-sub">شاركنا فكرة تطويرية للسكن أو قيّم سرعة استجابة الصيانة والخدمات</div>
         </div>
         """,
         unsafe_allow_html=True,
     )
-    if st.session_state.get("idea_done_msg"):
-        st.markdown(f'<div class="done-banner">{esc(st.session_state.pop("idea_done_msg"))}</div>', unsafe_allow_html=True)
+    if st.session_state.get("idea_sent_msg"):
+        st.markdown(f'<div class="done-banner">{esc(st.session_state.pop("idea_sent_msg"))}</div>', unsafe_allow_html=True)
 
-    idea_rm = st.text_input("رقم غرفتك (اختياري):", max_chars=3, placeholder="مثلاً: 305")
-    idea_txt = st.text_area("فكرتك الإبداعية لتحسين السكن أو البيئة:", max_chars=220, placeholder="اكتب أي مقترح لتحسين النظافة، الصيانة، أو الخدمات...")
-    nps_val = st.slider("📊 تقييمك العام لجودة السكن (مؤشر NPS من 0 إلى 10):", 0, 10, 9)
-
-    if st.button("🚀 أرسل فكرتي وتقييمي", key="submit_open_idea", use_container_width=True):
-        clean_idea = str(idea_txt).strip()
+    idea_rm = st.text_input("رقم غرفتك (اختياري):", max_chars=4, placeholder="مثلاً: 304")
+    idea_txt = st.text_area("فكرتك أو مقترحك لتحسين السكن:", max_chars=250, placeholder="اكتب مقترحك هنا بكل حرية...")
+    nps_val = st.slider("مدى رضاك عن بيئة السكن والخدمات (من 1 إلى 10):", min_value=1, max_value=10, value=9)
+    if st.button("🚀 إرسال الفكرة والتقييم", use_container_width=True):
         with db["lock"]:
             db.setdefault("nps_scores", []).append(int(nps_val))
             db["nps_scores"] = db["nps_scores"][-200:]
-            if clean_idea:
-                db.setdefault("ideas_box", []).append({
-                    "id": uuid.uuid4().hex[:7],
-                    "room": short_room(idea_rm) or "مشارك",
-                    "text": clean_idea,
-                    "votes": 1,
-                    "adopted": False,
+            if idea_txt.strip():
+                db.setdefault("resident_ideas", []).append({
+                    "id": uuid.uuid4().hex[:8],
+                    "room": short_room(idea_rm) if idea_rm.strip() else "ساكن",
+                    "idea": idea_txt.strip(),
                     "time": now_str(),
                 })
-                db["ideas_box"] = db["ideas_box"][-80:]
-                log_audit_event("OPEN_INNOVATION_IDEA", short_room(idea_rm) or "ساكن", clean_idea[:40], actor="الساكن (بوابة الابتكار)")
+                db["resident_ideas"] = db["resident_ideas"][-100:]
+            log_audit_event("OPEN_INNOVATION_IDEA", short_room(idea_rm) or "ساكن", f"تقييم {nps_val}/10", actor="الساكن (بوابة الأفكار)")
             save_db()
-        st.session_state["idea_done_msg"] = "🌟 شكراً لإبداعك! تم تسجيل مشاركتك في بنك أفكار السكن."
+        st.session_state["idea_sent_msg"] = "🌟 شكراً لمساهمتك! فكرتك وصلت لإدارة السكن وسيتم دراستها."
         st.rerun()
-
-    existing_ideas = list(reversed(db.get("ideas_box", [])))
-    if existing_ideas:
-        st.markdown("##### 🧠 أفكار السكان المطروحة (صوّت للفكرة الأجمل):")
-        for id_item in existing_ideas[:12]:
-            status_tag = " ✅ (معتمدة للتنفيذ)" if id_item.get("adopted") else ""
-            st.markdown(
-                f"<div class='task-card'><b>💡 {esc(id_item['text'])}</b>{status_tag}<br>"
-                f"<small style='color:#94a3b8;'>غرفة {esc(id_item['room'])} • 👍 {id_item.get('votes', 1)} صوت</small></div>",
-                unsafe_allow_html=True,
-            )
-            if st.button(f"👍 أدعم الفكرة ({id_item.get('votes', 1)})", key=f"vote_idea_{id_item['id']}", use_container_width=True):
-                with db["lock"]:
-                    id_item["votes"] = id_item.get("votes", 1) + 1
-                    save_db()
-                st.rerun()
     st.stop()
 
 # ==============================================================================
@@ -1043,7 +969,7 @@ if not st.session_state.get("is_supervisor", False):
         f"""
         <div class="room-hero room-hero-shield">
             <div class="room-hero-big">🏢 {esc(LOCATION_TAG)}</div>
-            <div class="room-hero-sub">منظومة الإبداع والابتكار الذكية — محمية بنظام الحوكمة الرقمية 🔒</div>
+            <div class="room-hero-sub">بوابة السكان والخدمات الذكية — محمية بنظام الحوكمة الرقمية 🔒</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -1051,10 +977,10 @@ if not st.session_state.get("is_supervisor", False):
     st.markdown(
         """
         <div class="task-card">
-            <b>👋 بوابات الخدمة الذاتية للسكان:</b><br>
+            <b>👋 أهلاً بك في بوابة السكن:</b><br>
             • لتسليم سخان في <b>سَبَت المُسلَّم</b> أضف <code>?basket=1</code> للرابط.<br>
             • لتأكيد إصلاح <b>صيانة غرفتك</b> أضف <code>?verify=1</code> للرابط.<br>
-            • لطرح فكرة في <b>الابتكار المفتوح</b> أضف <code>?ideas=1</code> للرابط.
+            • لإرسال <b>مقترح ابتكاري</b> أضف <code>?ideas=1</code> للرابط.
         </div>
         """,
         unsafe_allow_html=True,
@@ -1067,7 +993,7 @@ if not st.session_state.get("is_supervisor", False):
 
     pin_in = st.text_input("رمز المشرف السري:", type="password", max_chars=8, placeholder="أدخل رمز المشرف")
     if st.button("🔓 فتح لوحة الإشراف", use_container_width=True):
-        if hmac.compare_digest(str(pin_in).strip(), SUP_PIN):
+        if verify_pin(pin_in, SUP_PIN):
             st.session_state["is_supervisor"] = True
             st.session_state["sup_pin_fails"] = 0
             st.rerun()
@@ -1254,8 +1180,7 @@ def build_supervisor_whatsapp(followups: list[dict], open_reps: list[dict], fixe
         "السلام عليكم ورحمة الله وبركاته 🌹",
         f"🏢 *{LOCATION_TAG}* — المشرف: *{sup_label}*",
         f"📅 {now_str()}",
-        f"📊 *المؤشرات:* التغطية *{kpi['checked_count']}/{TOTAL_ROOMS}* ({kpi['coverage_pct']}%) | الالتزام: *{kpi['compliance_pct']}%* | نقاط الابتكار: *{kpi['xp_points']} XP*",
-        f"🌱 *الاستدامة الخضراء:* توفير ~*{kpi['water_saved_liters']}* لتر مياه | ~*{kpi['energy_saved_kwh']}* ك.و.س طاقة",
+        f"📊 *المؤشرات:* التغطية *{kpi['checked_count']}/{TOTAL_ROOMS}* ({kpi['coverage_pct']}%) | الالتزام: *{kpi['compliance_pct']}%* | للمتابعة: *{len(active_f)}*",
     ]
 
     insights = []
@@ -1267,6 +1192,8 @@ def build_supervisor_whatsapp(followups: list[dict], open_reps: list[dict], fixe
         insights.append(f"  • 🚨 متأخرات المشغّل (+48 ساعة): {kpi['sla_breaches']} بلاغ")
     if kpi["chronic_rooms"]:
         insights.append(f"  • 🔁 غرف متكررة: {'، '.join(kpi['chronic_rooms'])}")
+    if kpi["water_saved_l"] > 0 or kpi["kwh_saved"] > 0:
+        insights.append(f"  • 🌱 الاستدامة: توفير ~{kpi['water_saved_l']} لتر مياه و {kpi['kwh_saved']} ك.و.س كهرباء")
     if insights:
         lines.append("\n*💡 ملخص الأداء والمخاطر:*")
         lines.extend(insights)
@@ -1363,7 +1290,6 @@ def toggle_show_hidden():
 
 
 def push_undo(action_obj: dict):
-    """[الفصل 1 + الفصل 8]: المخاطرة المحسوبة والتجريب الآمن مع التراجع المتعدد."""
     stack = st.session_state.setdefault("undo_stack", [])
     stack.append(action_obj)
     if len(stack) > 30:
@@ -1371,7 +1297,7 @@ def push_undo(action_obj: dict):
 
 
 # ==============================================================================
-# 7. دوال التسجيل المحصّنة + محرك الطلاقة اللفظية (Fluency Voice/Text Parser)
+# 7. دوال التسجيل المحصّنة + محرك الإملاء الصوتي/النصي السريع
 # ==============================================================================
 def record_daily(cat: str, label: str, target_room: str = ""):
     raw_room = (target_room or st.session_state.get("sel_room", "")).strip()
@@ -1390,8 +1316,8 @@ def record_daily(cat: str, label: str, target_room: str = ""):
             shield_reasons = get_justice_shield_reasons(raw_room, cur_idx)
             if shield_reasons:
                 st.session_state["shield_block_msg"] = (
-                    f"🛡️ درع العدالة التفسيري (Explainable AI) منع تسجيل «{label}» على {loc}: "
-                    f"وفق هرم ماسلو، لا يُطالب الساكن بالانضباط قبل تلبية حاجات الأمان والصيانة ({' + '.join(shield_reasons)})."
+                    f"🛡️ درع العدالة (هرم ماسلو) منع تسجيل «{label}» على {loc}: "
+                    f"يوجد طلب معلق ({' + '.join(shield_reasons)})."
                 )
                 log_audit_event("SHIELD_BLOCKED", loc, f"منع {label}")
                 save_db()
@@ -1491,7 +1417,6 @@ def record_maint(issue_label: str, target_room: str = ""):
 
 
 def execute_quick_voice_command(raw_cmd: str):
-    """[الفصل 2: الطلاقة اللفظية والفكرية + معالجة اللغة الطبيعية NLP - الفصل 11]"""
     txt = str(raw_cmd).strip().translate(ARABIC_DIGITS)
     m = re.search(r"\b([1-6]\d{2})\b", txt)
     if not m:
@@ -1536,11 +1461,6 @@ def execute_quick_voice_command(raw_cmd: str):
     elif "نظافة" in txt:
         record_daily("إنذار نظافة", "نظافة", target_room=rm)
         executed.append("🗑️ نظافة")
-
-    if "خريطة" in txt:
-        st.session_state["mindmap_scope"] = "room"
-        set_tab("mindmap")
-        executed.append("🧠 خريطة ذهنية")
 
     if executed:
         st.session_state["quick_cmd_feedback"] = f"✅ نُفّذ لغرفة {rm}: {' + '.join(executed)}"
@@ -1662,7 +1582,7 @@ def undo_multi():
 
 
 # ==============================================================================
-# 8. التجهيز اللحظي والشريط العلوي وشريط التلعيب (Gamification & HUD)
+# 8. التجهيز اللحظي + التوأم الرقمي للأدوار (Digital Twin) + شريط التلعيب
 # ==============================================================================
 room_index = build_room_index(db["followups"], db["repairs"])
 open_reps = [r for r in db["repairs"] if r.get("status") == REP_OPEN]
@@ -1676,13 +1596,7 @@ resolved_today = [f for f in db["followups"] if f["state"] in {ST_DONE, ST_BASKE
 worker_basket_count = len(undelivered_pests) + len(open_reps)
 review_total_count = len(cooking_heaters) + worker_basket_count + len(verify_reps) + len(pending_checks)
 undo_len = len(st.session_state.get("undo_stack", []))
-kpi_data = compute_insights_and_predictions(
-    db["followups"],
-    db["repairs"],
-    db.get("ideas_box", []),
-    db.get("knowledge_base", []),
-    db.get("nps_scores", []),
-)
+kpi_data = compute_insights_and_predictions(db["followups"], db["repairs"])
 sync_icon = "☁️" if get_cloud_config()["mode"] == "supabase" else "💾"
 sla_badge = f" | 🚨 {kpi_data['sla_breaches']}" if kpi_data["sla_breaches"] > 0 else ""
 
@@ -1690,26 +1604,31 @@ st.markdown(
     f"""
     <div class="top-bar">
         <span>🏢 {esc(LOCATION_TAG)} ({kpi_data['coverage_pct']}%) {sync_icon} 🔒</span>
-        <span>🔍 للمراجعة: {review_total_count}{sla_badge} &nbsp;|&nbsp; ✅ تم: {len(resolved_today)}</span>
-    </div>
-    <div class="gamify-bar">
-        <span>{esc(kpi_data['level_badge'])}</span>
-        <span>⚡ {kpi_data['xp_points']} XP</span>
+        <span>⚡ {kpi_data['xp']} XP &nbsp;|&nbsp; 🔍 {review_total_count}{sla_badge}</span>
     </div>
     """,
     unsafe_allow_html=True,
 )
 
-# شريط التنقل الرباعي الرشيق (4 تبويبات متكاملة)
+# التوأم الرقمي المصغر للأدوار (Digital Twin — الفصل 6)
+twin_badges = []
+for fc, fi in FLOORS.items():
+    f_rooms = [str(int(fc) * 100 + i) for i in range(1, fi["count"] + 1)]
+    done_c = sum(1 for rm in f_rooms if is_room_vanished(rm, room_index))
+    has_rep = any(str(r.get("room_code", "")).startswith(fc) for r in open_reps)
+    dot = "🔴" if has_rep else ("🟢" if done_c == fi["count"] else "🔵")
+    twin_badges.append(f"{dot}{fi['short']}:{done_c}/{fi['count']}")
+
+st.markdown(f'<div class="twin-bar">{" &nbsp; ".join(twin_badges)}</div>', unsafe_allow_html=True)
+
 n_cols = st.columns(4)
 n_cols[0].button("1️⃣ الغرف", key="nav_rooms", on_click=set_tab, args=("rooms",), use_container_width=True)
-n_cols[1].button(f"2️⃣ المراجعة ({review_total_count})", key="nav_review", on_click=set_tab, args=("review",), use_container_width=True)
+n_cols[1].button(f"2️⃣ مراجعة ({review_total_count})", key="nav_review", on_click=set_tab, args=("review",), use_container_width=True)
 n_cols[2].button("3️⃣ الخريطة 🧠", key="nav_mindmap", on_click=set_tab, args=("mindmap",), use_container_width=True)
 n_cols[3].button("4️⃣ الابتكار 📲", key="nav_whatsapp", on_click=set_tab, args=("whatsapp",), use_container_width=True)
 
 # ==============================================================================
-# الشاشة 1: الشبكة المتبخرة + التوأم الرقمي + الإملاء السريع + درع العدالة
-#           [الفصل 1: الابتكار المعماري | الفصل 4: هرم ماسلو | الفصل 6: Digital Twin]
+# الشاشة 1: الشبكة المتبخرة + الإملاء السريع + درع العدالة
 # ==============================================================================
 if cur_tab == "rooms":
     qc1, qc2 = st.columns([2.3, 1])
@@ -1735,23 +1654,6 @@ if cur_tab == "rooms":
     flr_info = FLOORS[active_flr]
     room_count = flr_info["count"]
     all_floor_rooms = [str(int(active_flr) * 100 + i) for i in range(1, room_count + 1)]
-
-    # التوأم الرقمي المصغر للدور (Digital Twin Micro-Visualization - الفصل 6)
-    twin_segments = []
-    for rm in all_floor_rooms:
-        info = room_index.get(rm)
-        if not info:
-            seg_c = "#334155"  # لم تُفحص
-        elif info["r"]:
-            seg_c = "#38bdf8"  # صيانة / درع عدالة
-        elif info["f"] and info["f"]["state"] in VANISH_STATES:
-            seg_c = "#10b981"  # منجزة
-        elif info["f"] and info["f"]["state"] == ST_LOCKED:
-            seg_c = "#64748b"  # مقفلة
-        else:
-            seg_c = "#f59e0b"  # ملاحظة متابعة
-        twin_segments.append(f'<div style="flex:1;background:{seg_c};"></div>')
-    st.markdown(f'<div class="twin-bar" title="التوأم الرقمي للدور">{"".join(twin_segments)}</div>', unsafe_allow_html=True)
 
     hidden_rooms = [rm for rm in all_floor_rooms if is_room_vanished(rm, room_index)]
     show_all = st.session_state.get("show_hidden", False)
@@ -1815,7 +1717,7 @@ if cur_tab == "rooms":
     active_shield_reasons = get_justice_shield_reasons(active_rm, room_index)
     hero_cls = "room-hero room-hero-shield" if active_shield_reasons else "room-hero"
     shield_html = (
-        "<div class='shield-badge'>🛡️ درع العدالة (ماسلو + الأخلاقيات) — محمية لحين إغلاق طلب المشغّل</div>"
+        "<div class='shield-badge'>🛡️ درع العدالة مفعّل — محمية لحين إغلاق طلب المشغّل</div>"
         if active_shield_reasons
         else ""
     )
@@ -1875,8 +1777,7 @@ if cur_tab == "rooms":
         st.button(toggle_lbl, key="btn_toggle_hidden", on_click=toggle_show_hidden, use_container_width=True)
 
 # ==============================================================================
-# الشاشة 2: المراجعة المكانية + تحليل الأسباب الخمسة (5 Whys) + إيشيكاوا + AAR
-#           [الفصل 5: تحليل المشكلات | الفصل 6: Lean & TQM | الفصل 8: التعلم من الأخطاء]
+# الشاشة 2: المراجعة المرتبة مكانياً حسب الأدوار + تحليل إيشيكاوا
 # ==============================================================================
 elif cur_tab == "review":
     if not cooking_heaters and not undelivered_pests and not open_reps and not verify_reps and not pending_checks and not resolved_today:
@@ -1918,7 +1819,6 @@ elif cur_tab == "review":
                         vr["status"] = REP_FIXED
                         vr["closed"] = now_str()
                         log_audit_event("SUP_VERIFIED_FIX", vr["loc"], vr["item"])
-                        capture_seci_lesson("مراجعة ما بعد الإجراء (AAR)", f"إغلاق ناجح لـ {vr['item']} في {vr['loc']}", "التراكم (Combination)")
                         save_db()
                     st.rerun()
             with v2:
@@ -1932,7 +1832,7 @@ elif cur_tab == "review":
                     st.rerun()
 
     if undelivered_pests or open_reps:
-        st.markdown("##### 👷 عند المشغّل (مسار Lean المكاني لتقليل الهدر)")
+        st.markdown("##### 👷 عند المشغّل (مرتبة حسب الدور لتوفير الحركة)")
         if len(undelivered_pests) >= 2:
             if st.button(f"✅ الكل وصل ({len(undelivered_pests)})", key="deliv_all_pests", use_container_width=True):
                 with db["lock"]:
@@ -1984,9 +1884,6 @@ elif cur_tab == "review":
                 else f"<br><small style='color:#bae6fd;'>⏳ منذ {hrs}س • 🛡️ محمية</small>"
             )
             st.markdown(f"<div class='{card_c}'><b>{emo} {esc(r['loc'])}</b> — {esc(r['item'])}{rep_tag}{sla_line}</div>", unsafe_allow_html=True)
-            if rep_cnt >= 2 and r["item"] in FIVE_WHYS_TEMPLATES:
-                with st.expander(f"🔎 تحليل الأسباب الخمسة (5 Whys) لتكرار عطل {r['item']}"):
-                    st.caption(FIVE_WHYS_TEMPLATES[r["item"]])
             r1, r2 = st.columns(2)
             with r1:
                 if st.button("✅ تصلّح", key=f"chk_ok_rep_{r['id']}", use_container_width=True):
@@ -2039,9 +1936,6 @@ elif cur_tab == "review":
                 if chosen_c != cur_c:
                     set_ishikawa_cause(f["id"], chosen_c)
                     st.rerun()
-                if f["cat"] in FIVE_WHYS_TEMPLATES:
-                    with st.expander("🔎 سلسلة الأسباب الخمسة (5 Whys) واللوم الذكي"):
-                        st.caption(FIVE_WHYS_TEMPLATES[f["cat"]])
 
             c1, c2 = st.columns(2)
             with c1:
@@ -2049,7 +1943,6 @@ elif cur_tab == "review":
                     with db["lock"]:
                         f["state"], f["ts"], f["checked_at"], f["not_done"] = ST_DONE, time.time(), now_str(), False
                         log_audit_event("CHECK_RESOLVED", f["loc"], f["detail"])
-                        capture_seci_lesson("تعزيز سلوكي إيجابي", f"التزام {f['loc']} بعد المتابعة الودية ({f['detail']})", "الاستيعاب (Internalization)")
                         save_db()
                     st.rerun()
             with c2:
@@ -2069,71 +1962,50 @@ elif cur_tab == "review":
             st.markdown(f"<div class='task-card task-resolved'>✅ <b>{esc(res['loc'])}</b> — {esc(res['detail'])} ({esc(res['state'])})</div>", unsafe_allow_html=True)
 
 # ==============================================================================
-# الشاشة 3: الخريطة الذهنية التفاعلية (Tony Buzan) + استوديو التفكير الإبداعي
-#           [الفصل 2: التفكير الجانبي وهيرمان | الفصل 9: القبعات الست | الفصل 10: خرائط العقل]
+# الشاشة 3: الخريطة الذهنية الشعاعية الحية (توني بوزان — الفصل 10، الوحدة 2)
 # ==============================================================================
 elif cur_tab == "mindmap":
     st.markdown("##### 🧠 الخريطة الذهنية التفاعلية (نموذج توني بوزان)")
-    mm1, mm2 = st.columns(2)
-    with mm1:
-        if st.button("🏢 خريطة السكن (90 غرفة)", key="mm_scope_bld", use_container_width=True):
-            st.session_state["mindmap_scope"] = "building"
+    mc1, mc2 = st.columns(2)
+    with mc1:
+        if st.button("🏢 خريطة السكن الشاملة", key="mm_all", use_container_width=True):
+            st.session_state["mindmap_scope"] = "all"
             st.rerun()
-    with mm2:
-        if st.button(f"🚪 خريطة غرفة {active_rm}", key="mm_scope_rm", use_container_width=True):
+    with mc2:
+        if st.button(f"🚪 خريطة غرفة {short_room(active_rm)}", key="mm_room", use_container_width=True):
             st.session_state["mindmap_scope"] = "room"
             st.rerun()
 
-    cur_scope = st.session_state.get("mindmap_scope", "building")
-    svg_code = render_buzan_mind_map_svg(cur_scope, active_rm, room_index, kpi_data, open_reps, pending_checks)
-    st.markdown(f'<div class="mindmap-frame">{svg_code}</div>', unsafe_allow_html=True)
+    svg_code = render_buzan_mind_map_svg(
+        st.session_state.get("mindmap_scope", "all"),
+        room_index,
+        db["followups"],
+        db["repairs"],
+        kpi_data,
+    )
+    st.markdown(f'<div class="mindmap-wrap">{svg_code}</div>', unsafe_allow_html=True)
 
-    # 1. التفكير الجانبي والعكسي (الفصل 2 - الوحدة 1 + الفصل 10 - الوحدة 3)
-    st.markdown("##### 💡 محفز التفكير الجانبي والعكسي (دي بونو)")
-    lat_i = st.session_state.get("lateral_idx", 0) % len(LATERAL_PROVOCATIONS)
-    st.markdown(f'<div class="pred-box">{esc(LATERAL_PROVOCATIONS[lat_i])}</div>', unsafe_allow_html=True)
-    if st.button("🎲 ولّد زاوية تفكير جانبية جديدة", key="btn_next_lateral", use_container_width=True):
-        st.session_state["lateral_idx"] = (lat_i + 1) % len(LATERAL_PROVOCATIONS)
-        st.rerun()
-
-    # 2. قبعات التفكير الست لتحليل أي تحدٍ في السكن (الفصل 9 - الوحدة 2)
-    st.markdown("##### 🎩 قبعات التفكير الست (إدارة التنوع واتخاذ القرار)")
-    hat_cols = st.columns(6)
-    hat_emojis = ["🤍", "❤️", "🖤", "💛", "💚", "💙"]
-    for h_i, h_emo in enumerate(hat_emojis):
-        if hat_cols[h_i].button(h_emo, key=f"hat_btn_{h_i}", use_container_width=True):
-            st.session_state["selected_hat_idx"] = h_i
-            st.rerun()
-
-    sel_hat = SIX_THINKING_HATS[st.session_state.get("selected_hat_idx", 0)]
+    st.markdown("##### 🎩 قبعات التفكير الست (إدوارد دي بونو — الفصل 9 و 10)")
+    hat_choice = st.selectbox(
+        "اختر القبعة لتحليل الوضع:",
+        list(SIX_THINKING_HATS.keys()),
+        index=list(SIX_THINKING_HATS.keys()).index(st.session_state.get("selected_hat", "💚 الخضراء (البدائل)")),
+        label_visibility="collapsed",
+    )
+    st.session_state["selected_hat"] = hat_choice
     st.markdown(
-        f"""
-        <div class="task-card" style="background:{sel_hat['bg']};border:1.5px solid {sel_hat['color']};">
-            <b style="color:{sel_hat['color']};">{esc(sel_hat['hat'])}</b><br>
-            {esc(sel_hat['focus'])}
-        </div>
-        """,
+        f'<div class="kaizen-box"><b>{esc(hat_choice)}:</b><br>{esc(SIX_THINKING_HATS[hat_choice])}</div>',
         unsafe_allow_html=True,
     )
 
-    # 3. نموذج التفكير التصميمي (Design Thinking) وتحليل SWOT الحي (الفصل 5 + الفصل 12)
-    with st.expander("🎨 مراحل التفكير التصميمي (Design Thinking) في السكن"):
-        for st_title, st_desc in DESIGN_THINKING_STAGES:
-            st.markdown(f"**{st_title}:** {st_desc}")
-
-    with st.expander("🧭 تحليل SWOT الحي للوضع التشغيلي للسكن"):
-        st.markdown(
-            f"""
-            - **💪 نقاط القوة (Strengths):** تغطية لحظية **{kpi_data['coverage_pct']}%**، درع العدالة، وبوابات خدمة ذاتية.
-            - **⚠️ نقاط الضعف (Weaknesses):** {len(kpi_data['chronic_rooms'])} غرف متكررة تحتاج معالجة جذرية.
-            - **🌟 الفرص (Opportunities):** {kpi_data['ideas_count']} فكرة إبداعية من السكان + الصيانة الوقائية المجمعة.
-            - **🚨 التهديدات (Threats):** {kpi_data['sla_breaches']} بلاغ متجاوز لـ 48 ساعة يتطلب تصعيداً فورياً.
-            """
-        )
+    prov_idx = int(time.time() // 60) % len(LATERAL_PROVOCATIONS)
+    st.markdown(
+        f'<div class="pred-box"><b>⚡ ومضة التفكير الجانبي والعكسي:</b><br>{esc(LATERAL_PROVOCATIONS[prov_idx])}</div>',
+        unsafe_allow_html=True,
+    )
 
 # ==============================================================================
-# الشاشة 4: الابتكار الأخضر + إدارة المعرفة SECI + هيرمان + واتساب
-#           [الفصل 2: هيرمان | الفصل 7: مؤشرات الابتكار | الفصل 11: SECI | الفصل 14: الابتكار الأخضر]
+# الشاشة 4: الابتكار المؤسسي + التنبؤ الوقائي + واتساب (4️⃣ الابتكار 📲)
 # ==============================================================================
 elif cur_tab == "whatsapp":
     sup_label = SUPERVISOR_NAME.strip() or "فارس العصيمي"
@@ -2153,31 +2025,28 @@ elif cur_tab == "whatsapp":
         )
         st.markdown(f'<a href="{wa_app_url(pred["wa_script"])}" class="wa-btn-pred">🔧 أرسل خطة المسح الوقائي للمهندس 📲</a>', unsafe_allow_html=True)
 
-    # بطاقة الابتكار الأخضر والاستدامة (الفصل 14 - الوحدة 1)
+    golden_line = f"<br>🏆 <b>الدور الذهبي:</b> {esc(kpi_data['golden_floor'])}" if kpi_data["golden_floor"] else ""
+    hotspot_line = f"<br>🎯 <b>بؤرة التركيز:</b> {esc(kpi_data['hotspot_floor'])}" if kpi_data["hotspot_floor"] else ""
+    sla_line = f"<br>🚨 <b>تجاوز +48س:</b> {kpi_data['sla_breaches']} بلاغ" if kpi_data["sla_breaches"] > 0 else ""
+    nps_line = f"<br>⭐ <b>رضا السكان (NPS):</b> {kpi_data['avg_nps']}/10 ({kpi_data['nps_count']} تقييم)" if kpi_data["nps_count"] > 0 else ""
+
     st.markdown(
         f"""
-        <div class="green-box">
-            <b>🌱 أثر الابتكار الأخضر والاستدامة البيئية:</b><br>
-            • 💧 <b>وفورات المياه:</b> ~<b>{kpi_data['water_saved_liters']}</b> لتر (منع هدر السيفونات)<br>
-            • ⚡ <b>وفورات الطاقة:</b> ~<b>{kpi_data['energy_saved_kwh']}</b> كيلوواط/ساعة (إزالة السخانات المخالفة)<br>
-            • 🌍 <b>خفض الانبعاثات:</b> ~<b>{kpi_data['co2_reduced_kg']}</b> كجم CO₂
+        <div class="kaizen-box">
+            <b>📊 مؤشرات الجولة والقيادة ({esc(kpi_data['level_title'])}):</b><br>
+            • التغطية: <b>{kpi_data['checked_count']}/{TOTAL_ROOMS}</b> ({kpi_data['coverage_pct']}%) | الالتزام: <b>{kpi_data['compliance_pct']}%</b>
+            {golden_line}{hotspot_line}{sla_line}{nps_line}
         </div>
         """,
         unsafe_allow_html=True,
     )
 
-    golden_line = f"<br>🏆 <b>الدور الذهبي:</b> {esc(kpi_data['golden_floor'])}" if kpi_data["golden_floor"] else ""
-    hotspot_line = f"<br>🎯 <b>بؤرة التركيز:</b> {esc(kpi_data['hotspot_floor'])}" if kpi_data["hotspot_floor"] else ""
-    sla_line = f"<br>🚨 <b>تجاوز +48س:</b> {kpi_data['sla_breaches']} بلاغ" if kpi_data["sla_breaches"] > 0 else ""
-    nps_line = f"<br>😊 <b>مؤشر رضا السكان (NPS):</b> {kpi_data['nps_value']}%" if kpi_data["nps_value"] is not None else ""
-
     st.markdown(
         f"""
-        <div class="kaizen-box">
-            <b>📊 مؤشرات الأداء الابتكاري (Input & Output KPIs):</b><br>
-            • التغطية: <b>{kpi_data['checked_count']}/{TOTAL_ROOMS}</b> ({kpi_data['coverage_pct']}%) | الالتزام: <b>{kpi_data['compliance_pct']}%</b><br>
-            • مخرجات الابتكار: <b>{kpi_data['ideas_count']}</b> فكرة | <b>{kpi_data['kb_count']}</b> درس معرفي موثق
-            {golden_line}{hotspot_line}{sla_line}{nps_line}
+        <div class="green-box">
+            <b>🌱 مؤشر الابتكار الأخضر والاستدامة (الفصل 1 و 6):</b><br>
+            • توفير المياه من إصلاح السيفونات: <b>~{kpi_data['water_saved_l']} لتر</b><br>
+            • توفير الطاقة من سحب السخانات المخالفة: <b>~{kpi_data['kwh_saved']} ك.و.س</b>
         </div>
         """,
         unsafe_allow_html=True,
@@ -2188,48 +2057,40 @@ elif cur_tab == "whatsapp":
         st.markdown(f'<a href="{wa_app_url(op_msg)}" class="wa-btn-worker">👷 1. أرسل طلبات المشغّل ({worker_basket_count}) 📲</a>', unsafe_allow_html=True)
 
     sup_msg = build_supervisor_whatsapp(db["followups"], open_reps, fixed_reps, sup_label, kpi_data)
-    st.markdown(f'<a href="{wa_app_url(sup_msg)}" class="wa-btn">📋 2. أرسل التقرير الشامل للإدارة 📲</a>', unsafe_allow_html=True)
+    st.markdown(f'<a href="{wa_app_url(sup_msg)}" class="wa-btn">📋 2. أرسل التقرير للإدارة 📲</a>', unsafe_allow_html=True)
 
-    # صندوق الأفكار والابتكار المفتوح (الفصل 7 و 10)
-    with st.expander(f"💡 أفكار السكان والعصف الذهني ({len(db.get('ideas_box', []))})"):
-        ideas_list = list(reversed(db.get("ideas_box", [])))
+    with st.expander("📚 إدارة المعرفة المؤسسية (نموذج نوناكا وتاكيوتشي SECI)"):
+        seci_mode = st.selectbox("نمط تحويل المعرفة:", SECI_MODES, label_visibility="collapsed")
+        seci_txt = st.text_input("وثّق درساً أو قاعدة ميدانية جديدة:", placeholder="مثلاً: فحص صوبر سيفونات د2 كل أحد يمنع التهريب")
+        if st.button("💾 حفظ في الذاكرة المؤسسية (+25 XP)", use_container_width=True):
+            if seci_txt.strip():
+                capture_seci_lesson(seci_mode, seci_txt)
+                st.success("تم تحويل الخبرة الضمنية إلى معرفة صريحة موثقة!")
+                st.rerun()
+
+        lessons = list(reversed(db.get("seci_lessons", [])[-8:]))
+        if lessons:
+            for ls in lessons:
+                st.caption(f"• `{ls['time']}` | **{ls['mode']}**: {ls['text']}")
+        else:
+            st.caption("لا توجد دروس معرفة موثقة بعد.")
+
+    with st.expander(f"💡 أفكار ومقترحات السكان ({len(db.get('resident_ideas', []))})"):
+        ideas_list = list(reversed(db.get("resident_ideas", [])[-10:]))
         if not ideas_list:
-            st.caption("لا توجد أفكار مرسلة بعد — شارك رابط ?ideas=1 مع السكان لتفعيل الابتكار المفتوح.")
+            st.caption("لا توجد مقترحات واردة من بوابة (?ideas=1) بعد.")
         else:
-            for id_obj in ideas_list[:10]:
-                adopted_badge = " ✅ معتمدة" if id_obj.get("adopted") else ""
-                st.markdown(f"• **{esc(id_obj['text'])}** (غرفة {esc(id_obj['room'])} • 👍 {id_obj.get('votes', 1)}){adopted_badge}")
-                if not id_obj.get("adopted"):
-                    if st.button("🚀 اعتماد الفكرة للتنفيذ", key=f"adopt_idea_{id_obj['id']}", use_container_width=True):
-                        with db["lock"]:
-                            id_obj["adopted"] = True
-                            log_audit_event("ADOPT_IDEA", f"غرفة {id_obj['room']}", id_obj["text"][:40])
-                            capture_seci_lesson("الابتكار المفتوح", f"اعتماد فكرة السكان: {id_obj['text']}", "التراكم (Combination)")
-                            save_db()
-                        st.rerun()
-
-    # بنك إدارة المعرفة المؤسسية SECI (الفصل 11: نوناكا وتاكيوتشي)
-    with st.expander(f"📚 بنك المعرفة والذاكرة المؤسسية SECI ({len(db.get('knowledge_base', []))})"):
-        kb_items = list(reversed(db.get("knowledge_base", [])[-10:]))
-        if not kb_items:
-            st.caption("سيتم بناء الذاكرة المعرفية تلقائياً مع كل معالجة ميدانية أو تحليل سبب جذري.")
-        else:
-            for kb_it in kb_items:
-                st.caption(f"• `{kb_it['time']}` **[{kb_it['seci_mode']}]** {kb_it['category']}: {kb_it['lesson']}")
-
-    # توازن الدماغ الكلي هيرمان (الفصل 2 - الوحدة 2)
-    with st.expander("🧠 توازن نظام الإدارة وفق نموذج هيرمان الرباعي (HBDI)"):
-        for q_key, q_info in HERMANN_QUADRANTS.items():
-            st.markdown(f"**{q_info['icon']} {q_info['name']}:** مفعّل ومتكامل في دورة العمل.")
+            for id_rec in ideas_list:
+                st.caption(f"• `{id_rec['time']}` | **غرفة {id_rec['room']}**: {id_rec['idea']}")
 
     with st.expander("🔗 روابط البوابات الذاتية ورابط المشرف السريع"):
         st.caption("رابطك السريع كمشرف (احفظه في مفضلة الآيباد):")
-        st.code("?sup=9900", language="text")
+        st.code("?sup=999000", language="text")
         st.caption("ملصق سبت المُسلّم الذاتي للسخانات:")
         st.code("?basket=1", language="text")
         st.caption("ملصق تأكيد الساكن لإغلاق الصيانة:")
         st.code("?verify=1", language="text")
-        st.caption("ملصق بوابة الابتكار المفتوح والعصف الذهني للسكان:")
+        st.caption("ملصق صندوق الأفكار ورضا السكان:")
         st.code("?ideas=1", language="text")
 
     with st.expander("🧾 سجل التدقيق الأمني والتشغيلي (آخر 15 حركة)"):
@@ -2253,8 +2114,8 @@ elif cur_tab == "whatsapp":
                 "followups": db["followups"],
                 "history": db["history"],
                 "audit_log": db.get("audit_log", []),
-                "ideas_box": db.get("ideas_box", []),
-                "knowledge_base": db.get("knowledge_base", []),
+                "seci_lessons": db.get("seci_lessons", []),
+                "resident_ideas": db.get("resident_ideas", []),
                 "nps_scores": db.get("nps_scores", []),
             },
             ensure_ascii=False,
@@ -2278,8 +2139,8 @@ elif cur_tab == "whatsapp":
                         db["followups"] = restored.get("followups", [])
                         db["history"] = restored.get("history", {})
                         db["audit_log"] = restored.get("audit_log", [])
-                        db["ideas_box"] = restored.get("ideas_box", [])
-                        db["knowledge_base"] = restored.get("knowledge_base", [])
+                        db["seci_lessons"] = restored.get("seci_lessons", [])
+                        db["resident_ideas"] = restored.get("resident_ideas", [])
                         db["nps_scores"] = restored.get("nps_scores", [])
                         log_audit_event("RESTORE_BACKUP", "النظام", "استعادة نسخة احتياطية")
                         save_db()
@@ -2304,9 +2165,6 @@ elif cur_tab == "whatsapp":
                 db["repairs"].clear()
                 db["followups"].clear()
                 db["history"].clear()
-                db["ideas_box"].clear()
-                db["knowledge_base"].clear()
-                db["nps_scores"].clear()
                 log_audit_event("FULL_WIPE", "النظام", "مسح كافة السجلات")
                 save_db()
             st.session_state["undo_stack"].clear()
