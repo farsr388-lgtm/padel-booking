@@ -136,7 +136,7 @@ HTML_APP = r"""<!DOCTYPE html>
     <header class="bg-[#111827] border border-sky-500/30 rounded-2xl p-3 mb-2 shadow-xl">
       <div class="flex flex-wrap justify-between items-center gap-2 text-xs sm:text-sm font-black">
         <div class="flex items-center gap-2 flex-wrap">
-          <span class="text-base sm:text-lg text-white">🌐 منظومة فارس العصيمي 2026 <span class="text-[10px] bg-sky-500/20 border border-sky-400/50 text-sky-200 px-1.5 rounded-md align-middle">v8</span></span>
+          <span class="text-base sm:text-lg text-white">🌐 منظومة فارس العصيمي 2026 <span class="text-[10px] bg-sky-500/20 border border-sky-400/50 text-sky-200 px-1.5 rounded-md align-middle">v9</span></span>
           <span id="kpi-save-badge" class="bg-slate-700/40 text-slate-300 border border-slate-500/40 px-2 py-0.5 rounded-lg">💾 —</span>
           <span id="kpi-coverage-badge" class="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-lg">التغطية: 0%</span>
           <span id="kpi-maq-badge" class="bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 px-2 py-0.5 rounded-lg">🧴 مَقسوم: 0/4</span>
@@ -615,7 +615,7 @@ HTML_APP = r"""<!DOCTYPE html>
       <div class="bg-gradient-to-br from-emerald-950 to-slate-900 border-2 border-emerald-400/60 rounded-2xl p-3">
         <h2 class="font-black text-sm sm:text-base text-emerald-200">📐 إدارة المشروع التقنية: القيود، أصحاب المصلحة، الربط، والمحاكاة</h2>
         <p class="text-[11px] sm:text-xs text-slate-300 mt-1 leading-relaxed">طبّق مبادئ إدارة المشاريع من البداية للإغلاق على مشروعيك الحقيقيين. حرّك القيود وشوف الأثر، ثم جرّب نفسك كمدير مشروع في المحاكاة.</p>
-        <div id="pm-sub-bar" class="grid grid-cols-3 sm:grid-cols-5 gap-1.5 mt-2"></div>
+        <div id="pm-sub-bar" class="grid grid-cols-3 sm:grid-cols-6 gap-1.5 mt-2"></div>
         <div id="pm-proj-bar" class="flex flex-wrap gap-1.5 mt-2"></div>
       </div>
       <div id="pm-body" class="space-y-3"></div>
@@ -721,7 +721,8 @@ HTML_APP = r"""<!DOCTYPE html>
       pmSub: "constraints",
       pmProj: "housing",
       pmScale: 1,
-      pmx: { cons: {}, changes: [], done: {}, sim: null, best: {} },
+      pmx: { cons: {}, changes: [], done: {}, sim: null, best: {}, turn: null, turnBest: 0 },
+      turnOpen: 0,
       labIdx: 0,
       labSim: { hanoi: 8, fast: [], saved: 0, lost: 0, frontier: {} },
       mitRun: null,
@@ -2810,7 +2811,7 @@ HTML_APP = r"""<!DOCTYPE html>
     // =========================================================================
     const PM_SUBS = [
       ["constraints", "🔺 القيود"], ["stake", "👥 أصحاب المصلحة"], ["compare", "⚖️ السكن مقابل مَقسوم"],
-      ["life", "🔄 دورة الحياة والربط"], ["sim", "🎮 المحاكاة"]
+      ["life", "🔄 دورة الحياة والربط"], ["sim", "🎮 المحاكاة"], ["turn", "🚑 دروس الإنقاذ"]
     ];
     const PM_PROJ = { housing: "🏢 مشروع السكن الجامعي", maqsoom: "🧴 مشروع مَقسوم" };
     const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -3358,8 +3359,8 @@ HTML_APP = r"""<!DOCTYPE html>
 
     function renderPmTab() {
       document.getElementById("pm-sub-bar").innerHTML = PM_SUBS.map(([k, l]) => `<button onclick="state.pmSub='${k}'; renderAll();" class="py-1.5 px-1 rounded-xl font-black text-xs border ${state.pmSub === k ? "border-amber-300 bg-amber-500/30 text-white" : "border-white/15 bg-[#161f30] text-slate-300"}">${l}</button>`).join("");
-      document.getElementById("pm-proj-bar").innerHTML = state.pmSub === "compare" || state.pmSub === "sim" ? "" : Object.entries(PM_PROJ).map(([k, l]) => `<button onclick="state.pmProj='${k}'; renderAll();" class="py-1.5 px-3 rounded-xl font-black text-xs border ${state.pmProj === k ? "border-emerald-300 bg-emerald-500/25 text-white" : "border-white/15 bg-[#161f30] text-slate-300"}">${l}</button>`).join("");
-      const views = { constraints: renderPmConstraints, stake: renderPmStake, compare: renderPmCompare, life: renderPmLife, sim: renderPmSim };
+      document.getElementById("pm-proj-bar").innerHTML = state.pmSub === "compare" || state.pmSub === "sim" || state.pmSub === "turn" ? "" : Object.entries(PM_PROJ).map(([k, l]) => `<button onclick="state.pmProj='${k}'; renderAll();" class="py-1.5 px-3 rounded-xl font-black text-xs border ${state.pmProj === k ? "border-emerald-300 bg-emerald-500/25 text-white" : "border-white/15 bg-[#161f30] text-slate-300"}">${l}</button>`).join("");
+      const views = { constraints: renderPmConstraints, stake: renderPmStake, compare: renderPmCompare, life: renderPmLife, sim: renderPmSim, turn: renderPmTurn };
       document.getElementById("pm-body").innerHTML = (views[state.pmSub] || renderPmConstraints)();
     }
 
@@ -3804,6 +3805,237 @@ HTML_APP = r"""<!DOCTYPE html>
       { id: "c29", f: "🌲 طبقات الوكيل الذكي (ستانفورد)؟", b: "ملاحظة ← تأمل ← تخطيط. حذف أي طبقة يضعف السلوك." },
       { id: "c30", f: "⚙️ دليل وارتون عن الحل الجاهز؟", b: "GPT عادي: تمارين +48% لكن الاختبار −17% • مدرّس بتلميحات: تمارين +127% بدون ضرر يُذكر." }
     );
+
+
+    // =========================================================================
+    // 15. (v9) دروس إنقاذ الشركات — حالة «100 يوم لإنقاذ شركة مدمرة» + أدبيات التحوّل
+    // الفصل الصارم: ما هو «من الحلقة» (رواية صاحب التجربة) وما هو «من البحث العلمي»
+    // =========================================================================
+    EVID.media = ["⚪", "مقابلة إعلامية", "رواية صاحب التجربة — غير مدققة مالياً"];
+    REFS.push(
+      { id: 20, a: "بودكاست سقراط مع عمر الجريسي — ضيف الحلقة: يحيى آل منصور (2026)", t: "100 يوم لإنقاذ شركة مدمرة", v: "ثمانية، 15 يوليو 2026 (الرئيس التنفيذي لمجموعة اتحاد قو للاتصالات)", ev: "media", uses: "دراسة الحالة في «دروس الإنقاذ»", note: "الأرقام (مديونية ~800 مليون ريال لـ stc، تسريح ~150 موظفاً) من ملخصات الحلقة المنشورة، لا من قوائم مالية مدققة. تحقق من تقارير الشركة الرسمية في تداول." },
+      { id: 21, a: "Robbins, D. K., & Pearce, J. A. (1992)", t: "Turnaround: Retrenchment and Recovery", v: "Strategic Management Journal, 13(4), 287–309", ev: "peer", uses: "مرحلتا الإنقاذ: التقشف ثم التعافي", note: "عينة من صناعة النسيج الأمريكية؛ النموذج مدعوم لكن جدلي في تفاصيله." },
+      { id: 22, a: "Slatter, S., & Lovett, D. (1999)", t: "Corporate Turnaround: Managing Companies in Distress", v: "Penguin", ev: "book", uses: "عناصر الإنقاذ: استقرار الأزمة، القيادة، دعم أصحاب المصلحة، التركيز، إعادة الهيكلة المالية", note: "خبرة ممارسين؛ إطار وصفي أكثر منه تجريبي." },
+      { id: 23, a: "Watkins, M. D. (2003)", t: "The First 90 Days: Critical Success Strategies for New Leaders at All Levels", v: "Harvard Business School Press", ev: "book", uses: "خطة الأيام الأولى والمكاسب السريعة", note: "إطار عملي للقادة الجدد؛ الرقم 90 أو 100 اصطلاحي لا سحري." },
+      { id: 24, a: "Kotter, J. P. (1995)", t: "Leading Change: Why Transformation Efforts Fail", v: "Harvard Business Review, 73(2), 59–67", ev: "book", uses: "الإلحاح، التحالف القيادي، المكاسب القصيرة", note: "مقال ممارسة مؤثر؛ الخطوات الثماني ليست مختبرة تجريبياً بالكامل." }
+    );
+
+    const TURN_CASE = [
+      ["🏢 الشركة", "اتحاد عذيب للاتصالات ← أصبحت «قو» (GO)", "media"],
+      ["👤 القائد", "يحيى آل منصور — رئيس تنفيذي منذ أكتوبر 2020", "media"],
+      ["🔥 الوضع عند الاستلام", "خسائر متواصلة بالملايين، موظفون محبطون، مديونية لـ stc بنحو 800 مليون ريال، وتسريح نحو 150 موظفاً", "media"],
+      ["🗺️ الاستراتيجية", "100 يوم، ثلاث مراحل: من الإفلاس إلى البقاء ← من الخسارة إلى الربح ← من الربح إلى النمو (بالاستحواذ لاحقاً)", "media"]
+    ];
+    const TURN_PHASES = [
+      { t: "🚑 1. أوقف النزيف", sub: "البقاء: الكاش، الدائنون، الثقة", c: "#fb7185", sci: "مرحلة التقشف (Retrenchment) [21] • استقرار الأزمة [22]" },
+      { t: "📈 2. من الخسارة للربح", sub: "التركيز: اقطع الخاسر، حسّن الهامش", c: "#facc15", sci: "مرحلة التعافي (Recovery) [21] • التركيز الاستراتيجي [22]" },
+      { t: "🚀 3. من الربح للنمو", sub: "أسواق وخدمات واستحواذ", c: "#34d399", sci: "النمو بعد الاستقرار — لا قبله [21][22]" }
+    ];
+    const TURN_LESSONS = [
+      { n: "💵 الكاش قبل كل شي", src: "both", refs: [20, 22],
+        why: "الشركة ما تموت من الخسارة، تموت لما يخلص الكاش. الخسارة مرض، ونفاد السيولة موت مفاجئ.",
+        logic: "إذا (الكاش ÷ الحرق الشهري) أقل من 3 أشهر ← كل قرار ثاني ينتظر.",
+        h: "السكن: أوقت المشرف هو «الكاش»: احمِه بالشبكة المتبخرة والأوامر السريعة.",
+        m: "مَقسوم: حارس السيولة (لا شراء قبل 4/4) هو نفس الدرس بالضبط.",
+        kpi: "عدد أشهر البقاء (Runway) = الكاش ÷ صافي الحرق الشهري" },
+      { n: "🩸 أوقف النزيف قبل النمو", src: "both", refs: [21],
+        why: "النمو فوق نموذج خاسر يكبّر الخسارة. البحث يقسم الإنقاذ لتقشف أولاً ثم تعافٍ.",
+        logic: "إذا (الهامش لكل وحدة) ≤ 0 ← لا توسّع.",
+        h: "السكن: أغلق البلاغات المتأخرة +48 ساعة قبل إضافة ميزات جديدة.",
+        m: "مَقسوم: الهامش الحالي صفر (33×4 = 132)، والتوسع الآن = نزيف أكبر.",
+        kpi: "هامش المساهمة لكل وحدة" },
+      { n: "🗓️ خطة 100 يوم بمعالم ومكاسب سريعة", src: "both", refs: [20, 23, 24],
+        why: "الناس تصدق الخطة لما تشوف نتيجة مبكرة. المكسب السريع يبني الثقة ويشتري وقتاً للتغيير الكبير.",
+        logic: "قسّم الـ100 يوم: 30 تشخيص واستقرار، 30 تركيز، 40 بناء. وفي كل مرحلة مكسب ظاهر.",
+        h: "السكن: مكسب سريع = تغطية الجولة 100% في أسبوع.",
+        m: "مَقسوم: مكسب سريع = أول 3 سلال مكتملة بدون أي شكوى.",
+        kpi: "عدد المعالم المنجزة في موعدها" },
+      { n: "🤝 فاوض الدائنين بالأرقام والشفافية", src: "both", refs: [20, 22],
+        why: "الدائن يفضّل خطة سداد واقعية على شركة مفلسة ما ترجّع شي. الشفافية تحوّله من خصم إلى شريك.",
+        logic: "قدّم له: الوضع الحقيقي + خطة السداد + ضمانات المتابعة.",
+        h: "السكن: مع المقاول جدول إغلاق واضح للبلاغات بدل اللوم.",
+        m: "مَقسوم: مع المورد طلب مؤكد ودفع فوري بعد 4/4 يبني الثقة والخصم.",
+        kpi: "نسبة الالتزام بجدول السداد" },
+      { n: "🗣️ قل الحقيقة للموظفين", src: "both", refs: [20, 6],
+        why: "الإحباط يزيد مع الغموض. الأمان النفسي يخلي الناس يبلّغون عن المشاكل بدري بدل ما يخفونها.",
+        logic: "تواصل منتظم: الوضع ← الخطة ← المطلوب من كل فريق ← وش تغيّر من آخر مرة.",
+        h: "السكن: شارك الفنيين لوحة البلاغات والأرقام بدل الأوامر.",
+        m: "مَقسوم: أبلغ العملاء بأي تأخير أو تغيّر سعر قبل ما يسألون.",
+        kpi: "استبيان نبض أسبوعي (من 1 إلى 5)" },
+      { n: "⚖️ القرار الصعب بإجراء عادل", src: "both", refs: [20, 18],
+        why: "التسريح أصعب قرار. العدالة الإجرائية تقول: الناس تتقبل النتيجة الصعبة إذا كان الإجراء واضحاً ومحترماً.",
+        logic: "معايير معلنة + تواصل وجهاً لوجه + تعويض ومساعدة + لا تكرار مفاجئ.",
+        h: "السكن: نفس مبدأ درع العدالة: المخالفة بإجراء واضح، لا بمزاج.",
+        m: "مَقسوم: إلغاء الحجز بعد 15 دقيقة قاعدة معلنة للجميع بلا استثناء.",
+        kpi: "عدد الاعتراضات والتظلمات" },
+      { n: "✂️ ركّز: اقطع ما لا يربح", src: "sci", refs: [22],
+        why: "الموارد قليلة وقت الأزمة. توزيعها على كل شي يضعف كل شي (مبدأ باريتو).",
+        logic: "رتّب المنتجات والخدمات بالهامش، وأوقف الأسوأ أو أصلحه.",
+        h: "السكن: ركّز على أكثر دور يتكرر فيه العطل (باريتو الوقائي).",
+        m: "مَقسوم: ركّز على الباقة الأكثر طلباً بدل فتح 10 باقات.",
+        kpi: "نسبة الإيراد من أعلى 20% من المنتجات" },
+      { n: "🔥 اصنع إلحاحاً وتحالفاً قيادياً", src: "sci", refs: [24],
+        why: "أغلب محاولات التغيير تفشل لأن الناس ما حسّت بالخطر أو لأن القائد لحاله.",
+        logic: "وضّح «وش يصير لو ما تغيرنا» بالأرقام، واجمع فريق صغير مؤمن بالخطة.",
+        h: "السكن: الإدارة + مشرف متحمس + فني واحد مقتنع = تحالف كافٍ للبداية.",
+        m: "مَقسوم: صديقان مروّجان أفضل من إعلان مدفوع.",
+        kpi: "عدد الداعمين الفعليين في مصفوفة أصحاب المصلحة" },
+      { n: "🚀 النمو بعد الاستقرار (والاستحواذ بعناية)", src: "both", refs: [20, 21],
+        why: "بعد ما ثبتت الربحية، تحولت خطة الشركة لنمو بأسواق وخدمات جديدة واستحواذات. الاستحواذ قبل الاستقرار مقامرة.",
+        logic: "إذا (ربح مستقر لعدة فترات + كاش كافٍ) ← فكّر بالنمو. وأي استحواذ يمر بعناية واجبة.",
+        h: "السكن: بعد ما ينجح سكن 3 ← انقله لمبنى ثانٍ (×5 في حاسبة المقارنة).",
+        m: "مَقسوم: بعد هامش موجب ثابت ← مدينة ثانية أو مورد ثانٍ.",
+        kpi: "نمو الإيراد مع ثبات الهامش" },
+      { n: "📏 قِس كل أسبوع", src: "sci", refs: [16],
+        why: "اللي ما يُقاس ما يُدار. في الأزمة الأسبوع الواحد يفرق.",
+        logic: "لوحة أسبوعية: الكاش، الهامش، الرضا، المعالم.",
+        h: "السكن: التغطية، +48 ساعة، زمن الإغلاق.",
+        m: "مَقسوم: الاكتمال، الهامش، التكرار.",
+        kpi: "SPI و CPI من تبويب المحاكاة" }
+    ];
+
+    // ---------- محاكي الإنقاذ (شركة افتراضية، أرقام بالمليون ريال شهرياً) ----------
+    const TURN_EVENTS = [
+      { d: 1, p: 0, t: "اليوم الأول: الأرقام غير واضحة والكل يبي قرار.", o: [
+        ["أبدأ بخطة استراتيجية 5 سنوات", { mor: -5 }, "الاستراتيجية الطويلة قبل معرفة الكاش = تخطيط والسفينة تغرق."],
+        ["غرفة عمليات نقدية: توقع كاش أسبوعي + تجميد كل صرف غير ضروري", { cost: -4 }, "✅ الكاش أولاً [22]: أوقفت النزيف الفوري."],
+        ["مؤتمر صحفي متفائل", { mor: 5, trust: -8 }, "وعود بدون أرقام تهز ثقة الدائنين."]] },
+      { d: 10, p: 0, t: "الدائن الأكبر يطالب بقسط ضخم فوراً.", o: [
+        ["أدفع من الكاش المتبقي", { cash: -18 }, "دفعت لكنك قرّبت من الإفلاس."],
+        ["أفاوض بخطة شفافة: جدولة واقعية بالأرقام", { debt: 2, trust: 15 }, "✅ الدائن يفضّل خطة واقعية على شركة مفلسة."],
+        ["أتجاهل الطلب", { debt: 8, trust: -25 }, "التجاهل يحوّل الدائن لخصم ويرفع الضغط."]] },
+      { d: 20, p: 0, t: "الموظفون محبطون والإشاعات منتشرة.", o: [
+        ["أصمت لين تتضح الصورة", { mor: -12 }, "الصمت يغذي الإشاعة."],
+        ["لقاء مفتوح: الحقيقة + الخطة + دور كل فريق", { mor: 15 }, "✅ الشفافية والأمان النفسي [6]."],
+        ["مكافآت فورية لرفع المعنويات", { cash: -5, mor: 4 }, "مسكّن مؤقت يكلف كاشاً نادراً."]] },
+      { d: 30, p: 1, t: "التكاليف أعلى من الإيراد بكثير.", o: [
+        ["قص 20% من كل الإدارات بالتساوي", { cost: -8, rev: -3, mor: -15 }, "القص الأعمى يقطع القدرات الحرجة مع الهدر."],
+        ["قص مدروس: أوقف الخدمات الخاسرة واحمِ القدرات الحرجة", { cost: -8, rev: -1, mor: -4 }, "✅ التقشف الذكي [21]: نفس التوفير بأقل ضرر."],
+        ["ما أقص شي، ننتظر السوق", {}, "الانتظار والنزيف مستمر."]] },
+      { d: 40, p: 1, t: "لازم تقليص في عدد الموظفين.", o: [
+        ["رسالة جماعية مفاجئة", { cost: -4, mor: -20, trust: -5 }, "الطريقة المهينة تدمر من بقي."],
+        ["إجراء عادل: معايير معلنة، لقاء مباشر، تعويض ومساعدة", { cost: -4, cash: -2, mor: -5 }, "✅ العدالة الإجرائية [18]: القرار صعب لكنه مقبول."],
+        ["أأجل القرار", { mor: -3 }, "التأجيل يطيل القلق ويستنزف الكاش."]] },
+      { d: 50, p: 1, t: "الموردون يهددون بإيقاف التوريد.", o: [
+        ["أغيّر كل الموردين", { rev: -4 }, "انقطاع الخدمة يضرب الإيراد."],
+        ["دفعات صغيرة منتظمة + التزام مكتوب", { cash: -3, trust: 15 }, "✅ الانتظام يعيد الثقة أكثر من المبلغ."],
+        ["وعود بدون دفع", { trust: -18 }, "الوعد المكسور أسوأ من الرفض."]] },
+      { d: 60, p: 1, t: "فيه فرصة مكسب سريع.", o: [
+        ["مشروع ضخم طويل المدى", { cost: 2 }, "الوقت ما يسمح."],
+        ["عرض مربح لعملاء حاليين (أعلى هامش)", { rev: 5, mor: 5 }, "✅ مكسب سريع [23][24] يرفع الإيراد والثقة."],
+        ["حملة إعلانية ضخمة", { cash: -6, cust: 5 }, "صرف كبير بعائد غير مضمون."]] },
+      { d: 70, p: 2, t: "العملاء يشتكون من الجودة.", o: [
+        ["تجاهل، الأولوية للتكاليف", { cust: -15, rev: -3 }, "التوفير على حساب العميل يرتد."],
+        ["مؤشرات رضا أسبوعية + علاج الأسباب الجذرية", { cust: 10, rev: 2, cost: 1 }, "✅ القياس والسبب الجذري."],
+        ["خصومات لتهدئتهم", { rev: -2, cust: 5 }, "يهدّي العرض ولا يعالج السبب."]] },
+      { d: 85, p: 2, t: "فرصة استحواذ على شركة صغيرة.", o: [
+        ["أستحوذ فوراً بالدين", { debt: 5, rev: 6, trust: -5 }, "نمو بالدين قبل الاستقرار مقامرة."],
+        ["استحواذ مدروس بعد عناية واجبة، متوافق مع قدراتنا", { cash: -5, rev: 5, cost: 2 }, "✅ النمو بعد الاستقرار وبعناية."],
+        ["لا نمو الآن", {}, "مقبول إذا الربح غير مستقر بعد."]] },
+      { d: 100, p: 2, t: "اليوم 100.", o: [
+        ["احتفال وراحة", { mor: 5 }, "تستحقها، لكن بدون مراجعة تضيع الدروس."],
+        ["مراجعة 100 يوم: دروس + خطة نمو + مؤشرات أسبوعية", { mor: 5, trust: 5 }, "✅ الإغلاق الصحيح يحوّل الإنقاذ لنظام."],
+        ["أغيّر الاستراتيجية كلها", { mor: -10 }, "الناس تعبت؛ الاستقرار مطلوب."]] }
+    ];
+    function turnNew() { return { i: 0, cash: 30, rev: 40, cost: 52, debt: 0, mor: 35, trust: 40, cust: 60, hist: [], dead: false, fin: false }; }
+    function turnNet(T) { return T.rev - T.cost - T.debt; }
+    function turnChoose(oi) {
+      const T = state.pmx.turn; if (!T || T.dead || T.fin) return;
+      const ev = TURN_EVENTS[T.i], [label, e, why] = ev.o[oi];
+      ["cash", "rev", "cost", "debt"].forEach(k => { T[k] += e[k] || 0; });
+      ["mor", "trust", "cust"].forEach(k => { T[k] = clampN(T[k] + (e[k] || 0), 0, 100); });
+      if (T.mor < 25) T.rev -= 1;          // معنويات منهارة = إنتاجية أقل
+      if (T.trust < 25) T.rev -= 2;        // موردون ودائنون فاقدون للثقة
+      if (T.cust < 40) T.rev -= 1;
+      const next = TURN_EVENTS[T.i + 1], months = ((next ? next.d : 110) - ev.d) / 30;
+      T.cash = Math.round((T.cash + turnNet(T) * months) * 10) / 10;
+      T.hist.unshift({ d: ev.d, label, why, best: why.startsWith("✅"), cash: T.cash, net: turnNet(T) });
+      T.i++;
+      if (T.cash < 0) { T.dead = true; logAudit("TURN_SIM", "محاكي الإنقاذ", "إفلاس"); }
+      else if (T.i >= TURN_EVENTS.length) { T.fin = true; const s = turnScore(T); if (!state.pmx.turnBest || s > state.pmx.turnBest) state.pmx.turnBest = s; logAudit("TURN_SIM", "محاكي الإنقاذ", `نجاة — ${s}/100`); }
+      renderAll();
+    }
+    function turnScore(T) {
+      if (T.dead) return 0;
+      return Math.round(clampN((turnNet(T) + 12) / 24, 0, 1) * 35 + clampN(T.cash / 30, 0, 1) * 15 + T.mor * 0.17 + T.trust * 0.17 + T.cust * 0.16);
+    }
+    function renderTurnSim() {
+      const T = state.pmx.turn;
+      if (!T) return `<button onclick="state.pmx.turn=turnNew(); renderAll();" class="w-full py-3 rounded-xl bg-rose-500 text-white font-black text-sm">🚑 ابدأ محاكي الإنقاذ (شركة افتراضية في أزمة)${state.pmx.turnBest ? ` — أفضل نتيجة: ${state.pmx.turnBest}/100` : ""}</button>`;
+      const net = turnNet(T), runway = net < 0 ? (T.cash / -net) : Infinity;
+      const ev = TURN_EVENTS[T.i], ph = ev ? ev.p : 2;
+      const g = (n, v, ok) => `<div class="rounded-xl border border-white/10 bg-[#0b1220] p-2 text-center"><div class="text-[10px] text-slate-400">${n}</div><div class="text-sm font-black ${ok ? "text-emerald-300" : "text-rose-300"}">${v}</div></div>`;
+      return `
+        <div class="space-y-2">
+          <div class="grid grid-cols-3 gap-1.5">${TURN_PHASES.map((P, i) => `<div class="rounded-xl border p-1.5 text-center text-[11px] font-black ${i === ph && !T.fin && !T.dead ? "text-white" : "text-slate-500"}" style="border-color:${P.c}${i === ph ? "" : "44"}">${P.t}</div>`).join("")}</div>
+          <div class="grid grid-cols-3 sm:grid-cols-7 gap-1.5">
+            ${g("اليوم", ev ? ev.d : 100, true)}${g("💵 الكاش (م)", T.cash, T.cash > 10)}${g("📊 الصافي/شهر", (net > 0 ? "+" : "") + net, net >= 0)}
+            ${g("⏳ أشهر البقاء", runway === Infinity ? "∞" : runway.toFixed(1), runway > 3)}${g("😊 المعنويات", T.mor + "%", T.mor >= 50)}${g("🤝 ثقة الدائنين", T.trust + "%", T.trust >= 50)}${g("🛒 العملاء", T.cust + "%", T.cust >= 60)}
+          </div>
+          ${T.dead ? `<div class="rounded-2xl border-2 border-rose-400 bg-rose-500/15 p-3 text-center font-black text-rose-100">💀 إفلاس: خلص الكاش قبل اليوم 100. الدرس رقم 1: الكاش قبل كل شي. <button onclick="state.pmx.turn=turnNew(); renderAll();" class="mt-2 block mx-auto px-4 py-1.5 rounded-xl bg-amber-500 text-slate-950 text-xs">🔄 حاول مرة ثانية</button></div>`
+            : T.fin ? `<div class="rounded-2xl border-2 ${net >= 0 ? "border-emerald-400 bg-emerald-500/15" : "border-amber-400 bg-amber-500/10"} p-3 text-center font-black text-white">${net >= 0 ? "🏆 أنقذت الشركة ووصلت للربحية" : "😮‍💨 نجت الشركة لكنها ما زالت خاسرة"} — ${turnScore(T)}/100 • قرارات مثالية: ${T.hist.filter(x => x.best).length}/${TURN_EVENTS.length}<button onclick="state.pmx.turn=turnNew(); renderAll();" class="mt-2 block mx-auto px-4 py-1.5 rounded-xl bg-amber-500 text-slate-950 text-xs">🔄 أعد</button></div>`
+            : `<div class="rounded-2xl border-2 border-amber-400 bg-amber-500/10 p-3 space-y-1.5"><div class="font-black text-white text-sm">📅 اليوم ${ev.d}: ${escHtml(ev.t)}</div>${ev.o.map((o, oi) => `<button onclick="turnChoose(${oi})" class="w-full text-right rounded-xl border border-white/15 bg-[#161f30] hover:border-amber-300 px-3 py-2 text-xs sm:text-sm font-bold text-slate-100">${["أ", "ب", "ج"][oi]}) ${escHtml(o[0])}</button>`).join("")}</div>`}
+          ${T.hist.map(x => `<div class="rounded-xl border ${x.best ? "border-emerald-400/50" : "border-amber-400/40"} bg-[#161f30] p-2 text-[11px]"><b class="text-white">يوم ${x.d}: ${escHtml(x.label)}</b> <span class="text-slate-500">(كاش ${x.cash} • صافي ${x.net})</span><div class="text-slate-300">${escHtml(x.why)}</div></div>`).join("")}
+          <p class="text-[10px] text-slate-500">شركة افتراضية بأرقام توضيحية (مليون ريال). المعادلة: الكاش الجديد = الكاش + (الإيراد − التكاليف − أقساط الدين) × عدد الأشهر حتى القرار التالي. المعنويات والثقة المنهارة تخفض الإيراد.</p>
+        </div>`;
+    }
+
+    function renderPmTurn() {
+      const m = state.maqsoom, margin = m.seatPrice * m.capacity - m.bundleCost;
+      const k = computeKpis();
+      const diag = [
+        ["مَقسوم: هامش المساهمة لكل سلة", sar(margin), margin > 0, margin > 0 ? "موجب ✅" : "صفر أو سالب ← المرحلة 1: «أوقف النزيف» قبل أي توسع"],
+        ["مَقسوم: حجوزات معلّقة (خطر سيولة)", m.seats.filter(s => !s.paid).length, m.seats.filter(s => !s.paid).length === 0, "حارس السيولة يحميك منها"],
+        ["السكن: بلاغات تجاوزت 48 ساعة (نزيف ثقة)", k.sla, k.sla === 0, k.sla ? "أغلقها قبل إضافة ميزات" : "لا نزيف ✅"],
+        ["السكن: تغطية الجولة", k.cov + "%", k.cov >= 80, "مكسب سريع ممكن: 100% في أسبوع"]
+      ];
+      const phaseSvg = svgWrap(TURN_PHASES.map((P, i) => sBox(440 - i * 210, 30, 180, 80, P.c, P.t, P.sub)).join("") + sArrow(436, 70, 414, 70, "#facc15", true) + sArrow(226, 70, 204, 70, "#facc15", true) +
+        TURN_PHASES.map((P, i) => sText(530 - i * 210, 140, P.sci.replace(/\[\d+\]/g, "").trim().slice(0, 34), "#94a3b8", 10)).join("") + sText(320, 180, "الترتيب إلزامي: النمو قبل وقف النزيف يكبّر الخسارة", "#fb7185", 12), 195);
+      return `
+        <div class="bg-[#111827] border border-rose-500/40 rounded-2xl p-3 space-y-2">
+          <h3 class="font-black text-sm text-rose-300">🚑 1. دراسة الحالة: «100 يوم لإنقاذ شركة مدمرة» ${refTag([20])}</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">${TURN_CASE.map(([a, b, ev]) => `<div class="rounded-xl border border-white/10 bg-[#161f30] p-2 text-xs"><div class="flex justify-between"><b class="text-white">${a}</b>${evTag(ev)}</div><div class="text-slate-300">${escHtml(b)}</div></div>`).join("")}</div>
+          <p class="text-[11px] text-amber-200/90">⚠️ أمانة علمية: هذه المعلومات من ملخصات الحلقة المنشورة، لا من مشاهدة كاملة أو قوائم مالية مدققة. الدروس تحت تفصل بين 🎙️ «من الحلقة» و🔬 «من البحث العلمي».</p>
+          <div class="bg-[#080c14] rounded-xl p-1">${phaseSvg}</div>
+        </div>
+
+        <div class="bg-[#111827] border border-amber-500/40 rounded-2xl p-3 space-y-2">
+          <h3 class="font-black text-sm text-amber-300">📚 2. عشرة دروس — لكل درس: ليش؟ المنطق، التطبيق على مشروعيك، وكيف تقيسه</h3>
+          ${TURN_LESSONS.map((L, i) => `
+            <details class="rounded-xl border border-white/10 bg-[#161f30] p-2.5 text-xs" ${state.turnOpen === i ? "open" : ""}>
+              <summary class="cursor-pointer font-black text-white flex justify-between gap-2"><span>${i + 1}. ${L.n}</span><span class="text-[10px] font-bold ${L.src === "both" ? "text-emerald-300" : "text-sky-300"}">${L.src === "both" ? "🎙️ الحلقة + 🔬 البحث" : "🔬 البحث"} ${refTag(L.refs)}</span></summary>
+              <div class="mt-2 space-y-1.5 leading-relaxed">
+                <div><b class="text-amber-300">🧠 ليش؟</b> <span class="text-slate-200">${escHtml(L.why)}</span></div>
+                <div><b class="text-sky-300">🔗 المنطق:</b> <code class="text-sky-100">${escHtml(L.logic)}</code></div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5"><div class="rounded-lg bg-[#0b1220] p-1.5 text-slate-300">${escHtml(L.h)}</div><div class="rounded-lg bg-[#0b1220] p-1.5 text-slate-300">${escHtml(L.m)}</div></div>
+                <div><b class="text-emerald-300">📏 المؤشر:</b> <span class="text-slate-200">${escHtml(L.kpi)}</span></div>
+              </div>
+            </details>`).join("")}
+        </div>
+
+        <div class="bg-[#111827] border border-sky-500/40 rounded-2xl p-3 space-y-2">
+          <h3 class="font-black text-sm text-sky-300">🩺 3. فحص الإنقاذ على مشروعيك — بيانات حية من المنظومة</h3>
+          ${diag.map(([n, v, ok, note]) => `<div class="flex justify-between gap-2 rounded-xl border ${ok ? "border-emerald-400/50" : "border-rose-400/60"} bg-[#161f30] p-2 text-xs"><div><b class="text-white">${ok ? "✅" : "🚨"} ${escHtml(n)}</b><div class="text-slate-400">${escHtml(note)}</div></div><b class="text-amber-300 shrink-0">${escHtml(String(v))}</b></div>`).join("")}
+        </div>
+
+        <div class="bg-[#111827] border border-emerald-500/40 rounded-2xl p-3 space-y-2">
+          <h3 class="font-black text-sm text-emerald-300">🎮 4. محاكي الإنقاذ: أنت الرئيس التنفيذي لمدة 100 يوم (10 قرارات)</h3>
+          ${renderTurnSim()}
+        </div>`;
+    }
+
+    CARDS.push(
+      { id: "c31", f: "🚑 مراحل الإنقاذ الثلاث (حالة قو)؟", b: "أوقف النزيف (البقاء) ← من الخسارة للربح ← من الربح للنمو." },
+      { id: "c32", f: "ليش «الكاش قبل كل شي»؟", b: "الشركة تموت لما يخلص الكاش، لا من الخسارة وحدها. مؤشرها: أشهر البقاء = الكاش ÷ الحرق." },
+      { id: "c33", f: "Robbins & Pearce (1992)؟", b: "الإنقاذ مرحلتان: تقشف (Retrenchment) ثم تعافٍ (Recovery)." },
+      { id: "c34", f: "كيف تسوي قراراً صعباً (تسريح) بأقل ضرر؟", b: "عدالة إجرائية: معايير معلنة، تواصل مباشر، تعويض، ولا مفاجآت متكررة." }
+    );
+    CONCEPT_LAYERS[5].items.push(["إدارة التحوّل (الإنقاذ)", "أوقف النزيف ← اربح ← انمُ", "renderPmTurn()", "pm", "t_turn"]);
+    SELF_TESTS.push(["t_turn", "محاكي الإنقاذ", "القرارات المثالية تنجّي الشركة بربح، والقرارات الأولى (أ) تفلسها", () => {
+      state.pmx.turn = turnNew(); for (let i = 0; i < 10; i++) turnChoose(1); const good = state.pmx.turn; const okGood = good.fin && turnNet(good) >= 0;
+      state.pmx.turn = turnNew(); for (let i = 0; i < 10; i++) turnChoose(0); const bad = state.pmx.turn;
+      return okGood && (bad.dead || turnScore(bad) < turnScore(good) - 30);
+    }]);
 
     // =========================================================================
     // 10. التنقل والتحديث الشامل ومؤقت مَقسوم الحي
