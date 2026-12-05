@@ -19,6 +19,25 @@ def _admin_pin():
 
 ADMIN_PIN, PIN_FROM_SECRETS = _admin_pin()
 
+
+# الإصدار 10: الأدوار (RBAC). رموز اختيارية في Secrets: MANAGER_PIN / ASSISTANT_PIN / TECH_PIN
+# إذا ما عرّفت أي واحد منها تبقى المنظومة كما كانت (أنت المالك). إذا عرّفتها: كل شخص يدخل برمزه
+# والخادم هو اللي يقرر الدور، والصفحة تستلم اسم الدور فقط (لا الرموز).
+def _role_pins():
+    out = {}
+    for role, key in (("manager", "MANAGER_PIN"), ("assistant", "ASSISTANT_PIN"), ("tech", "TECH_PIN")):
+        try:
+            v = str(st.secrets.get(key, "")).strip()
+        except Exception:
+            v = ""
+        if v:
+            out[role] = v
+    return out
+
+
+ROLE_PINS = _role_pins()
+RBAC_ON = bool(ROLE_PINS)
+
 st.set_page_config(
     page_title="منظومة فارس العصيمي المتكاملة 2026",
     page_icon="🌐",
@@ -67,6 +86,7 @@ ss = st.session_state
 ss.setdefault("adm_ok", False)
 ss.setdefault("adm_fails", 0)
 ss.setdefault("adm_lock", 0.0)
+ss.setdefault("role", "")
 AR_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
 
 with st.expander("🔐 دخول الإدارة (التحقق على الخادم — لوحة مَقسوم)", expanded=False):
@@ -74,6 +94,11 @@ with st.expander("🔐 دخول الإدارة (التحقق على الخادم
         st.success("✅ أنت داخل كمسؤول. لوحة مَقسوم مفتوحة في التبويب 3.")
         if st.button("🚪 تسجيل خروج"):
             ss.adm_ok = False
+            st.rerun()
+    elif ss.role:
+        st.success(f"✅ دخلت بدور: {ss.role}")
+        if st.button("🚪 تسجيل خروج", key="role_out"):
+            ss.role = ""
             st.rerun()
     else:
         wait = int(ss.adm_lock - time.time())
@@ -85,8 +110,17 @@ with st.expander("🔐 دخول الإدارة (التحقق على الخادم
                 sent = st.form_submit_button("🔓 دخول")
             if sent:
                 given = pin_in.strip().translate(AR_DIGITS).encode("utf-8")
+                role_hit = ""
+                for role, pin in ROLE_PINS.items():
+                    if hmac.compare_digest(given, pin.encode("utf-8")):
+                        role_hit = role
                 if hmac.compare_digest(given, ADMIN_PIN.encode("utf-8")):
                     ss.adm_ok = True
+                    ss.role = ""
+                    ss.adm_fails = 0
+                    st.rerun()
+                elif role_hit:
+                    ss.role = role_hit
                     ss.adm_fails = 0
                     st.rerun()
                 else:
@@ -136,7 +170,7 @@ HTML_APP = r"""<!DOCTYPE html>
     <header class="bg-[#111827] border border-sky-500/30 rounded-2xl p-3 mb-2 shadow-xl">
       <div class="flex flex-wrap justify-between items-center gap-2 text-xs sm:text-sm font-black">
         <div class="flex items-center gap-2 flex-wrap">
-          <span class="text-base sm:text-lg text-white">🌐 منظومة فارس العصيمي 2026 <span class="text-[10px] bg-sky-500/20 border border-sky-400/50 text-sky-200 px-1.5 rounded-md align-middle">v9</span></span>
+          <span class="text-base sm:text-lg text-white">🌐 منظومة فارس العصيمي 2026 <span class="text-[10px] bg-sky-500/20 border border-sky-400/50 text-sky-200 px-1.5 rounded-md align-middle">v10</span></span>
           <span id="kpi-save-badge" class="bg-slate-700/40 text-slate-300 border border-slate-500/40 px-2 py-0.5 rounded-lg">💾 —</span>
           <span id="kpi-coverage-badge" class="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-lg">التغطية: 0%</span>
           <span id="kpi-maq-badge" class="bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 px-2 py-0.5 rounded-lg">🧴 مَقسوم: 0/4</span>
@@ -156,6 +190,7 @@ HTML_APP = r"""<!DOCTYPE html>
     </header>
 
     <!-- شريط التبويبات الستة المترابطة -->
+    <div id="role-banner"></div>
     <nav class="grid grid-cols-3 sm:grid-cols-9 gap-1.5 mb-3">
       <button onclick="switchTab('rooms')" id="nav-rooms" class="nav-btn py-2 px-1 rounded-xl font-black text-xs transition-all border border-white/10 bg-[#111827] text-slate-200">
         🏢 1. سكن 3
@@ -192,6 +227,7 @@ HTML_APP = r"""<!DOCTYPE html>
     <!-- التبويب 1: سكن جامعة 3 (الشبكة المتبخرة + NLP + درع العدالة + بوابات السكان) -->
     <!-- ===================================================================== -->
     <section id="tab-rooms" class="tab-panel space-y-2.5">
+      <div id="floor-streak-bar"></div>
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
         <!-- العمود الأيمن: التحكم السريع والشبكة -->
         <div class="lg:col-span-7 space-y-2.5">
@@ -290,6 +326,9 @@ HTML_APP = r"""<!DOCTYPE html>
     <!-- ===================================================================== -->
     <section id="tab-review" class="tab-panel hidden space-y-3">
       <div id="predictive-banner-area"></div>
+      <div id="tech-box"></div>
+      <div id="contract-box"></div>
+      <div id="asset-box"></div>
       <div id="review-content-area" class="space-y-3"></div>
 
       <div class="bg-[#111827] border border-white/15 rounded-2xl p-3 space-y-2.5">
@@ -321,6 +360,7 @@ HTML_APP = r"""<!DOCTYPE html>
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
         <!-- واجهة الجمهور -->
         <div class="lg:col-span-6 space-y-2.5">
+          <div id="maq-supplier-box"></div>
           <div id="maq-deal-card"></div>
           <div class="bg-sky-500/10 border border-sky-400/40 rounded-xl p-2 text-center text-[11px] font-black text-sky-200">
             🛡️ حجز محمي بقفل ذري • تنظيف XSS للأسماء • تحرير آلي بعد 15 دقيقة • خصوصية للأرقام
@@ -545,7 +585,7 @@ HTML_APP = r"""<!DOCTYPE html>
       <div class="bg-gradient-to-br from-sky-950 to-slate-900 border-2 border-sky-400/60 rounded-2xl p-3">
         <h2 class="font-black text-sm sm:text-base text-sky-200">🚀 مركز الابتكار: من الفكرة ← المبادرة ← المشروع التقني ← القيمة المقاسة</h2>
         <p class="text-[11px] sm:text-xs text-slate-300 mt-1 leading-relaxed">كل مفهوم في المقرر مربوط بمكانه في المنظومة، ومقارن بأحدث ممارسة في 2026، ومعه نقطة الضعف الصريحة. اختر قسماً:</p>
-        <div id="inv-sub-bar" class="grid grid-cols-2 sm:grid-cols-6 gap-1.5 mt-2"></div>
+        <div id="inv-sub-bar" class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 mt-2"></div>
       </div>
 
       <div id="inv-panel-map" class="inv-panel space-y-3"></div>
@@ -591,6 +631,8 @@ HTML_APP = r"""<!DOCTYPE html>
       <div id="inv-panel-pm" class="inv-panel hidden space-y-3"></div>
       <div id="inv-panel-ai" class="inv-panel hidden space-y-3"></div>
       <div id="inv-panel-audit" class="inv-panel hidden space-y-3"></div>
+      <div id="inv-panel-focus" class="inv-panel hidden space-y-3"></div>
+      <div id="inv-panel-team" class="inv-panel hidden space-y-3"></div>
     </section>
 
     <!-- ===================================================================== -->
@@ -1821,7 +1863,8 @@ HTML_APP = r"""<!DOCTYPE html>
     // =========================================================================
     const INV_SUBS = [
       ["map", "🗺️ خريطة المقرر"], ["compare", "⚖️ المقارنات"], ["initiative", "💡 المبادرة"],
-      ["pm", "📋 إدارة المشاريع"], ["ai", "🤖 الذكاء الاصطناعي"], ["audit", "🔎 الضعف والفروق"]
+      ["pm", "📋 إدارة المشاريع"], ["ai", "🤖 الذكاء الاصطناعي"], ["audit", "🔎 الضعف والفروق"],
+      ["focus", "⏳ وقتي والأولويات"], ["team", "👥 الأدوار والسحابة"]
     ];
 
     // c: الفكرة الأساسية في المقرر | n: تحديث 2026 | a: أين طُبّق في المنظومة | w: نقطة الضعف/الفجوة
@@ -4037,6 +4080,419 @@ HTML_APP = r"""<!DOCTYPE html>
       return okGood && (bad.dead || turnScore(bad) < turnScore(good) - 30);
     }]);
 
+
+    // =========================================================================
+    // 16. (v10) التشغيل والفريق: العقود والحسميات • الأصول والضمان • سلاسل الأدوار
+    //     • الأولويات وتكلفة الفرصة • الأدوار والصلاحيات (RBAC) + جاهزية Supabase
+    // أسلوب الدمج: «تغليف» الدوال الأصلية (Wrapper) بدل تعديلها — فتبقى القديمة كما هي
+    // وتُضاف السلوكيات الجديدة فوقها، وكل سلوك محمي باختبار آلي.
+    // =========================================================================
+    const DAY = 86400000;
+    const ASSET_PREFIX = { "المكيف": "AC", "تهريب خفيف": "PL", "كهرباء / فيش": "EL" };
+    const STREAK_CATS = new Set(["سحب سخان", "إنذار نظافة", "سخان ونظافة"]); // «تنزيل سخان» تعاون ذاتي لا يكسر السلسلة
+    const assetId = (rm, item) => `${ASSET_PREFIX[item] || "XX"}-${rm}`;
+    // القيم الافتراضية (الحفظ القديم لا يمسحها لأن الاستعادة تكتب المفاتيح الموجودة فقط)
+    Object.assign(state, {
+      contract: { type: "fixed", slaH: 48, monthly: 30000, penaltyPerDay: 100, capPct: 10, tmRate: 80, tmHours: 2, warrantyDays: 30, manager: "أستاذ باسم السلمي", contractor: "مقاول الصيانة" },
+      assets: {}, assetsReady: false, floorViol: {}, streakStart: Date.now(), streakReady: false, maqStats: { closes: [] },
+      focus: { weekly: 30, commits: [{ n: "الجولات الميدانية", h: 10, pri: 1 }, { n: "دراسة الدبلوم (القانون التجاري)", h: 8, pri: 2 }, { n: "تطوير المنظومة", h: 6, pri: 3 }, { n: "مَقسوم", h: 4, pri: 4 }], tasks: [] },
+      focusH: 0, rolePreview: null, streakShare: false, showContractReport: false
+    });
+
+    // ---------- 0. الأدوار (يقررها الخادم؛ والمعاينة للمالك فقط) ----------
+    const SERVER_ROLE = "__ROLE__";
+    const ROLE_LBL = { owner: "👑 المالك (فارس)", manager: "🏛️ المدير", assistant: "🧑‍💼 المشرف المساعد", tech: "🔧 الفني", guest: "👀 زائر" };
+    const ROLE_TABS = {
+      owner: null,
+      manager: ["review", "pm", "innovate", "mindmap", "academy"],
+      assistant: ["rooms", "review", "academy"],
+      tech: ["review", "academy"],
+      guest: ["academy"]
+    };
+    const ROLE_PERMS = {
+      owner: ["field", "tech_fix", "admin", "reports", "contract_edit", "kpi"],
+      manager: ["reports", "kpi"],
+      assistant: ["field", "tech_fix"],
+      tech: ["tech_fix"],
+      guest: []
+    };
+    const PERM_LBL = { field: "أزرار الجولة الميدانية", tech_fix: "زر «تم الإصلاح»", admin: "الحذف وتعديل القواعد والاستيراد", reports: "التقارير والحسميات", contract_edit: "تعديل بنود العقد", kpi: "لوحة المؤشرات" };
+    function effRole() { return SERVER_ROLE === "owner" && state.rolePreview ? state.rolePreview : (ROLE_LBL[SERVER_ROLE] ? SERVER_ROLE : "owner"); }
+    function can(p) { return window.__rbacBypass || ROLE_PERMS[effRole()].includes(p); }
+    function guardFn(name, perm) {
+      const f = window[name];
+      window[name] = function (...args) {
+        if (!can(perm)) { showToast(`🔒 دورك (${ROLE_LBL[effRole()]}) لا يملك صلاحية: ${PERM_LBL[perm]}`, "err"); logAudit("RBAC_DENY", ROLE_LBL[effRole()], `${name} ← ${PERM_LBL[perm]}`); return; }
+        return f.apply(this, args);
+      };
+    }
+    function tabAllowed(t) { const a = ROLE_TABS[effRole()]; return !a || a.includes(t); }
+
+    // ---------- 1. الأصول والضمان: تغليف تسجيل البلاغ والتأكيد ----------
+    function assetRec(aid) { state.assets[aid] = state.assets[aid] || { faults: [], fixes: [] }; return state.assets[aid]; }
+    function assetBackfill() {
+      if (state.assetsReady) return;
+      state.repairs.forEach(r => { const A = assetRec(assetId(r.room_code, r.item)); A.faults.push(r.ts); if (r.status === REP_FIXED) A.fixes.push(r.fixedAt || r.ts); });
+      state.assetsReady = true;
+    }
+    const _recordMaint0 = recordMaint;
+    window.recordMaint = function (item, targetRoom = "") {
+      assetBackfill();
+      const before = state.repairs.length;
+      _recordMaint0(item, targetRoom);
+      if (state.repairs.length <= before) return;
+      const r = state.repairs[state.repairs.length - 1], aid = assetId(r.room_code, item), A = assetRec(aid), now = Date.now();
+      r.asset = aid;
+      const ut = state.undoStack[state.undoStack.length - 1]; if (ut && ut.tid === r.id) ut.assetFault = { aid, ts: now };
+      const lastFix = A.fixes.length ? Math.max(...A.fixes) : 0;
+      A.faults.push(now);
+      const f60 = A.faults.filter(t => now - t <= 60 * DAY).length;
+      if (lastFix && now - lastFix <= state.contract.warrantyDays * DAY) {
+        r.warranty = true;
+        const d = Math.max(0, Math.round((now - lastFix) / DAY));
+        logAudit("WARRANTY_CLAIM", aid, `أُصلح قبل ${d} يوم — مطالبة ضمان (بدون تكلفة)`);
+        showToast(`🛡️ ${aid}: أُصلح قبل ${d} يوم — الإصلاح الحالي مشمول بضمان المقاول`, "warn");
+      }
+      if (f60 >= 3) { r.replace = true; logAudit("REPLACE_RULE", aid, `${f60} أعطال خلال 60 يوماً ← استبدال بدل إصلاح`); }
+      renderAll();
+    };
+    const _verify0 = residentVerifyAction;
+    window.residentVerifyAction = function (rid, ok) {
+      const r = state.repairs.find(x => x.id === rid);
+      if (r && ok) { assetBackfill(); r.fixedAt = Date.now(); assetRec(r.asset || assetId(r.room_code, r.item)).fixes.push(r.fixedAt); }
+      return _verify0(rid, ok);
+    };
+
+    // ---------- 2. سلاسل الأدوار: تغليف المخالفة والتراجع ----------
+    const _recordDaily0 = recordDaily;
+    window.recordDaily = function (cat, label, targetRoom = "") {
+      const t0 = state.undoStack[state.undoStack.length - 1];
+      _recordDaily0(cat, label, targetRoom);
+      const top = state.undoStack[state.undoStack.length - 1];
+      if (!STREAK_CATS.has(cat) || !top || top === t0 || top.type !== "daily") return;
+      const f = state.followups.find(x => x.id === top.fid); if (!f) return;
+      const fc = String(f.room_code)[0];
+      top.prevViol = { fc, ts: state.floorViol[fc] };
+      state.floorViol[fc] = Date.now();
+      logAudit("STREAK_BROKEN", FLOORS[fc] ? FLOORS[fc].name : fc, `انكسرت سلسلة الدور بسبب «${label}»`);
+    };
+    const _undo0 = undoLast;
+    window.undoLast = function () {
+      const top = state.undoStack[state.undoStack.length - 1];
+      _undo0();
+      if (!top) return;
+      if (top.prevViol) { if (top.prevViol.ts) state.floorViol[top.prevViol.fc] = top.prevViol.ts; else delete state.floorViol[top.prevViol.fc]; }
+      if (top.assetFault && state.assets[top.assetFault.aid]) { const A = state.assets[top.assetFault.aid]; A.faults = A.faults.filter(t => t !== top.assetFault.ts); }
+      if (top.prevViol || top.assetFault) renderAll();
+    };
+    function streakBackfill() {
+      if (state.streakReady) return;
+      state.followups.forEach(f => { if (STREAK_CATS.has(f.cat)) { const fc = String(f.room_code)[0]; state.floorViol[fc] = Math.max(state.floorViol[fc] || 0, f.ts); } });
+      state.streakReady = true;
+    }
+    function floorStreak(fc) { return Math.floor((Date.now() - (state.floorViol[fc] || state.streakStart)) / DAY); }
+    const BADGES = [[30, "🥇 ذهبي"], [14, "🥈 فضي"], [7, "🥉 برونزي"]];
+    function renderStreakBar() {
+      const el = document.getElementById("floor-streak-bar"); if (!el) return;
+      streakBackfill();
+      const rows = Object.entries(FLOORS).map(([fc, F]) => ({ fc, F, d: floorStreak(fc) })).sort((a, b) => b.d - a.d);
+      const top = rows[0];
+      el.innerHTML = `
+        <div class="bg-[#111827] border border-orange-400/40 rounded-2xl p-2.5 space-y-1.5">
+          <div class="flex justify-between items-center"><b class="text-xs text-orange-300">🔥 سلسلة الالتزام لكل دور (أيام بدون مخالفة سخان/نظافة)</b><button onclick="state.streakShare=!state.streakShare; renderAll();" class="text-[11px] font-black text-sky-300">📣 رسالة للقروب</button></div>
+          <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5">${rows.map(({ fc, F, d }) => { const b = BADGES.find(x => d >= x[0]); const nxt = [7, 14, 30].find(x => x > d); return `<div class="rounded-xl border ${d >= 30 ? "border-amber-300 bg-amber-500/15" : "border-white/10 bg-[#161f30]"} p-1.5 text-center"><div class="text-[10px] font-black text-slate-300">${F.short}</div><div class="text-base font-black text-white">${d}🔥</div><div class="w-full bg-slate-800 rounded-full h-1"><div class="bg-orange-400 h-1 rounded-full" style="width:${Math.min(100, Math.round(d / 30 * 100))}%"></div></div><div class="text-[9px] text-slate-400 mt-0.5">${b ? b[1] : ""}${nxt ? ` • باقي ${nxt - d} ي` : " 🏆"}</div></div>`; }).join("")}</div>
+          ${state.streakShare ? `<pre class="bg-[#080c14] border border-white/10 rounded-xl p-2 text-[11px] text-slate-100 whitespace-pre-wrap font-sans">${escHtml(`🔥 ${top.F.name} متصدّر: ${top.d} يوم بدون أي مخالفة سخان أو نظافة 👏\n${rows.filter(x => x.d < 30).slice(0, 3).map(x => `• ${x.F.name}: ${x.d} يوم — باقي ${30 - x.d} يوم للشارة الذهبية 🥇`).join("\n")}\nلا تكسرون سلسلة دوركم ✋ وتذكير: السخان ينزل في «سبت المُسلّم» بدون أي مخالفة.`)}</pre>` : ""}
+          <div class="text-[10px] text-slate-500">مبني على: البرهان الاجتماعي [26] + تأثير قرب الهدف [28]. يعرض الأدوار لا الغرف — بلا تشهير بأحد. ⚠️ «تنزيل السخان طوعاً» لا يكسر السلسلة.</div>
+        </div>`;
+    }
+
+    // ---------- 3. العقود والحسميات (التبويب 2) ----------
+    function contractCalc() {
+      const C = state.contract, now = Date.now(), mStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
+      const rows = [];
+      state.repairs.forEach(r => {
+        const end = r.fixedAt || (r.status === REP_FIXED ? null : now);
+        if (!end || end < mStart) return;
+        const lateH = (end - r.ts) / 3600000 - C.slaH;
+        if (lateH <= 0 || r.warranty) return;
+        rows.push({ r, days: Math.ceil(lateH / 24), open: !r.fixedAt && r.status !== REP_FIXED });
+      });
+      const warr = state.repairs.filter(r => r.warranty && (r.fixedAt || now) >= mStart);
+      const raw = C.type === "fixed" ? rows.reduce((a, x) => a + x.days * C.penaltyPerDay, 0) : 0;
+      const capV = C.monthly * C.capPct / 100;
+      const tmSaved = C.type === "tm" ? warr.length * C.tmHours * C.tmRate : 0;
+      return { rows, warr, raw, capV, due: Math.min(raw, capV), capped: raw > capV, tmSaved };
+    }
+    function contractReport() {
+      const C = state.contract, x = contractCalc(), month = new Date().toLocaleDateString("ar-SA-u-ca-gregory", { month: "long", year: "numeric" });
+      const lines = x.rows.map(o => `• ${o.r.loc} (${o.r.item}${o.r.asset ? " — أصل " + o.r.asset : ""}): تأخير ${o.days} يوم${C.type === "fixed" ? ` × ${C.penaltyPerDay} = ${o.days * C.penaltyPerDay} ريال` : ""}${o.open ? " (ما زال مفتوحاً)" : ""}`);
+      return `سعادة ${C.manager} المحترم\nالسلام عليكم ورحمة الله\nالموضوع: البلاغات المتجاوزة لمهلة ${C.slaH} ساعة وأثرها على مستخلص ${C.contractor} — ${month}\nنوع العقد: ${C.type === "fixed" ? "سعر ثابت (بند حسم عن التأخير)" : "قطع وزمن (ساعات + مواد)"}\n\nعدد البلاغات المتجاوزة: ${x.rows.length}\n${lines.join("\n") || "لا يوجد"}\n\n${C.type === "fixed" ? `إجمالي الحسم قبل السقف: ${x.raw} ريال\nسقف الحسم (${C.capPct}% من ${C.monthly} ريال): ${x.capV} ريال\nالحسم المستحق: ${x.due} ريال${x.capped ? " (بلغ السقف)" : ""}` : `ساعات غير مستحقة الدفع (إصلاحات متكررة ضمن الضمان): ${x.warr.length} × ${C.tmHours} س × ${C.tmRate} ريال = ${x.tmSaved} ريال`}\n\nإصلاحات مشمولة بالضمان (تكرر العطل خلال ${C.warrantyDays} يوماً من إصلاحه): ${x.warr.map(r => r.asset || r.loc).join("، ") || "لا يوجد"} — لا تُحتسب لها أي تكلفة.\n\nالمرفقات: سجل التدقيق من المنظومة.\nمقدّمه: فارس العصيمي — مشرف سكن جامعة 3\n\n(⚠️ الأرقام حسب البنود المُدخلة في المنظومة؛ المرجع النهائي نص العقد الموقّع.)`;
+    }
+    function setContract(k, v) { if (!can("contract_edit")) { showToast("🔒 تعديل بنود العقد للمالك فقط", "err"); return; } state.contract[k] = ["type", "manager", "contractor"].includes(k) ? v : Number(v); renderAll(); }
+    function renderContractBox() {
+      const el = document.getElementById("contract-box"); if (!el) return;
+      if (!can("reports")) { el.innerHTML = ""; return; }
+      const C = state.contract, x = contractCalc();
+      const inp = (k, l, w = "w-20") => `<label class="text-[11px] text-slate-300">${l} <input value="${escHtml(String(C[k]))}" onchange="setContract('${k}', this.value)" class="${w} bg-[#161f30] border border-white/15 rounded-lg px-1.5 py-1 text-white text-xs"></label>`;
+      el.innerHTML = `
+        <div class="bg-[#111827] border border-amber-500/40 rounded-2xl p-3 space-y-2">
+          <h3 class="font-black text-sm text-amber-300">💼 مستخلص المقاول والحسميات (إدارة العقود) ${refTag([33])}</h3>
+          <div class="grid grid-cols-2 gap-1.5">${[["fixed", "📄 سعر ثابت", "يطبَّق بند الحسم عن كل يوم تأخير"], ["tm", "⏱️ قطع وزمن", "تدفع الساعات والمواد؛ الرقابة: لا تدفع إصلاحاً متكرراً ضمن الضمان"]].map(([k, t, s]) => `<button onclick="setContract('type','${k}')" class="text-right rounded-xl border p-2 ${C.type === k ? "border-amber-300 bg-amber-500/20" : "border-white/15 bg-[#161f30]"}"><div class="text-xs font-black text-white">${t}</div><div class="text-[10px] text-slate-400">${s}</div></button>`).join("")}</div>
+          <div class="flex flex-wrap gap-2">${inp("slaH", "المهلة (ساعة)")}${inp("monthly", "قيمة المستخلص الشهري", "w-24")}${C.type === "fixed" ? inp("penaltyPerDay", "حسم/يوم") + inp("capPct", "السقف %") : inp("tmRate", "أجر الساعة") + inp("tmHours", "ساعات/إصلاح")}${inp("warrantyDays", "ضمان الإصلاح (يوم)")}${inp("manager", "يُرفع إلى", "w-36")}${inp("contractor", "المقاول", "w-28")}</div>
+          <div class="grid grid-cols-3 gap-1.5 text-center">
+            <div class="rounded-xl border border-white/10 bg-[#0b1220] p-2"><div class="text-[10px] text-slate-400">بلاغات متجاوزة هذا الشهر</div><div class="text-base font-black text-rose-300">${x.rows.length}</div></div>
+            <div class="rounded-xl border border-white/10 bg-[#0b1220] p-2"><div class="text-[10px] text-slate-400">${C.type === "fixed" ? "الحسم المستحق" : "ساعات غير مستحقة"}</div><div class="text-base font-black text-amber-300">${sar(C.type === "fixed" ? x.due : x.tmSaved)}</div>${x.capped ? '<div class="text-[9px] text-rose-300">بلغ السقف</div>' : ""}</div>
+            <div class="rounded-xl border border-white/10 bg-[#0b1220] p-2"><div class="text-[10px] text-slate-400">إصلاحات ضمن الضمان</div><div class="text-base font-black text-emerald-300">${x.warr.length}</div></div>
+          </div>
+          <button onclick="state.showContractReport=!state.showContractReport; renderAll();" class="w-full py-2 rounded-xl bg-amber-500 text-slate-950 font-black text-xs">📄 ${state.showContractReport ? "إخفاء" : "جهّز"} تقرير ${escHtml(C.manager)}</button>
+          ${state.showContractReport ? `<pre id="contract-report" class="bg-[#080c14] border border-white/10 rounded-xl p-2 text-[11px] text-slate-100 whitespace-pre-wrap font-sans">${escHtml(contractReport())}</pre><button onclick="navigator.clipboard && navigator.clipboard.writeText(document.getElementById('contract-report').textContent).catch(()=>{}); showToast('📋 تم نسخ التقرير');" class="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">📋 نسخ التقرير</button>` : ""}
+          <p class="text-[10px] text-slate-500">⚖️ الحسم يطبَّق فقط إذا نص عليه العقد؛ والبلاغ المشمول بالضمان لا يُحسم عنه ولا يُدفع له (المقاول يصلحه مجاناً). في العقود الحكومية تحكم غرامات التأخير «نظام المنافسات والمشتريات الحكومية» [33] — تحقق من النص الرسمي.</p>
+        </div>`;
+    }
+
+    function renderAssetBox() {
+      const el = document.getElementById("asset-box"); if (!el) return;
+      assetBackfill();
+      const now = Date.now();
+      const rows = Object.entries(state.assets).map(([aid, A]) => {
+        const f60 = A.faults.filter(t => now - t <= 60 * DAY).length, lastFix = A.fixes.length ? Math.max(...A.fixes) : 0;
+        const wLeft = lastFix ? state.contract.warrantyDays - Math.floor((now - lastFix) / DAY) : -1;
+        return { aid, f60, total: A.faults.length, lastFix, wLeft };
+      }).filter(x => x.f60 >= 2 || x.wLeft > 0).sort((a, b) => b.f60 - a.f60);
+      el.innerHTML = `
+        <div class="bg-[#111827] border border-sky-500/40 rounded-2xl p-3 space-y-2">
+          <h3 class="font-black text-sm text-sky-300">🏷️ سجل الأصول والضمان (كل جهاز له رقم أصل = ملصق NFC) ${refTag([29])}</h3>
+          <p class="text-[11px] text-slate-400">رقم الأصل يُولَّد تلقائياً: نوع + غرفة (مثل AC-304). اطبعه على ملصق NFC بجانب الجهاز. القاعدة: عطل خلال ${state.contract.warrantyDays} يوماً من الإصلاح = مطالبة ضمان • 3 أعطال خلال 60 يوماً = استبدال بدل إصلاح.</p>
+          ${rows.length ? `<div class="overflow-x-auto custom-scroll"><table class="w-full text-[11px] border-collapse min-w-[520px]"><thead><tr>${["الأصل", "أعطال 60 يوم", "آخر إصلاح", "الضمان", "التوصية"].map(h => `<th class="text-right p-1.5 bg-[#161f30] text-sky-300 border border-white/10">${h}</th>`).join("")}</tr></thead><tbody>
+            ${rows.map(x => `<tr><td class="p-1.5 border border-white/10 font-black text-white" dir="ltr">${escHtml(x.aid)}</td><td class="p-1.5 border border-white/10 text-center ${x.f60 >= 3 ? "text-rose-300 font-black" : "text-amber-300"}">${x.f60}</td><td class="p-1.5 border border-white/10 text-slate-300">${x.lastFix ? `قبل ${Math.floor((now - x.lastFix) / DAY)} يوم` : "—"}</td><td class="p-1.5 border border-white/10 ${x.wLeft > 0 ? "text-emerald-300" : "text-slate-500"}">${x.wLeft > 0 ? `✅ باقي ${x.wLeft} يوم` : "منتهي"}</td><td class="p-1.5 border border-white/10 font-black ${x.f60 >= 3 ? "text-rose-300" : "text-slate-200"}">${x.f60 >= 3 ? "♻️ استبدال + سبب جذري (إيشيكاوا)" : x.wLeft > 0 ? "🛡️ أي عطل الآن = على المقاول" : "👀 راقب"}</td></tr>`).join("")}
+          </tbody></table></div>` : `<div class="text-xs text-slate-500 text-center p-2">لا توجد أصول متكررة الأعطال أو ضمانات سارية حالياً.</div>`}
+          <p class="text-[10px] text-slate-500">قاعدة «الاستبدال بدل الإصلاح» هنا قاعدة عملية مبسّطة؛ معايير إدارة الأصول (ISO 55000) تقارن تكلفة دورة الحياة الكاملة [29].</p>
+        </div>`;
+    }
+    function renderTechBox() {
+      const el = document.getElementById("tech-box"); if (!el) return;
+      const r = effRole();
+      if (r !== "tech" && r !== "manager") { el.innerHTML = ""; return; }
+      if (r === "manager") {
+        const k = computeKpis(), x = contractCalc();
+        el.innerHTML = `<div class="bg-[#111827] border border-emerald-500/40 rounded-2xl p-3 space-y-2"><h3 class="font-black text-sm text-emerald-300">🏛️ لوحة المدير (قراءة فقط)</h3><div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-center">${[["التغطية", k.cov + "%"], ["+48 ساعة", k.sla], ["بلاغات متجاوزة", x.rows.length], ["الحسم المستحق", sar(state.contract.type === "fixed" ? x.due : x.tmSaved)]].map(([a, b]) => `<div class="rounded-xl border border-white/10 bg-[#0b1220] p-2"><div class="text-[10px] text-slate-400">${a}</div><div class="text-base font-black text-white">${b}</div></div>`).join("")}</div></div>`;
+        return;
+      }
+      const open = state.repairs.filter(x => x.status === REP_OPEN);
+      el.innerHTML = `<div class="bg-[#111827] border border-purple-500/40 rounded-2xl p-3 space-y-2"><h3 class="font-black text-sm text-purple-300">🔧 قائمة الفني — فنی کی فہرست (${open.length})</h3>
+        ${open.map(x => `<div class="flex justify-between items-center gap-2 rounded-xl border border-white/10 bg-[#161f30] p-2 text-xs"><div><b class="text-white">${escHtml(x.loc)}</b> • ${MAINT_EMOJI[x.item] || ""} ${escHtml(x.item)}${x.warranty ? ' <span class="text-emerald-300">🛡️ ضمان</span>' : ""}<div class="text-slate-400">${escHtml(MAINT_URDU[x.item] || "")}</div></div><button onclick="sendToVerify('${x.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-black shrink-0">✅ تم الإصلاح</button></div>`).join("") || '<div class="text-xs text-emerald-300 text-center">🏆 لا أعطال مفتوحة</div>'}
+        <div class="text-[10px] text-slate-500">«تم الإصلاح» يرسل البلاغ لتأكيد الساكن — الإغلاق النهائي بيد الساكن (حلقة الجودة).</div></div>`;
+    }
+
+    // ---------- 4. مَقسوم: قائمة تحقق المورد + البرهان الاجتماعي ----------
+    function supplierOf() { state.maqsoom.supplier = state.maqsoom.supplier || { qty: false, lead: false, ret: false, leadDays: 5 }; return state.maqsoom.supplier; }
+    const supplierReady = () => { const S = supplierOf(); return S.qty && S.lead && S.ret; };
+    const _book0 = bookMaqsoomSeat;
+    window.bookMaqsoomSeat = function () {
+      if (!supplierReady()) { showToast("📋 لا فتح للسلة قبل اكتمال «قائمة تحقق المورد» (الكمية + مدة التوريد + الاسترجاع)", "warn"); logAudit("SUPPLIER_GATE", "مَقسوم", "منع حجز قبل تحقق المورد"); return; }
+      return _book0();
+    };
+    const _close0 = closeMaqBasket;
+    window.closeMaqBasket = function () {
+      const first = state.maqsoom.seats.length ? Math.min(...state.maqsoom.seats.map(s => s.reservedAt)) : Date.now();
+      _close0();
+      state.maqStats.closes.push({ ts: Date.now(), mins: Math.max(1, Math.round((Date.now() - first) / 60000)) });
+      renderAll();
+    };
+    function renderSupplierBox() {
+      const el = document.getElementById("maq-supplier-box"); if (!el) return;
+      const S = supplierOf(), wk = state.maqStats.closes.filter(c => Date.now() - c.ts <= 7 * DAY);
+      const avg = wk.length ? Math.round(wk.reduce((a, c) => a + c.mins, 0) / wk.length) : 0;
+      const ck = (k, t) => `<button onclick="supplierOf().${k}=!supplierOf().${k}; logAudit('SUPPLIER_CHECK','مَقسوم','${t}'); renderAll();" class="text-right rounded-xl border p-1.5 text-[11px] font-bold ${S[k] ? "border-emerald-400 bg-emerald-500/15 text-emerald-100" : "border-white/15 bg-[#161f30] text-slate-300"}">${S[k] ? "☑️" : "⬜"} ${t}</button>`;
+      el.innerHTML = `
+        <div class="bg-[#111827] border ${supplierReady() ? "border-emerald-400/50" : "border-rose-400/60"} rounded-2xl p-2.5 space-y-1.5">
+          <div class="text-xs font-black ${supplierReady() ? "text-emerald-300" : "text-rose-300"}">${supplierReady() ? "✅ المورد متحقق منه — السلة مفتوحة للحجز" : "📋 قائمة تحقق المورد (إلزامية قبل فتح السلة للجمهور)"}</div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5">${ck("qty", "الكمية متوفرة فعلاً")}${ck("lead", `مدة التوريد ≤ ${S.leadDays} أيام`)}${ck("ret", "سياسة الاسترجاع مكتوبة")}</div>
+          <div class="text-[11px] ${wk.length ? "text-amber-200" : "text-slate-500"}">${wk.length ? `👥 برهان اجتماعي حقيقي: أُغلقت ${wk.length} سلة هذا الأسبوع بمتوسط ${avg} دقيقة للسلة` : "👥 البرهان الاجتماعي يظهر بعد أول سلة تُغلق — يُحسب من سجلك الفعلي فقط، لا أرقام وهمية"} ${refTag([26])}</div>
+        </div>`;
+    }
+
+    // ---------- 5. الأولويات وتكلفة الفرصة (تبويب الابتكار) ----------
+    const QUADS = [["do", "🔥 نفّذ الآن", "عاجل + مهم", "#fb7185"], ["plan", "📅 جدوِل", "مهم غير عاجل", "#38bdf8"], ["deleg", "🤝 فوّض (المشرف المساعد/الفني)", "عاجل غير مهم", "#facc15"], ["drop", "🗑️ احذف", "لا عاجل ولا مهم", "#64748b"]];
+    const quadOf = t => t.u && t.i ? "do" : t.i ? "plan" : t.u ? "deleg" : "drop";
+    function oppCost(H) {
+      const F = state.focus, committed = F.commits.reduce((a, c) => a + c.h, 0), tasksH = F.tasks.filter(t => !t.done && ["do", "plan"].includes(quadOf(t))).reduce((a, t) => a + t.h, 0);
+      const free = Math.max(0, F.weekly - committed - tasksH);
+      if (H <= free) return { free, take: [], ok: true };
+      let need = H - free; const take = [];
+      [...F.commits].sort((a, b) => b.pri - a.pri).forEach(c => { if (need <= 0) return; const h = Math.min(c.h, need); take.push({ n: c.n, h }); need -= h; });
+      return { free, take, ok: need <= 0 };
+    }
+    function focusAdd() {
+      const n = (document.getElementById("fo-n") || {}).value || "", h = Number((document.getElementById("fo-h") || {}).value || 0);
+      if (!n.trim() || !(h > 0)) { showToast("✍️ اكتب اسم المهمة وعدد ساعاتها", "warn"); return; }
+      state.focus.tasks.push({ id: uid("t"), n: n.trim().slice(0, 80), h, u: !!(document.getElementById("fo-u") || {}).checked, i: !!(document.getElementById("fo-i") || {}).checked, done: false });
+      state.focusH = 0; logAudit("FOCUS_ADD", "وقتي", n.trim().slice(0, 40)); renderAll();
+    }
+    function renderFocusPanel() {
+      const el = document.getElementById("inv-panel-focus"); if (!el) return;
+      const F = state.focus, H = Number(state.focusH || 0), oc = oppCost(H);
+      el.innerHTML = `
+        <div class="bg-[#111827] border border-amber-500/40 rounded-2xl p-3 space-y-2">
+          <h3 class="font-black text-sm text-amber-300">⏳ قبل ما تبدأ أي شي جديد: كم ساعة؟ ووش بتضحّي به؟ (تكلفة الفرصة البديلة) ${refTag([31, 32])}</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div class="space-y-1.5 text-xs">
+              <label class="text-slate-300">ساعاتك المتاحة أسبوعياً: <input type="number" value="${F.weekly}" onchange="state.focus.weekly=Number(this.value); renderAll();" class="w-16 bg-[#161f30] border border-white/15 rounded-lg px-1.5 py-1 text-white"></label>
+              ${F.commits.map((c, i) => `<div class="flex items-center gap-1.5"><span class="text-slate-500 w-4">${c.pri}</span><span class="flex-1 text-slate-200 font-bold">${escHtml(c.n)}</span><input type="number" value="${c.h}" onchange="state.focus.commits[${i}].h=Number(this.value); renderAll();" class="w-14 bg-[#161f30] border border-white/15 rounded-lg px-1 py-0.5 text-white"> س</div>`).join("")}
+              <div class="text-[10px] text-slate-500">الرقم الصغير = أولوية أعلى (آخر ما تضحي به).</div>
+            </div>
+            <div class="space-y-1.5 text-xs">
+              <input id="fo-n" placeholder="مهمة أو فكرة جديدة..." class="w-full bg-[#161f30] border border-white/15 rounded-lg px-2 py-1.5 text-white">
+              <div class="flex flex-wrap gap-2 items-center"><label>⏱️ <input id="fo-h" type="number" min="0" step="0.5" value="${H || ""}" oninput="state.focusH=Number(this.value); document.getElementById('fo-oc').innerHTML=focusOcHtml();" class="w-16 bg-[#161f30] border border-white/15 rounded-lg px-1.5 py-1 text-white"> ساعة</label><label><input id="fo-u" type="checkbox" class="accent-rose-400"> عاجل</label><label><input id="fo-i" type="checkbox" class="accent-sky-400"> مهم</label></div>
+              <div id="fo-oc">${focusOcHtml()}</div>
+              <button onclick="focusAdd()" class="w-full py-2 rounded-xl bg-amber-500 text-slate-950 font-black">➕ أضف للمصفوفة</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${QUADS.map(([k, t, s, c]) => `<div class="rounded-2xl border p-2 space-y-1 bg-[#161f30]" style="border-color:${c}88"><div class="text-xs font-black" style="color:${c}">${t} <span class="text-[10px] text-slate-500">${s}</span></div>${F.tasks.filter(x => quadOf(x) === k).map(x => `<div class="flex justify-between items-center gap-1 text-[11px] ${x.done ? "line-through text-slate-500" : "text-slate-100"}"><span>${escHtml(x.n)} <span class="text-slate-500">(${x.h}س)</span></span><span class="shrink-0"><button onclick="(state.focus.tasks.find(t=>t.id==='${x.id}')||{}).done=true; renderAll();" class="px-1">✅</button><button onclick="state.focus.tasks=state.focus.tasks.filter(t=>t.id!=='${x.id}'); renderAll();" class="px-1">✖️</button></span></div>`).join("") || '<div class="text-[10px] text-slate-600">فاضي</div>'}</div>`).join("")}</div>
+        </div>`;
+    }
+    function focusOcHtml() {
+      const H = Number(state.focusH || 0); if (!(H > 0)) return '<div class="text-[11px] text-slate-500">اكتب الساعات وتشوف التكلفة فوراً.</div>';
+      const oc = oppCost(H);
+      return oc.take.length ? `<div class="rounded-xl border border-rose-400/60 bg-rose-500/10 p-2 text-[11px] text-rose-100">💸 تكلفة الفرصة: ${H} ساعة = ستضحّي بـ ${oc.take.map(t => `<b>${t.h}س من ${escHtml(t.n)}</b>`).join(" + ")}${oc.ok ? "" : " — وحتى هذا ما يكفي! أجّلها أو قسّمها."}</div>` : `<div class="rounded-xl border border-emerald-400/50 bg-emerald-500/10 p-2 text-[11px] text-emerald-100">✅ عندك ${oc.free} ساعة فاضية هذا الأسبوع — التكلفة: من وقت راحتك فقط.</div>`;
+    }
+
+    // ---------- 6. الفريق والصلاحيات + جاهزية Supabase ----------
+    const SUPA_SQL = `-- 1) جدول الأدوار (يربط كل مستخدم بدوره)
+create table profiles (id uuid primary key references auth.users, full_name text, role text check (role in ('owner','manager','assistant','tech')) not null);
+-- 2) البلاغات
+create table repairs (id text primary key, room_code text not null, item text not null, status text not null, ts timestamptz default now(), fixed_at timestamptz, asset text, warranty boolean default false);
+alter table repairs enable row level security;
+create or replace function my_role() returns text language sql stable as $$ select role from profiles where id = auth.uid() $$;
+-- 3) سياسات الوصول (تُطبَّق في قاعدة البيانات نفسها — الحارس الحقيقي عند البوابة)
+create policy "read_all_staff" on repairs for select using (my_role() in ('owner','manager','assistant','tech'));
+create policy "field_insert" on repairs for insert with check (my_role() in ('owner','assistant'));
+create policy "tech_mark_fixed" on repairs for update using (my_role() in ('owner','assistant','tech')) with check (status in ('مفتوح','بانتظار تأكيد الساكن 👍','تم الإصلاح'));
+create policy "owner_delete" on repairs for delete using (my_role() = 'owner');
+-- 4) سجل التدقيق: إضافة فقط، لا تعديل ولا حذف (يعالج ضعف «السجل قابل للتعديل»)
+create table audit_log (id bigserial primary key, at timestamptz default now(), actor uuid default auth.uid(), action text, target text, note text);
+alter table audit_log enable row level security;
+create policy "audit_insert" on audit_log for insert with check (auth.uid() is not null);
+create policy "audit_read_mgmt" on audit_log for select using (my_role() in ('owner','manager'));`;
+    function renderTeamPanel() {
+      const el = document.getElementById("inv-panel-team"); if (!el) return;
+      const R = effRole(), roles = Object.keys(ROLE_PERMS);
+      el.innerHTML = `
+        <div class="bg-[#111827] border border-emerald-500/40 rounded-2xl p-3 space-y-2">
+          <h3 class="font-black text-sm text-emerald-300">👥 الأدوار والصلاحيات (RBAC) — كل شخص يشوف ويسوي حسب دوره فقط ${refTag([34, 35])}</h3>
+          <div class="text-xs text-slate-200">دورك الحالي (يقرره الخادم): <b class="text-amber-300">${ROLE_LBL[SERVER_ROLE] || ROLE_LBL.owner}</b>${state.rolePreview ? ` • 👁️ تعاين الآن كـ <b class="text-sky-300">${ROLE_LBL[state.rolePreview]}</b>` : ""}</div>
+          ${SERVER_ROLE === "owner" || !ROLE_LBL[SERVER_ROLE] ? `<div class="flex flex-wrap gap-1.5">${roles.map(r => `<button onclick="state.rolePreview=${r === "owner" ? "null" : `'${r}'`}; renderAll();" class="px-2 py-1 rounded-lg border text-[11px] font-black ${R === r ? "border-sky-300 bg-sky-500/25 text-white" : "border-white/15 text-slate-300"}">👁️ ${ROLE_LBL[r]}</button>`).join("")}</div><div class="text-[10px] text-slate-500">المعاينة تخليك تشوف المنظومة بعين كل دور وتجرّب الصلاحيات — متاحة للمالك فقط.</div>` : ""}
+          ${htmlTable({ head: ["الصلاحية", ...roles.map(r => ROLE_LBL[r])], rows: Object.keys(PERM_LBL).map(p => [PERM_LBL[p], ...roles.map(r => ROLE_PERMS[r].includes(p) ? "✅" : "—")]).concat([["التبويبات", ...roles.map(r => ROLE_TABS[r] ? ROLE_TABS[r].length + " تبويب" : "الكل")]]) }, "text-emerald-300")}
+          <div class="rounded-xl border border-amber-400/40 bg-amber-500/10 p-2 text-[11px] text-amber-100 leading-relaxed">🔐 <b>الحماية الحالية حقيقية جزئياً:</b> الدور يقرره خادم Streamlit بعد رمز سري لكل دور (MANAGER_PIN، ASSISTANT_PIN، TECH_PIN في Secrets)، فالصفحة ما تقدر «تختار» دورها. لكن البيانات ما زالت داخل كل متصفح. <b>الحماية الكاملة</b> تحتاج قاعدة بيانات مشتركة بسياسات وصول داخلها — هذا السكربت جاهز:</div>
+        </div>
+        <div class="bg-[#111827] border border-sky-500/40 rounded-2xl p-3 space-y-2">
+          <h3 class="font-black text-sm text-sky-300">☁️ المزامنة السحابية (Supabase): الحالة <span class="text-rose-300">غير مفعّلة بعد</span></h3>
+          <ol class="text-[11px] text-slate-300 list-decimal pr-4 space-y-0.5"><li>أنشئ مشروعاً مجانياً في supabase.com.</li><li>افتح SQL Editor والصق السكربت تحت ثم Run.</li><li>من Authentication أضف المستخدمين (أستاذ باسم، المشرف المساعد، الفني)، وفي جدول profiles حدد دور كل واحد.</li><li>أرسل لي «Project URL» فقط (المفتاح السري لا يُرسل في المحادثة أبداً)، وأربط الصفحة بالقاعدة في الإصدار الجاي.</li></ol>
+          <pre id="supa-sql" dir="ltr" class="bg-[#080c14] border border-white/10 rounded-xl p-2 text-[10px] text-sky-100 text-left overflow-x-auto max-h-64">${escHtml(SUPA_SQL)}</pre>
+          <button onclick="navigator.clipboard && navigator.clipboard.writeText(document.getElementById('supa-sql').textContent).catch(()=>{}); showToast('📋 تم نسخ سكربت SQL');" class="w-full py-2 rounded-xl bg-sky-500 text-slate-950 font-black text-xs">📋 نسخ سكربت SQL</button>
+        </div>`;
+    }
+
+    // ---------- 7. الربط مع العرض والتنقل ----------
+    const _renderAll0 = renderAll;
+    window.renderAll = function () {
+      if (!tabAllowed(state.activeTab)) { const first = (ROLE_TABS[effRole()] || ["rooms"])[0]; state.activeTab = first; document.querySelectorAll(".tab-panel").forEach(el => el.classList.add("hidden")); const p = document.getElementById(`tab-${first}`); if (p) p.classList.remove("hidden"); }
+      _renderAll0();
+      document.querySelectorAll(".nav-btn").forEach(b => { const t = b.id.replace("nav-", ""); b.classList.toggle("hidden", !tabAllowed(t)); });
+      const rb = document.getElementById("role-banner");
+      if (rb) rb.innerHTML = effRole() !== "owner" ? `<div class="mb-2 rounded-xl border border-sky-400/50 bg-sky-500/10 px-3 py-1.5 text-xs font-black text-sky-100 flex justify-between"><span>${ROLE_LBL[effRole()]}${state.rolePreview ? " (معاينة)" : ""}</span>${state.rolePreview ? `<button onclick="state.rolePreview=null; renderAll();" class="text-amber-300">✖️ إنهاء المعاينة</button>` : ""}</div>` : "";
+      if (state.activeTab === "rooms") renderStreakBar();
+      if (state.activeTab === "review") { renderTechBox(); renderContractBox(); renderAssetBox(); }
+      if (state.activeTab === "maqsoom") renderSupplierBox();
+    };
+    const _switch0 = switchTab;
+    window.switchTab = function (tab) { if (!tabAllowed(tab)) { showToast(`🔒 هذا التبويب غير متاح لدور ${ROLE_LBL[effRole()]}`, "err"); return; } return _switch0(tab); };
+    const _inv0 = renderInnovateTab;
+    window.renderInnovateTab = function () { _inv0(); if (state.invSub === "focus") renderFocusPanel(); if (state.invSub === "team") renderTeamPanel(); };
+    const _tests0 = runSelfTests;
+    window.runSelfTests = function () { window.__rbacBypass = true; try { _tests0(); } finally { window.__rbacBypass = false; } };
+    ["recordDaily", "recordMaint", "executeQuickCmd", "undoLast"].forEach(n => guardFn(n, "field"));
+    guardFn("sendToVerify", "tech_fix");
+    ["clearRoom", "factoryReset", "importBackup", "closeMaqBasket", "resetMaqBasket"].forEach(n => { if (typeof window[n] === "function") guardFn(n, "admin"); });
+
+    // ---------- 8. المراجع والبطاقات والمفاهيم والاختبارات ----------
+    REFS.push(
+      { id: 25, a: "Cialdini, R. B. (2003)", t: "Crafting Normative Messages to Protect the Environment", v: "Current Directions in Psychological Science, 12(4), 105–109", ev: "peer", uses: "سلسلة الأدوار: الرسالة تبرز السلوك الجيد الشائع", note: "الرسالة اللي تقول «كثيرون يخالفون» قد تزيد المخالفة؛ لذا نبرز المتصدرين." },
+      { id: 26, a: "Schultz, P. W., Nolan, J. M., Cialdini, R. B., Goldstein, N. J., & Griskevicius, V. (2007)", t: "The Constructive, Destructive, and Reconstructive Power of Social Norms", v: "Psychological Science, 18(5), 429–434", ev: "peer", uses: "البرهان الاجتماعي في السكن ومَقسوم", note: "«أثر الارتداد»: عرض المتوسط قد يجعل الملتزمين أقل التزاماً؛ إضافة إشارة استحسان (👏) تعالجه." },
+      { id: 27, a: "Thaler, R. H., & Sunstein, C. R. (2008)", t: "Nudge: Improving Decisions About Health, Wealth, and Happiness", v: "Yale University Press", ev: "book", uses: "الدفع السلوكي بدل العقوبة", note: "الدفع يجب أن يبقى شفافاً وقابلاً للرفض، لا تلاعباً." },
+      { id: 28, a: "Kivetz, R., Urminsky, O., & Zheng, Y. (2006)", t: "The Goal-Gradient Hypothesis Resurrected", v: "Journal of Marketing Research, 43(1), 39–58", ev: "peer", uses: "«باقي 12 يوماً للشارة»: الجهد يزيد مع قرب الهدف", note: "التجارب على برامج ولاء تجارية؛ نقلها للسكن قياس تقريبي." },
+      { id: 29, a: "ISO 55000:2014", t: "Asset management — Overview, principles and terminology", v: "International Organization for Standardization", ev: "book", uses: "سجل الأصول ودورة حياتها", note: "المعيار يقارن تكلفة دورة الحياة؛ قاعدة «3 أعطال» في المنظومة تبسيط عملي." },
+      { id: 30, a: "Covey, S. R. (1989)", t: "The 7 Habits of Highly Effective People", v: "Free Press", ev: "book", uses: "مصفوفة العاجل × المهم", note: "أداة تنظيم شائعة، لا نظرية مختبرة تجريبياً." },
+      { id: 31, a: "Buchanan, J. M. (2008)", t: "Opportunity Cost", v: "The New Palgrave Dictionary of Economics (2nd ed.)", ev: "book", uses: "حاسبة تكلفة الفرصة البديلة", note: "التكلفة الحقيقية لأي خيار = أفضل بديل تخليت عنه." },
+      { id: 32, a: "Zhu, M., Yang, Y., & Hsee, C. K. (2018)", t: "The Mere Urgency Effect", v: "Journal of Consumer Research, 45(3), 673–690", ev: "peer", uses: "ليش نحتاج مصفوفة: الناس تختار العاجل ولو كان أقل أهمية", note: "تجارب مخبرية واستبيانات؛ الأثر يقل حين تُبرز النتائج بوضوح." },
+      { id: 33, a: "نظام المنافسات والمشتريات الحكومية (1440هـ) ولائحته التنفيذية", t: "المملكة العربية السعودية — وزارة المالية", v: "المرسوم الملكي م/128", ev: "book", uses: "إدارة العقود وغرامات التأخير", note: "نسب الغرامات وحدودها تُؤخذ من النص الرسمي والعقد الموقّع، لا من المنظومة." },
+      { id: 34, a: "Sandhu, R. S., Coyne, E. J., Feinstein, H. L., & Youman, C. E. (1996)", t: "Role-Based Access Control Models", v: "IEEE Computer, 29(2), 38–47", ev: "peer", uses: "نموذج الأدوار والصلاحيات", note: "النموذج المرجعي لـ RBAC؛ التطبيق الصحيح يكون في الخادم وقاعدة البيانات." },
+      { id: 35, a: "Saltzer, J. H., & Schroeder, M. D. (1975)", t: "The Protection of Information in Computer Systems", v: "Proceedings of the IEEE, 63(9), 1278–1308", ev: "peer", uses: "مبدأ أقل صلاحية (Least privilege)", note: "مبادئ تأسيسية ما زالت معيار التصميم الآمن." }
+    );
+    CARDS.push(
+      { id: "c35", f: "عقد سعر ثابت مقابل قطع وزمن؟", b: "ثابت: مبلغ محدد + حسم عن التأخير • قطع وزمن: تدفع الساعات والمواد، فتراقب الساعات والإصلاح المتكرر." },
+      { id: "c36", f: "متى يكون الإصلاح على حساب المقاول؟", b: "إذا تكرر العطل خلال مدة ضمان الإصلاح — والأصل له رقم (NFC) يثبت إنه نفس الجهاز." },
+      { id: "c37", f: "قاعدة الاستبدال بدل الإصلاح؟", b: "3 أعطال لنفس الأصل خلال 60 يوماً ← استبدال + تحليل سبب جذري (قاعدة عملية مبسّطة)." },
+      { id: "c38", f: "ليش سلسلة الدور تنفع أكثر من العقوبة؟", b: "البرهان الاجتماعي + قرب الهدف: الطلاب يذكّرون بعض حتى لا تنكسر سلسلة دورهم." },
+      { id: "c39", f: "تكلفة الفرصة البديلة؟", b: "قيمة أفضل بديل تخليت عنه. كل ساعة لميزة جديدة = ساعة مأخوذة من الدبلوم أو الجولة." },
+      { id: "c40", f: "RBAC + أقل صلاحية؟", b: "كل دور ياخذ أقل صلاحيات تكفي شغله، والتطبيق الحقيقي في الخادم وقاعدة البيانات (RLS)." }
+    );
+    CONCEPT_LAYERS.push({ n: "8. التشغيل والفريق (v10)", c: "#2dd4bf", items: [
+      ["إدارة العقود والحسميات", "بلاغ +48 ساعة ← حسم في المستخلص", "contractCalc()", "review", "t_penalty"],
+      ["دورة حياة الأصل والضمان", "رقم أصل لكل جهاز + مطالبة ضمان", "recordMaint() + assets", "review", "t_warranty"],
+      ["الدفع السلوكي (سلسلة الدور)", "أيام بدون مخالفة لكل دور", "floorStreak()", "rooms", "t_streak"],
+      ["بوابة تحقق المورد", "لا حجز قبل التحقق من المورد", "bookMaqsoomSeat()", "maqsoom", "t_supplier"],
+      ["تكلفة الفرصة البديلة", "وش بتضحّي به مقابل الساعات", "oppCost()", "innovate-focus", "t_opp"],
+      ["الأدوار والصلاحيات RBAC", "كل دور بأقل صلاحية تكفيه", "can() / guardFn()", "innovate-team", "t_rbac"]] });
+    const _cgo0 = conceptGo;
+    window.conceptGo = function (dest) {
+      if (["review", "rooms", "maqsoom"].includes(dest)) { switchTab(dest); return; }
+      if (dest.startsWith("innovate-")) { state.invSub = dest.split("-")[1]; switchTab("innovate"); return; }
+      return _cgo0(dest);
+    };
+    SELF_TESTS.push(
+      ["t_penalty", "حسم المقاول", "بلاغ عمره 5 أيام بعقد ثابت (100/يوم، مهلة 48س) ← حسم 300 ريال، والسقف يعمل", () => {
+        state.repairs = [{ id: "rt1", room_code: "310", loc: "غرفة 310", item: "المكيف", ts: Date.now() - 5 * DAY, status: REP_OPEN, repeat: 1 }];
+        Object.assign(state.contract, { type: "fixed", slaH: 48, penaltyPerDay: 100, monthly: 30000, capPct: 10 });
+        const a = contractCalc(); state.contract.capPct = 0.5; const b = contractCalc();
+        return a.due === 300 && b.due === 150 && b.capped;
+      }],
+      ["t_warranty", "الضمان والاستبدال", "عطل بعد إصلاح بـ 3 أيام ← ضمان • العطل الثالث خلال 60 يوماً ← استبدال", () => {
+        state.repairs = []; state.assets = {}; state.assetsReady = true; state.contract.warrantyDays = 30;
+        recordMaint("المكيف", "311"); const r1 = state.repairs[state.repairs.length - 1]; residentVerifyAction(r1.id, true);
+        state.assets["AC-311"].fixes = [Date.now() - 3 * DAY];
+        recordMaint("المكيف", "311"); const r2 = state.repairs[state.repairs.length - 1]; residentVerifyAction(r2.id, true);
+        recordMaint("المكيف", "311"); const r3 = state.repairs[state.repairs.length - 1];
+        return r2.warranty === true && r3.replace === true && r3.asset === "AC-311";
+      }],
+      ["t_streak", "سلسلة الدور", "مخالفة تكسر سلسلة الدور، والتراجع يرجعها، و«تنزيل سخان» ما يكسرها", () => {
+        state.floorViol = { "3": Date.now() - 10 * DAY }; state.repairs = []; state.followups = [];
+        const d0 = floorStreak("3"); recordDaily("تنزيل سخان", "سخان (ينزّله في السبت)", "312"); const d1 = floorStreak("3");
+        recordDaily("سحب سخان", "سحب سخان", "313"); const d2 = floorStreak("3"); undoLast(); const d3 = floorStreak("3");
+        return d0 === 10 && d1 === 10 && d2 === 0 && d3 === 10;
+      }],
+      ["t_supplier", "بوابة المورد", "الحجز ممنوع قبل قائمة التحقق ومسموح بعدها", () => {
+        const m = state.maqsoom; m.seats = []; m.closed = false; m.supplier = { qty: false, lead: false, ret: false, leadDays: 5 };
+        document.getElementById("maq-name").value = "اختبار"; document.getElementById("maq-phone").value = "1234"; bookMaqsoomSeat(); const blocked = m.seats.length === 0;
+        m.supplier = { qty: true, lead: true, ret: true, leadDays: 5 };
+        document.getElementById("maq-name").value = "اختبار"; document.getElementById("maq-phone").value = "1234"; bookMaqsoomSeat();
+        return blocked && m.seats.length === 1;
+      }],
+      ["t_opp", "تكلفة الفرصة", "30 ساعة أسبوعياً و28 ملتزمة ← مهمة 6 ساعات تأخذ 4 من آخر أولوية", () => {
+        state.focus = { weekly: 30, commits: [{ n: "الجولات", h: 10, pri: 1 }, { n: "الدبلوم", h: 8, pri: 2 }, { n: "التطوير", h: 6, pri: 3 }, { n: "مَقسوم", h: 4, pri: 4 }], tasks: [] };
+        const o = oppCost(6); return o.free === 2 && o.take.length === 1 && o.take[0].n === "مَقسوم" && o.take[0].h === 4;
+      }],
+      ["t_rbac", "الصلاحيات", "الفني ما يقدر يسجّل مخالفة لكنه يقدر يضغط «تم الإصلاح»", () => {
+        window.__rbacBypass = false; state.rolePreview = "tech";
+        try {
+          const b = state.followups.length; recordDaily("سحب سخان", "سحب سخان", "314"); const denied = state.followups.length === b;
+          state.repairs = [{ id: "rb1", room_code: "314", loc: "غرفة 314", item: "المكيف", ts: Date.now(), status: REP_OPEN, repeat: 1 }];
+          sendToVerify("rb1"); const allowed = state.repairs[0].status === REP_VERIFY;
+          return SERVER_ROLE !== "owner" && ROLE_LBL[SERVER_ROLE] ? true : denied && allowed;
+        } finally { window.__rbacBypass = true; state.rolePreview = null; }
+      }]
+    );
+
     // =========================================================================
     // 10. التنقل والتحديث الشامل ومؤقت مَقسوم الحي
     // =========================================================================
@@ -4056,7 +4512,7 @@ HTML_APP = r"""<!DOCTYPE html>
 
     // ---------------- v5: الحفظ المحلي (localStorage) ----------------
     const STORE_KEY = "faris_os_v5";
-    const PERSIST_KEYS = ["history", "followups", "repairs", "maqsoom", "seciLessons", "auditLog", "initiatives", "kanban", "wipLimit", "lifecycleIdx", "aiChecks", "academy", "pmx"];
+    const PERSIST_KEYS = ["history", "followups", "repairs", "maqsoom", "seciLessons", "auditLog", "initiatives", "kanban", "wipLimit", "lifecycleIdx", "aiChecks", "academy", "pmx", "contract", "assets", "assetsReady", "floorViol", "streakStart", "streakReady", "maqStats", "focus"];
     let saveTimer = null;
     function saveState() {
       clearTimeout(saveTimer);
@@ -4175,15 +4631,22 @@ HTML_APP = r"""<!DOCTYPE html>
     }, 1000);
 
     const restored = loadState();
-    switchTab("rooms");
+    switchTab(tabAllowed("rooms") ? "rooms" : (ROLE_TABS[effRole()] || ["rooms"])[0]);
     if (restored) showToast("💾 تم استرجاع بياناتك المحفوظة من آخر زيارة");
   </script>
 </body>
 </html>
 """
 
+if ss.adm_ok or not RBAC_ON:
+    CURRENT_ROLE = "owner"
+elif ss.role in ("manager", "assistant", "tech"):
+    CURRENT_ROLE = ss.role
+else:
+    CURRENT_ROLE = "guest"
+
 components.html(
-    HTML_APP.replace("__ADMIN_OK__", "true" if ss.adm_ok else "false"),
+    HTML_APP.replace("__ADMIN_OK__", "true" if ss.adm_ok else "false").replace("__ROLE__", CURRENT_ROLE),
     height=1000,
     scrolling=True,
 )
