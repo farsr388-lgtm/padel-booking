@@ -136,7 +136,7 @@ HTML_APP = r"""<!DOCTYPE html>
     <header class="bg-[#111827] border border-sky-500/30 rounded-2xl p-3 mb-2 shadow-xl">
       <div class="flex flex-wrap justify-between items-center gap-2 text-xs sm:text-sm font-black">
         <div class="flex items-center gap-2 flex-wrap">
-          <span class="text-base sm:text-lg text-white">🌐 منظومة فارس العصيمي 2026 <span class="text-[10px] bg-sky-500/20 border border-sky-400/50 text-sky-200 px-1.5 rounded-md align-middle">v7</span></span>
+          <span class="text-base sm:text-lg text-white">🌐 منظومة فارس العصيمي 2026 <span class="text-[10px] bg-sky-500/20 border border-sky-400/50 text-sky-200 px-1.5 rounded-md align-middle">v8</span></span>
           <span id="kpi-save-badge" class="bg-slate-700/40 text-slate-300 border border-slate-500/40 px-2 py-0.5 rounded-lg">💾 —</span>
           <span id="kpi-coverage-badge" class="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-lg">التغطية: 0%</span>
           <span id="kpi-maq-badge" class="bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 px-2 py-0.5 rounded-lg">🧴 مَقسوم: 0/4</span>
@@ -602,7 +602,7 @@ HTML_APP = r"""<!DOCTYPE html>
       <div class="bg-gradient-to-br from-amber-950 to-slate-900 border-2 border-amber-400/60 rounded-2xl p-3">
         <h2 class="font-black text-sm sm:text-base text-amber-200">🧭 أكاديمية التعلّم: افهم منظومتك من الصفر وحصّن نظريتك — بدون خلفية برمجية</h2>
         <p class="text-[11px] sm:text-xs text-slate-300 mt-1 leading-relaxed">كل درس: رسمة ← توقّع قبل الشرح ← شرح بمثال من السكن ← أسئلة فورية ← اشرحها بكلماتك ← جرّبها في المنظومة. وتقدّمك ينحفظ تلقائياً.</p>
-        <div id="academy-sub-bar" class="grid grid-cols-3 sm:grid-cols-6 gap-1.5 mt-2"></div>
+        <div id="academy-sub-bar" class="grid grid-cols-3 sm:grid-cols-5 gap-1.5 mt-2"></div>
       </div>
       <div id="academy-body" class="space-y-3"></div>
     </section>
@@ -722,6 +722,12 @@ HTML_APP = r"""<!DOCTYPE html>
       pmProj: "housing",
       pmScale: 1,
       pmx: { cons: {}, changes: [], done: {}, sim: null, best: {} },
+      labIdx: 0,
+      labSim: { hanoi: 8, fast: [], saved: 0, lost: 0, frontier: {} },
+      mitRun: null,
+      testResults: null,
+      testRunAt: 0,
+      refFocus: null,
       academySub: "path",
       lessonIdx: null,
       cardFlipped: false,
@@ -1009,10 +1015,14 @@ HTML_APP = r"""<!DOCTYPE html>
       // v6: فهم النفي — «المكيف مو خربان» لا تُسجَّل عطلاً
       const negated = /(مو|ما|مش|مب|غير|ليس|بدون)\s*(خرب|عطل|يسرب|يهرب|فيه?\s*(مشكل|خراب|عطل))|سليم|شغال\s*(زين|تمام)|ما\s*فيه?\s*شي/.test(txt);
       const wantsMaint = txt.includes("مكيف") || ["موية", "ماء", "تهريب", "صوبر", "سيفون", "كهرباء", "فيش"].some(w => txt.includes(w));
-      if (negated && wantsMaint) done.push("🙅 فهمت النفي: ما سجّلت عطل");
-      if (!negated && txt.includes("مكيف")) { recordMaint("المكيف", rm); done.push("❄️ مكيف"); }
-      if (!negated && ["موية", "ماء", "تهريب", "صوبر", "سيفون"].some(w => txt.includes(w))) { recordMaint("تهريب خفيف", rm); done.push("💧 صوبر/موية"); }
-      if (!negated && ["كهرباء", "فيش"].some(w => txt.includes(w))) { recordMaint("كهرباء / فيش", rm); done.push("⚡ كهرباء"); }
+      // v8: نفي مباشر قبل العنصر («مو مكيف»، «بدون كهرباء») — اكتشفه اختبار t_neg الآلي
+      const negWord = w => new RegExp(`(^|\\s)(مو|ما|مش|مب|ليس|بدون|لا)\\s+(ال)?${w}`).test(txt);
+      const hasItem = ws => ws.some(w => txt.includes(w) && !negWord(w));
+      const anyNeg = ["مكيف", "موية", "ماء", "تهريب", "صوبر", "سيفون", "كهرباء", "فيش"].some(negWord);
+      if ((negated || anyNeg) && wantsMaint) done.push("🙅 فهمت النفي: ما سجّلت العطل المنفي");
+      if (!negated && hasItem(["مكيف"])) { recordMaint("المكيف", rm); done.push("❄️ مكيف"); }
+      if (!negated && hasItem(["موية", "ماء", "تهريب", "صوبر", "سيفون"])) { recordMaint("تهريب خفيف", rm); done.push("💧 صوبر/موية"); }
+      if (!negated && hasItem(["كهرباء", "فيش"])) { recordMaint("كهرباء / فيش", rm); done.push("⚡ كهرباء"); }
       if (txt.includes("نظيفة")) { recordDaily("نظيفة", "نظيفة", rm); done.push("🌟 نظيفة"); }
       else if (txt.includes("مقفلة")) { recordDaily("مقفلة", "مقفلة", rm); done.push("🔒 مقفلة"); }
       else if (["مبيد", "دواء", "حشرات"].some(w => txt.includes(w))) { recordDaily("مبيد", "دواء", rm); done.push("🪲 مبيد"); }
@@ -2185,8 +2195,8 @@ HTML_APP = r"""<!DOCTYPE html>
     // 12. التبويب 8 (v6): أكاديمية التعلّم لغير المتخصص
     // =========================================================================
     const ACADEMY_SUBS = [
-      ["path", "🗺️ المسار"], ["cards", "🃏 المراجعة الذكية"], ["xray", "🔬 أشعة X"],
-      ["rules", "🧩 باني القواعد"], ["theory", "🛡️ حصّن نظريتك"], ["methods", "📚 طرق التعلّم"]
+      ["path", "🗺️ المسار"], ["concepts", "🧬 نظام المفاهيم"], ["labs", "🔬 مختبر الأبحاث"], ["cards", "🃏 المراجعة الذكية"], ["xray", "🩻 أشعة X"],
+      ["rules", "🧩 باني القواعد"], ["verify", "🧪 تحقّق بنفسك"], ["theory", "🛡️ حصّن نظريتك"], ["methods", "📚 طرق التعلّم"], ["refs", "📑 المراجع"]
     ];
 
     // ---------- أدوات الرسم (ترميز مزدوج: صورة + كلام) ----------
@@ -2790,7 +2800,7 @@ HTML_APP = r"""<!DOCTYPE html>
 
     function renderAcademyTab() {
       document.getElementById("academy-sub-bar").innerHTML = ACADEMY_SUBS.map(([k, l]) => `<button onclick="state.academySub='${k}'; state.lessonIdx=null; renderAll();" class="py-1.5 px-1 rounded-xl font-black text-xs border ${state.academySub === k ? "border-amber-300 bg-amber-500/30 text-white" : "border-white/15 bg-[#161f30] text-slate-300"}">${l}${k === "cards" && dueCards().length ? ` (${dueCards().length})` : ""}</button>`).join("");
-      const views = { path: renderAcademyPath, cards: renderAcademyCards, xray: renderAcademyXray, rules: renderAcademyRules, theory: renderAcademyTheory, methods: renderAcademyMethods };
+      const views = { path: renderAcademyPath, concepts: renderAcademyConcepts, labs: renderAcademyLabs, verify: renderAcademyVerify, refs: renderAcademyRefs, cards: renderAcademyCards, xray: renderAcademyXray, rules: renderAcademyRules, theory: renderAcademyTheory, methods: renderAcademyMethods };
       document.getElementById("academy-body").innerHTML = (views[state.academySub] || renderAcademyPath)();
     }
 
@@ -3352,6 +3362,448 @@ HTML_APP = r"""<!DOCTYPE html>
       const views = { constraints: renderPmConstraints, stake: renderPmStake, compare: renderPmCompare, life: renderPmLife, sim: renderPmSim };
       document.getElementById("pm-body").innerHTML = (views[state.pmSub] || renderPmConstraints)();
     }
+
+
+    // =========================================================================
+    // 14. (v8) الأكاديمية العلمية: مختبر الأبحاث • نظام المفاهيم • تحقّق بنفسك • المراجع
+    // مبدأ هذا القسم: كل ادعاء له مرجع ومستوى دليل، وكل تجربة تحسب نتيجتها فعلاً
+    // (لا أرقام مخترعة). الأرقام المنسوبة للدراسات منقولة من الدراسة نفسها.
+    // =========================================================================
+    const EVID = {
+      peer: ["🟢", "محكّم", "نُشر بعد تحكيم علمي (مجلة أو مؤتمر)"],
+      conf: ["🟢", "مؤتمر محكّم", "قُبل في مؤتمر علمي محكّم"],
+      wp: ["🟡", "ورقة عمل", "دراسة جادة لكنها لم تُحكَّم وقت صدورها"],
+      pre: ["🟠", "ما قبل التحكيم", "منشورة مسودةً (Preprint) — نتائج أولية تحتاج تأكيد"],
+      book: ["🔵", "كتاب / إطار مهني", "مرجع تأسيسي أو معيار مهني"]
+    };
+    const REFS = [
+      { id: 1, a: "Shojaee, P., Mirzadeh, I., Alizadeh, K., Horton, M., Bengio, S., & Farajtabar, M. (2025)", t: "The Illusion of Thinking: Understanding the Strengths and Limitations of Reasoning Models via the Lens of Problem Complexity", v: "NeurIPS 2025 • arXiv:2506.06941 (Apple)", ev: "conf", uses: "مختبر أبل: عتبة الانهيار والمناطق الثلاث", note: "صدرت انتقادات (مثل arXiv:2507.01231) ترى أن جزءاً من «الانهيار» سببه حدود طول المخرجات وتصميم التقييم، لا عجز الاستدلال وحده." },
+      { id: 2, a: "Malach, E., et al. (2026)", t: "To Infinity and Beyond: Tool-Use Unlocks Length Generalization in State Space Models", v: "ICLR 2026 (Oral) • arXiv:2510.14826 (Apple)", ev: "conf", uses: "مختبر أبل: الذاكرة الخارجية", note: "الدراسة على نماذج فضاء الحالة (SSMs) تحديداً، لا على كل النماذج اللغوية. تعميمها على كل نموذج تبسيط مخلّ." },
+      { id: 3, a: "Behrouz, A., & Mirrokni, V. (2026)", t: "The sleep framework: A new way for LLMs to retain knowledge in continual learning", v: "Google Research Blog، 27 أكتوبر 2026 + مسودة arXiv:2606.03979", ev: "pre", uses: "مختبر قوقل: اليقظة والنوم والدمج", note: "حديثة جداً وغير محكّمة بعد. النتائج المعلنة (تراجع شبه معدوم عند تعلّم لغتي المانشو والكالامانغ) من الباحثين أنفسهم." },
+      { id: 4, a: "Zhang, X. F., Mohananey, A., Chronopoulou, A., Papalampidi, P., Gupta, S., Munkhdalai, T., Wang, L., & Upadhyay, S. (2026)", t: "Do LLMs Really Need 10+ Thoughts for \"Find the Time 1000 Days Later\"? Towards Structural Understanding of LLM Overthinking (TRACE)", v: "ACL 2026 • arXiv:2510.07880 (Google DeepMind + جامعة ميشيغان)", ev: "conf", uses: "مختبر قوقل: الإفراط في التفكير", note: "درست نماذج مفتوحة محددة (Qwen3 ونماذج DeepSeek-R1 المقطّرة). السببان الرئيسيان: الإفراط في التحقق والإفراط في الاستكشاف." },
+      { id: 5, a: "Dell'Acqua, F., McFowland, E., Mollick, E., Lifshitz-Assaf, H., Kellogg, K., Rajendran, S., Krayer, L., Candelon, F., & Lakhani, K. (2023)", t: "Navigating the Jagged Technological Frontier: Field Experimental Evidence of the Effects of AI on Knowledge Worker Productivity and Quality", v: "Harvard Business School Working Paper 24-013", ev: "wp", uses: "مختبر هارفارد: الحدود المتعرجة، القنطور والسايبورغ", note: "التجربة على 758 مستشاراً في BCG بمهام استشارية — التعميم على مهام مختلفة يحتاج حذر." },
+      { id: 6, a: "Edmondson, A. (1999)", t: "Psychological Safety and Learning Behavior in Work Teams", v: "Administrative Science Quarterly, 44(2), 350–383", ev: "peer", uses: "مختبر هارفارد: الأمان النفسي وزر التراجع", note: "دراسة على فرق عمل؛ الأمان النفسي يسهّل التعلّم من الخطأ ولا يعني غياب المحاسبة." },
+      { id: 7, a: "Park, J. S., O'Brien, J., Cai, C. J., Morris, M. R., Liang, P., & Bernstein, M. S. (2023)", t: "Generative Agents: Interactive Simulacra of Human Behavior", v: "UIST '23 (ACM) • arXiv:2304.03442 (Stanford + Google)", ev: "conf", uses: "مختبر ستانفورد: الملاحظة ← التأمل ← التخطيط", note: "بيئة محاكاة لعبة صغيرة (25 وكيلاً)؛ نقلها للعالم الحقيقي يحتاج ضوابط." },
+      { id: 8, a: "Kosmyna, N., et al. (2025)", t: "Your Brain on ChatGPT: Accumulation of Cognitive Debt when Using an AI Assistant for Essay Writing Task", v: "arXiv:2506.08872 (MIT Media Lab)", ev: "pre", uses: "مختبر MIT: الدَين المعرفي", note: "عينة صغيرة (54 مشاركاً) وغير محكّمة. الباحثة نفسها حذّرت من تفسيرها كـ«غباء» أو تلف دماغي." },
+      { id: 9, a: "Bastani, H., Bastani, O., Sungu, A., Ge, H., Kabakcı, Ö., & Mariman, R. (2025)", t: "Generative AI without guardrails can harm learning: Evidence from high school mathematics", v: "PNAS (2025) — جامعة بنسلفانيا/وارتون", ev: "peer", uses: "مختبر MIT (دليل داعم): الحل الجاهز يضر التعلّم", note: "تجربة ميدانية على قرابة ألف طالب ثانوي في تركيا — مادة الرياضيات." },
+      { id: 10, a: "Risko, E. F., & Gilbert, S. J. (2016)", t: "Cognitive Offloading", v: "Trends in Cognitive Sciences, 20(9), 676–688", ev: "peer", uses: "مختبر MIT: تعريف التفريغ المعرفي", note: "التفريغ ليس سيئاً دائماً (المفكرة مفيدة)؛ الضرر حين يحل محل بناء الفهم." },
+      { id: 11, a: "Sterman, J. D. (2000)", t: "Business Dynamics: Systems Thinking and Modeling for a Complex World", v: "McGraw-Hill (MIT Sloan)", ev: "book", uses: "مختبر MIT: حلقات التغذية الراجعة والسبب الجذري", note: "إطار نمذجة؛ قوته في الفهم أكثر من التنبؤ الرقمي الدقيق." },
+      { id: 12, a: "Dunlosky, J., Rawson, K., Marsh, E., Nathan, M., & Willingham, D. (2013)", t: "Improving Students' Learning With Effective Learning Techniques", v: "Psychological Science in the Public Interest, 14(1), 4–58", ev: "peer", uses: "الاسترجاع والتكرار المتباعد (المراجعة الذكية)", note: "مراجعة شاملة؛ صنّفت التظليل وإعادة القراءة كطرق منخفضة الفائدة." },
+      { id: 13, a: "Sentance, S., Waite, J., & Kallia, M. (2019)", t: "Teaching computer programming with PRIMM: a sociocultural perspective", v: "Computer Science Education, 29(2–3), 136–176", ev: "peer", uses: "التوقّع قبل الشرح في كل درس", note: "أغلب الأدلة من مدارس بريطانيا." },
+      { id: 14, a: "Sweller, J. (1988)", t: "Cognitive Load During Problem Solving: Effects on Learning", v: "Cognitive Science, 12(2), 257–285", ev: "peer", uses: "الأمثلة المحلولة والشبكة المتبخرة", note: "أثر المثال المحلول يقل مع زيادة الخبرة (Expertise reversal)." },
+      { id: 15, a: "Bjork, R. A. (1994)", t: "Memory and metamemory considerations in the training of human beings", v: "In Metcalfe & Shimamura (Eds.), Metacognition, MIT Press", ev: "book", uses: "الصعوبة المرغوبة: فكّر أولاً قبل الاستعانة", note: "الصعوبة مفيدة فقط إذا كان المتعلم قادراً على تجاوزها." },
+      { id: 16, a: "Project Management Institute (2021)", t: "A Guide to the Project Management Body of Knowledge (PMBOK® Guide) – 7th ed.", v: "PMI", ev: "book", uses: "تبويب إدارة المشروع: القيود، أصحاب المصلحة، القيمة المكتسبة", note: "إطار مهني يصف ممارسات، لا قوانين علمية." },
+      { id: 17, a: "Brooks, F. P. (1975)", t: "The Mythical Man-Month", v: "Addison-Wesley", ev: "book", uses: "قانون بروكس في محاكي القيود", note: "قاعدة خبرة هندسية؛ معامل الـ8% في المحاكي تقديري للتعلّم." },
+      { id: 18, a: "Thibaut, J., & Walker, L. (1975)", t: "Procedural Justice: A Psychological Analysis", v: "Lawrence Erlbaum", ev: "book", uses: "درع العدالة", note: "تأسيسي؛ تطورت بعده نماذج ليفنثال وتايلر." },
+      { id: 19, a: "Toulmin, S. (1958)", t: "The Uses of Argument", v: "Cambridge University Press", ev: "book", uses: "لوحة الحجة في «حصّن نظريتك»", note: "نموذج تحليلي للحجة، لا يضمن صحة المقدمات." }
+    ];
+    const refTag = ids => ids.map(i => `<sup><button onclick="state.academySub='refs'; state.refFocus=${i}; renderAll();" class="text-sky-300 font-black">[${i}]</button></sup>`).join("");
+    const evTag = k => `<span class="inline-block rounded-md border border-white/15 bg-[#0b1220] px-1.5 text-[10px] font-black text-slate-200" title="${EVID[k][2]}">${EVID[k][0]} ${EVID[k][1]}</span>`;
+
+    // ---------- أدوات التجارب الحية (حسابات حقيقية) ----------
+    function hanoiSolve(n) {
+      // حل حتمي + تحقق كامل باستخدام «ذاكرة خارجية» (مصفوفة الأوتاد)
+      const t0 = performance.now(), pegs = [Array.from({ length: n }, (_, i) => n - i), [], []];
+      let moves = 0, valid = true;
+      const stack = [[n, 0, 2, 1]];
+      while (stack.length) {
+        const [k, from, to, via] = stack.pop();
+        if (k === 0) continue;
+        if (k === 1) {
+          const d = pegs[from].pop();
+          if (d === undefined || (pegs[to].length && pegs[to][pegs[to].length - 1] < d)) valid = false;
+          pegs[to].push(d); moves++; continue;
+        }
+        stack.push([k - 1, via, to, from], [1, from, to, via], [k - 1, from, via, to]);
+      }
+      valid = valid && pegs[2].length === n && moves === Math.pow(2, n) - 1;
+      return { moves, valid, ms: performance.now() - t0 };
+    }
+    function daysLater(n) { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString("ar-SA-u-ca-gregory", { weekday: "long", year: "numeric", month: "long", day: "numeric" }); }
+
+    const FRONTIER_TASKS = [
+      { t: "صياغة رسالة واتساب ودودة للسباك", in: true },
+      { t: "ترجمة تعليمات النظافة للأوردو", in: true },
+      { t: "تلخيص دروس SECI الأسبوعية", in: true },
+      { t: "اقتراح أفكار لتحسين سبت المُسلّم", in: true },
+      { t: "قرار: هل نشتري من المورد الآن؟ (4/4 كاش)", in: false },
+      { t: "قرار: تسجيل مخالفة على غرفة فيها عطل", in: false },
+      { t: "حساب تجاوز مهلة 48 ساعة", in: false },
+      { t: "إغلاق بلاغ صيانة نهائياً", in: false }
+    ];
+    const MIT_ITEMS = [
+      { q: "وش الدالة اللي تعيد رسم الشاشة من state؟", a: "renderAll", d: ["saveState", "logAudit"] },
+      { q: "وش اسم الدالة اللي تحوّل الرموز الخاصة لنص آمن؟", a: "escHtml", d: ["uid", "shortRoom"] },
+      { q: "كم دقيقة مهلة حجز مقعد مَقسوم؟", a: "15", d: ["5", "48"] },
+      { q: "وش الشرط اللي يرفع درع العدالة؟", a: "إغلاق البلاغ بتأكيد الساكن", d: ["مرور يوم", "تحديث الصفحة"] },
+      { q: "وين ينحفظ تقدّمك حالياً؟", a: "localStorage في متصفحك", d: ["خادم Supabase", "ملف app.py"] },
+      { q: "SPI أقل من 1 معناه؟", a: "المشروع متأخر عن الجدول", d: ["تجاوز الميزانية", "الجودة عالية"] }
+    ];
+
+    // ---------- المختبرات الخمسة ----------
+    const GLOBAL_LABS = [
+      {
+        id: "lab_apple", badge: "🍎 أبل", title: "حدود الاستدلال + الذاكرة الخارجية", refs: [1, 2], ev: "conf",
+        method: "اختبرت نماذج استدلال (مثل o3-mini وDeepSeek-R1 وClaude 3.7 Thinking) على ألغاز يمكن التحكم بتعقيدها بدقة: برج هانوي، القفز على الداما، عبور النهر، عالم المكعبات.",
+        finding: "ثلاث مناطق: (1) تعقيد منخفض: النماذج العادية تساوي أو تتفوق على نماذج الاستدلال، (2) تعقيد متوسط: الاستدلال يفيد، (3) تعقيد عالٍ: الاثنان ينهاران لدقة قريبة من الصفر. وقرب الانهيار تقل «جهود التفكير» رغم وجود ميزانية. ودراسة أبل الثانية: إعطاء النموذج أداة قراءة/كتابة لذاكرة خارجية مكّنه من تعميم الحل لأطوال أكبر بكثير مما تدرّب عليه (في نماذج SSM).",
+        apply: "في منظومتك: القرارات (درع العدالة، 48 ساعة، 4/4 كاش) كود حتمي، والبيانات في «ذاكرة خارجية» منظمة (state ثم Supabase) — لا في ذاكرة نموذج لغوي.",
+        limit: "الانهيار متنازع على تفسيره (انظر الهامش [1])، ودراسة الذاكرة الخارجية على نوع معيّن من النماذج [2].",
+        pred: { q: "إذا زاد عدد أقراص برج هانوي، وش يصير لنماذج الاستدلال حسب أبل؟", o: ["تتحسن دائماً لأنها تفكر أكثر", "تنجح لحد معيّن ثم تنهار دقتها فجأة وتقل جهود تفكيرها", "لا يتأثر أداؤها"], a: 1 },
+        keys: [["عتبة", "انهيار", "تعقيد"], ["ذاكرة", "خارجية", "أداة"], ["حتمي", "كود", "قواعد"]]
+      },
+      {
+        id: "lab_google", badge: "🔍 قوقل", title: "إطار النوم + الإفراط في التفكير", refs: [3, 4], ev: "pre",
+        method: "(أ) إطار النوم: يناوب النموذج بين «يقظة» يتعلّم فيها معلومات جديدة و«نوم» يدمج فيه المعرفة ويولّد أمثلة ذاتية («أحلام»)، ويوسّع سعته لحماية القديم. (ب) TRACE: يفكك سلسلة تفكير النموذج إلى أفكار فرعية ويرسم علاقاتها.",
+        finding: "(أ) أعلنت قوقل تراجعاً شبه معدوم في الأداء عند تعلّم الترجمة إلى لغتين جديدتين (المانشو والكالامانغ) مقابل نسيان شديد للطرق الأخرى. (ب) السببان الرئيسيان للإفراط في التفكير: الإفراط في التحقق والإفراط في الاستكشاف، واقترحت تعريفاً للإفراط مبنياً على «المنفعة» لا على الطول.",
+        apply: "صناديق لايتنر في «المراجعة الذكية» تشبه الدمج المتباعد، وبنك دروس SECI هو «الذاكرة الدائمة». وفي القرارات: سؤال بسيط (كم تاريخ بعد 1000 يوم؟) يُحسب بخطوة حتمية وحدة.",
+        limit: "إطار النوم مسودة حديثة غير محكّمة [3]، والتشبيه بنوم الإنسان مجازي لا بيولوجي.",
+        pred: { q: "إذا استمر النظام يستقبل معلومات جديدة بدون مرحلة دمج، وش يصير للقديمة؟", o: ["تُنسى (نسيان كارثي)", "تتحسن تلقائياً", "ما يتغير شي"], a: 0 },
+        keys: [["يقظة", "مؤقتة", "سريعة"], ["نوم", "دمج", "دائمة"], ["نسيان", "إفراط", "تحقق"]]
+      },
+      {
+        id: "lab_harvard", badge: "🏛️ هارفارد", title: "الحدود المتعرجة + الأمان النفسي", refs: [5, 6], ev: "wp",
+        method: "تجربة ميدانية على 758 مستشاراً في BCG: مهام «داخل حدود» قدرة GPT-4 وأخرى «خارجها» مصممة لتبدو سهلة وهي ليست كذلك.",
+        finding: "داخل الحدود: أنجزوا مهاماً أكثر بـ 12.2%، وأسرع بـ 25.1%، وبجودة أعلى بأكثر من 40%. خارج الحدود: احتمال الوصول للحل الصحيح أقل بـ 19 نقطة مئوية. ووُصف نمطان ناجحان: «القنطور» يقسم المهام بين الإنسان والآلة، و«السايبورغ» يدمجهما بعمق مع المراجعة. الخطر الحقيقي = الثقة العمياء خارج الحدود.",
+        apply: "صنّف كل مهمة: لغة (داخل الحدود) أو قرار مالي/عقابي (خارجها). وزر «↩️ تراجع» وسجل التدقيق غير التشهيري = أمان نفسي [6] يشجع التجربة.",
+        limit: "ورقة عمل على مستشارين بمهام محددة [5]؛ والحدود تتحرك مع كل نموذج جديد.",
+        pred: { q: "حسب هارفارد، وش أخطر شي في استخدام الذكاء الاصطناعي؟", o: ["استخدامه في الصياغة", "الثقة العمياء فيه بمهام خارج حدود قدرته", "استخدامه بسرعة"], a: 1 },
+        keys: [["حدود", "متعرجة", "داخل", "خارج"], ["قنطور", "سايبورغ", "تقسيم"], ["أمان", "نفسي", "تراجع"]]
+      },
+      {
+        id: "lab_stanford", badge: "🌲 ستانفورد", title: "الوكلاء التوليديون: ملاحظة ← تأمل ← تخطيط", refs: [7], ev: "conf",
+        method: "25 وكيلاً ذكياً في بلدة افتراضية، لكل وكيل «مجرى ذاكرة» يسجّل ما يراه، ثم «تأمل» يستخرج استنتاجات أعلى، ثم «تخطيط» ليومه.",
+        finding: "في دراسة الحذف (Ablation) قلّ تصديق المقيّمين لسلوك الوكلاء عند إزالة أي من الملاحظة أو التأمل أو التخطيط — يعني الثلاث طبقات كلها لازمة.",
+        apply: "منظومتك تطبقها على بياناتك الحقيقية: البلاغات (ملاحظة) ← دالة getPredictiveAlert تكتشف البؤرة (تأمل) ← رسالة الفني الجاهزة (تخطيط). جرّبها تحت على بياناتك الحالية.",
+        limit: "بيئة لعبة محدودة [7]؛ التأمل في منظومتك قاعدة حتمية بسيطة (بلاغين بنفس الدور) وليس نموذجاً لغوياً.",
+        pred: { q: "عشان الوكيل ما يكرر نفس الخطأ، وش يحتاج فوق «تسجيل الأحداث»؟", o: ["تأمل يستخرج قاعدة + تخطيط للفعل", "خط أكبر", "حذف السجل"], a: 0 },
+        keys: [["ملاحظة", "سجل", "بلاغ"], ["تأمل", "استنتاج", "قاعدة"], ["تخطيط", "خطة", "وقائي"]]
+      },
+      {
+        id: "lab_mit", badge: "⚙️ MIT", title: "الدَين المعرفي + ديناميكا النظم", refs: [8, 9, 10, 11, 15], ev: "pre",
+        method: "(أ) MIT Media Lab: 54 مشاركاً كتبوا مقالات بثلاث مجموعات (ChatGPT، محرك بحث، بدون أدوات) مع قياس نشاط الدماغ EEG. (ب) دليل داعم محكّم من وارتون [9]: قرابة ألف طالب ثانوي، مجموعة GPT عادي ومجموعة «مدرّس GPT» بضوابط.",
+        finding: "(أ) مجموعة ChatGPT أظهرت أقل ارتباط عصبي وأضعف قدرة على تذكّر ما كتبته، وسمّاه الباحثون «دَيناً معرفياً». (ب) GPT العادي رفع أداء التمارين 48% لكنه خفّض درجة الاختبار بدونه 17%، أما المدرّس بضوابط (تلميحات لا حلول) فرفع التمارين 127% بدون ضرر يُذكر في الاختبار.",
+        apply: "لهذا كل درس يبدأ بـ «توقّع» قبل الشرح، والقالب السقراطي يطلب تلميحاً لا حلاً. وفي ديناميكا النظم [11]: النسخ ← فهم أقل ← اعتماد أكثر ← نسخ أكثر = حلقة تعزيز سلبية.",
+        limit: "دراسة MIT مسودة بعينة صغيرة [8]؛ أقوى دليل هنا هو دراسة PNAS [9].",
+        pred: { q: "وش يصير لما تنسخ حل الذكاء الاصطناعي مباشرة بدون محاولة؟", o: ["أداؤك وقتها يتحسن، لكن تعلّمك الحقيقي يضعف", "تصير خبير بسرعة", "ما فيه أي أثر"], a: 0 },
+        keys: [["دين", "تفريغ", "نسخ"], ["توقع", "محاولة", "تلميح"], ["حلقة", "نظم", "جذري"]]
+      }
+    ];
+
+    function labPred(id, oi) {
+      if (state.academy.predicted[id] !== undefined) return;
+      state.academy.predicted[id] = oi;
+      logAudit("RESEARCH_PREDICT", id, `خيار ${oi + 1}`);
+      renderAll();
+    }
+    function labFeyn(id) {
+      const ta = document.getElementById("lab-feyn-ta");
+      state.academy.feyn[id] = ta ? ta.value : "";
+      state.academy.feynChecked[id] = true;
+      renderAll();
+    }
+    function mitStart(mode) {
+      const off = (state.academy.mitLog || []).length * 3;
+      const idx = [0, 1, 2].map(i => (off + i) % MIT_ITEMS.length);
+      state.mitRun = { mode, idx, step: 0, phase: "study", guess: "", answers: [] };
+      renderAll();
+    }
+    function mitNext() {
+      const r = state.mitRun; if (!r) return;
+      if (r.phase === "study") {
+        if (r.mode === "think" && !r.revealed) { const g = document.getElementById("mit-guess"); if (!g || !g.value.trim()) { showToast("✍️ اكتب توقعك أولاً — هذا هو المقصود", "warn"); return; } r.revealed = true; renderAll(); return; }
+        r.revealed = false; r.step++;
+        if (r.step >= r.idx.length) { r.phase = "test"; r.step = 0; }
+      }
+      renderAll();
+    }
+    function mitAnswer(opt) {
+      const r = state.mitRun; if (!r || r.phase !== "test") return;
+      r.answers.push(opt === MIT_ITEMS[r.idx[r.step]].a);
+      r.step++;
+      if (r.step >= r.idx.length) {
+        state.academy.mitLog = (state.academy.mitLog || []).concat([{ mode: r.mode, score: r.answers.filter(Boolean).length, n: r.idx.length, ts: Date.now() }]);
+        r.phase = "done";
+      }
+      renderAll();
+    }
+
+    function renderLabExperiment(L) {
+      const sim = state.labSim;
+      if (L.id === "lab_apple") {
+        const n = sim.hanoi, res = hanoiSolve(n);
+        return `
+          <div class="space-y-2 text-xs">
+            <div class="font-bold text-slate-200">🗼 برج هانوي — نفس لغز الدراسة. عدد الأقراص: <b class="text-amber-300">${n}</b></div>
+            <input type="range" min="1" max="20" value="${n}" onchange="state.labSim.hanoi=Number(this.value); renderAll();" class="w-full accent-amber-400">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              <div class="rounded-xl border border-white/10 bg-[#0b1220] p-2 text-center"><div class="text-[10px] text-slate-400">الحركات المطلوبة (2ⁿ−1)</div><div class="text-base font-black text-white">${res.moves.toLocaleString("en-US")}</div></div>
+              <div class="rounded-xl border ${res.valid ? "border-emerald-400/60" : "border-rose-400"} bg-[#0b1220] p-2 text-center"><div class="text-[10px] text-slate-400">الكود الحتمي + ذاكرة خارجية</div><div class="text-base font-black ${res.valid ? "text-emerald-300" : "text-rose-300"}">${res.valid ? "✅ حل صحيح ومتحقَّق" : "❌"}</div></div>
+              <div class="rounded-xl border border-white/10 bg-[#0b1220] p-2 text-center"><div class="text-[10px] text-slate-400">زمن الحل على جوالك</div><div class="text-base font-black text-sky-300">${res.ms.toFixed(1)} ms</div></div>
+              <div class="rounded-xl border border-white/10 bg-[#0b1220] p-2 text-center"><div class="text-[10px] text-slate-400">لو كتبها نموذج حركة حركة</div><div class="text-base font-black text-amber-300">${res.moves > 1000 ? "مخرجات ضخمة" : "ممكنة"}</div></div>
+            </div>
+            <p class="text-[11px] text-slate-400 leading-relaxed">✅ هذه تجربة حقيقية: جوالك حل اللغز الآن وتحقق من كل حركة باستخدام «ذاكرة خارجية» (مصفوفة الأوتاد). لاحظ إن الحركات تتضاعف مع كل قرص: هذا معنى «التعقيد» في الدراسة. نماذج الاستدلال في [1] انهارت بعد عتبة تعقيد، بينما الكود الحتمي ما ينهار مهما كبر الرقم — فقط يأخذ وقتاً أطول. ولهذا الإنسان يحتاج ورقة (ذاكرة خارجية) لحل لغز طويل، والنظام يحتاج state وقاعدة بيانات.</p>
+          </div>`;
+      }
+      if (L.id === "lab_google") {
+        const fast = sim.fast, lost = sim.lost;
+        return `
+          <div class="space-y-3 text-xs">
+            <div class="rounded-xl border border-white/10 bg-[#0b1220] p-2 space-y-1.5">
+              <div class="font-black text-sky-300">😴 (أ) نموذج توضيحي لليقظة والنوم <span class="text-[10px] text-slate-500">(لعبة تعليمية — ليست أرقام الدراسة)</span></div>
+              <div class="flex flex-wrap gap-1">${fast.map(x => `<span class="rounded-lg border border-sky-400/50 bg-sky-500/10 px-2 py-0.5">${escHtml(x)}</span>`).join("") || '<span class="text-slate-500">الذاكرة السريعة فاضية</span>'}</div>
+              <div class="text-slate-300">⚡ ذاكرة اليقظة: ${fast.length}/4 • 🏛️ الدائمة: <b class="text-emerald-300">${sim.saved}</b> • 💀 ضاع بالنسيان: <b class="text-rose-300">${lost}</b></div>
+              <div class="grid grid-cols-2 gap-1.5">
+                <button onclick="const s=state.labSim; const notes=['تهريب 404','مكيف 305','سخان 102','مبيد 203','تهريب 407','مقفلة 501']; s.fast.push(notes[(s.saved+s.lost+s.fast.length)%notes.length]); if(s.fast.length>4){s.fast.shift(); s.lost++;} renderAll();" class="py-2 rounded-xl bg-sky-500/25 border border-sky-400 text-sky-100 font-black">📥 ملاحظة جديدة (يقظة)</button>
+                <button onclick="const s=state.labSim; s.saved+=s.fast.length; s.fast=[]; renderAll();" class="py-2 rounded-xl bg-emerald-500 text-slate-950 font-black">😴 دورة نوم (دمج)</button>
+              </div>
+              <div class="text-[11px] text-slate-400">جرّب: أضف 6 ملاحظات بدون نوم ← تشوف أول ملاحظتين ضاعت. هذا «النسيان الكارثي» مبسّطاً.</div>
+            </div>
+            <div class="rounded-xl border border-white/10 bg-[#0b1220] p-2 space-y-1">
+              <div class="font-black text-amber-300">🧮 (ب) سؤال دراسة TRACE نفسه: «كم التاريخ بعد 1000 يوم؟»</div>
+              <div class="text-white font-black text-sm">${escHtml(daysLater(1000))}</div>
+              <div class="text-[11px] text-slate-400">✅ محسوب الآن بخطوة حتمية وحدة (new Date + 1000 يوم). الدراسة [4] وجدت نماذج تصرف أكثر من 10 «أفكار» على نفس السؤال بسبب الإفراط في التحقق والاستكشاف.</div>
+            </div>
+          </div>`;
+      }
+      if (L.id === "lab_harvard") {
+        const ans = sim.frontier;
+        const done = Object.keys(ans).length, right = FRONTIER_TASKS.filter((x, i) => ans[i] !== undefined && ans[i] === x.in).length;
+        return `
+          <div class="space-y-2 text-xs">
+            <div class="font-bold text-slate-200">🐎 صنّف كل مهمة: داخل حدود الذكاء التوليدي (🤖) أو خارجها وتحتاج كود حتمي/إنسان (⚙️)؟</div>
+            ${FRONTIER_TASKS.map((x, i) => { const a = ans[i]; const st = a === undefined ? "" : (a === x.in ? "border-emerald-400/70 bg-emerald-500/10" : "border-rose-400/70 bg-rose-500/10"); return `<div class="flex items-center justify-between gap-2 rounded-xl border border-white/10 ${st} p-1.5"><span class="text-slate-100 font-bold">${escHtml(x.t)}</span><span class="flex gap-1 shrink-0"><button onclick="state.labSim.frontier[${i}]=true; renderAll();" class="px-2 py-1 rounded-lg border ${a === true ? "border-sky-300 bg-sky-500/30" : "border-white/15"}">🤖</button><button onclick="state.labSim.frontier[${i}]=false; renderAll();" class="px-2 py-1 rounded-lg border ${a === false ? "border-amber-300 bg-amber-500/30" : "border-white/15"}">⚙️</button></span></div>`; }).join("")}
+            ${done === FRONTIER_TASKS.length ? `<div class="font-black ${right === done ? "text-emerald-300" : "text-amber-300"}">النتيجة: ${right}/${done} ${right === done ? "🏆 قنطور محترف!" : "— الأحمر يعني: هنا الثقة العمياء خطر"}</div>` : `<div class="text-slate-500">صنّفت ${done}/${FRONTIER_TASKS.length}</div>`}
+            <div class="text-[11px] text-slate-400">🛟 مؤشر الأمان النفسي في منظومتك الآن: <b class="text-white">${state.auditLog.filter(x => x.action === "UNDO").length}</b> مرة استُخدم فيها «تراجع» بدون عقاب — التراجع الآمن يشجّع التجربة [6].</div>
+          </div>`;
+      }
+      if (L.id === "lab_stanford") {
+        const open = state.repairs.filter(r => r.status !== REP_FIXED);
+        const byFloor = {};
+        open.forEach(r => { const f = r.room_code[0]; byFloor[f] = (byFloor[f] || 0) + 1; });
+        const alert = getPredictiveAlert();
+        return `
+          <div class="space-y-2 text-xs">
+            <div class="font-bold text-slate-200">🔴 تجربة حية على بياناتك الحقيقية الآن:</div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div class="rounded-xl border border-sky-400/50 bg-sky-500/10 p-2"><div class="font-black text-sky-300">1. ملاحظة (مجرى الذاكرة)</div><div class="text-slate-200">${open.length} بلاغ مفتوح${Object.keys(byFloor).length ? ": " + Object.entries(byFloor).map(([f, n]) => `${escHtml(FLOORS[f] ? FLOORS[f].name : "دور " + f)} (${n})`).join("، ") : ""}</div></div>
+              <div class="rounded-xl border border-purple-400/50 bg-purple-500/10 p-2"><div class="font-black text-purple-300">2. تأمل (استنتاج)</div><div class="text-slate-200">${alert ? escHtml(alert.title) : "لا توجد بؤرة: يلزم بلاغان من نفس النوع في نفس الدور"}</div></div>
+              <div class="rounded-xl border border-emerald-400/50 bg-emerald-500/10 p-2"><div class="font-black text-emerald-300">3. تخطيط (فعل)</div><div class="text-slate-200">${alert ? escHtml(alert.action) : "لا خطة وقائية مطلوبة الآن"}</div></div>
+            </div>
+            <button onclick="recordMaint('تهريب خفيف','404'); recordMaint('تهريب خفيف','407'); state.activeTab='academy'; renderAll();" class="w-full py-2 rounded-xl bg-sky-500 text-slate-950 font-black">🧪 أضف بلاغي تهريب في 404 و407 وشوف التأمل يشتغل (تقدر تتراجع من تبويب السكن)</button>
+          </div>`;
+      }
+      // MIT
+      const log = state.academy.mitLog || [];
+      const avg = m => { const L2 = log.filter(x => x.mode === m); return L2.length ? Math.round(L2.reduce((a, x) => a + x.score / x.n, 0) / L2.length * 100) : null; };
+      const r = state.mitRun;
+      let body = "";
+      if (!r || r.phase === "done") {
+        body = `${r && r.phase === "done" ? `<div class="font-black text-emerald-300">انتهت الجولة: ${r.answers.filter(Boolean).length}/${r.idx.length} (${r.mode === "think" ? "فكّر أولاً" : "نسخ مباشر"})</div>` : ""}
+          <div class="grid grid-cols-2 gap-2"><button onclick="mitStart('copy')" class="py-2 rounded-xl border border-rose-400 bg-rose-500/20 text-rose-100 font-black">📋 جولة «نسخ مباشر»</button><button onclick="mitStart('think')" class="py-2 rounded-xl border border-emerald-400 bg-emerald-500/20 text-emerald-100 font-black">🧠 جولة «فكّر أولاً»</button></div>`;
+      } else if (r.phase === "study") {
+        const it = MIT_ITEMS[r.idx[r.step]];
+        body = `<div class="rounded-xl border border-white/10 bg-[#0b1220] p-2 space-y-1.5"><div class="text-[10px] text-slate-400">مرحلة الدراسة ${r.step + 1}/${r.idx.length}</div><div class="font-black text-white">${escHtml(it.q)}</div>
+          ${r.mode === "think" && !r.revealed ? `<input id="mit-guess" class="w-full bg-[#161f30] border border-white/15 rounded-lg px-2 py-1.5 text-white" placeholder="اكتب توقعك قبل ما تشوف الجواب...">` : `<div class="text-emerald-300 font-black">الجواب: ${escHtml(it.a)}</div>`}
+          <button onclick="mitNext()" class="w-full py-1.5 rounded-lg bg-amber-500 text-slate-950 font-black">${r.mode === "think" && !r.revealed ? "اكشف الجواب" : "التالي"}</button></div>`;
+      } else {
+        const it = MIT_ITEMS[r.idx[r.step]];
+        const opts = [it.a, ...it.d].sort();
+        body = `<div class="rounded-xl border border-white/10 bg-[#0b1220] p-2 space-y-1.5"><div class="text-[10px] text-slate-400">اختبار التذكّر ${r.step + 1}/${r.idx.length}</div><div class="font-black text-white">${escHtml(it.q)}</div>${opts.map(o => `<button onclick="mitAnswer(${JSON.stringify(o).replace(/"/g, "&quot;")})" class="w-full text-right rounded-lg border border-white/15 bg-[#161f30] px-2 py-1.5 font-bold text-slate-100">${escHtml(o)}</button>`).join("")}</div>`;
+      }
+      const ac = avg("copy"), at = avg("think");
+      return `
+        <div class="space-y-2 text-xs">
+          <div class="font-bold text-slate-200">🧪 تجربتك الشخصية (n = أنت): قارن تذكّرك بين الأسلوبين. كل جولة 3 معلومات ثم اختبار.</div>
+          ${body}
+          <div class="grid grid-cols-2 gap-2 text-center">
+            <div class="rounded-xl border border-rose-400/40 bg-[#0b1220] p-2"><div class="text-[10px] text-slate-400">متوسط «نسخ مباشر»</div><div class="text-base font-black text-rose-300">${ac === null ? "—" : ac + "%"}</div><div class="text-[10px] text-slate-500">${log.filter(x => x.mode === "copy").length} جولة</div></div>
+            <div class="rounded-xl border border-emerald-400/40 bg-[#0b1220] p-2"><div class="text-[10px] text-slate-400">متوسط «فكّر أولاً»</div><div class="text-base font-black text-emerald-300">${at === null ? "—" : at + "%"}</div><div class="text-[10px] text-slate-500">${log.filter(x => x.mode === "think").length} جولة</div></div>
+          </div>
+          <div class="text-[11px] text-slate-400">⚠️ أمانة علمية: جولات قليلة على شخص واحد ما تثبت شي؛ سوِّ 3 جولات على الأقل لكل أسلوب. الأسئلة تتناوب عشان ما تحفظها.</div>
+        </div>`;
+    }
+
+    function renderAcademyLabs() {
+      const L = GLOBAL_LABS[state.labIdx] || GLOBAL_LABS[0];
+      const A = state.academy, pred = A.predicted[L.id], fh = feynmanHits(L);
+      return `
+        <div class="bg-[#111827] border border-sky-500/40 rounded-2xl p-3 space-y-3">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <h3 class="font-black text-sm text-sky-300">🔬 مختبر الأبحاث: كل جهة في مجالها الأقوى — بدراساتها الحقيقية وحدودها</h3>
+            <span class="text-[11px] text-slate-400">مستوى الدليل: ${Object.keys(EVID).map(evTag).join(" ")}</span>
+          </div>
+          <div class="grid grid-cols-5 gap-1.5">${GLOBAL_LABS.map((x, i) => `<button onclick="state.labIdx=${i}; renderAll();" class="py-2 px-1 rounded-xl font-black text-xs border ${state.labIdx === i ? "border-sky-400 bg-sky-500/25 text-white" : "border-white/15 bg-[#161f30] text-slate-300"}">${x.badge}${state.academy.predicted[x.id] === x.pred.a ? " ✓" : ""}</button>`).join("")}</div>
+          <div class="flex flex-wrap justify-between items-center gap-2 bg-[#161f30] border border-white/10 rounded-xl p-2.5"><div class="font-black text-sm text-amber-200">${L.badge}: ${escHtml(L.title)} ${refTag(L.refs)}</div>${evTag(L.ev)}</div>
+
+          <div class="bg-purple-500/10 border-r-4 border-purple-400 rounded-xl p-3 space-y-1.5">
+            <div class="font-black text-purple-200 text-xs sm:text-sm">🔮 1. توقّع نتيجة الدراسة قبل ما تقرأها:</div>
+            <div class="font-bold text-white text-xs sm:text-sm">${escHtml(L.pred.q)}</div>
+            ${L.pred.o.map((o, oi) => optBtn(`labPred('${L.id}',${oi})`, o, optState(pred, oi, L.pred.a))).join("")}
+          </div>
+
+          <div class="relative"><div class="${pred === undefined ? "blur-sm select-none pointer-events-none" : ""} space-y-2 text-xs sm:text-sm leading-relaxed">
+            <div class="bg-slate-800/60 border-r-4 border-slate-400 rounded-xl p-3 text-slate-100"><b class="text-slate-200">🧪 2. وش سوّوا؟ (المنهج):</b> ${escHtml(L.method)}</div>
+            <div class="bg-sky-500/10 border-r-4 border-sky-400 rounded-xl p-3 text-slate-100"><b class="text-sky-300">📊 3. وش لقوا؟ (النتيجة بأرقام الدراسة):</b> ${escHtml(L.finding)} ${refTag(L.refs)}</div>
+            <div class="bg-emerald-500/10 border-r-4 border-emerald-400 rounded-xl p-3 text-slate-100"><b class="text-emerald-300">🏢 4. وين تطبيقه في منظومتك؟</b> ${escHtml(L.apply)}</div>
+            <div class="bg-rose-500/10 border-r-4 border-rose-400 rounded-xl p-3 text-slate-100"><b class="text-rose-300">⚠️ 5. هامش نقدي (حدود الدراسة):</b> ${escHtml(L.limit)}</div>
+          </div>${pred === undefined ? `<div class="absolute inset-0 flex items-center justify-center"><div class="bg-[#111827] border-2 border-purple-400 rounded-xl px-3 py-2 text-xs font-black text-purple-100">🔒 جاوب التوقّع عشان تنفتح الدراسة</div></div>` : ""}</div>
+
+          <div class="bg-[#161f30] border border-sky-400/40 rounded-2xl p-3 space-y-2">
+            <div class="font-black text-xs sm:text-sm text-sky-300">🎛️ 6. التجربة الحية (تحسب فعلاً على جهازك وبياناتك):</div>
+            ${renderLabExperiment(L)}
+          </div>
+
+          <div class="bg-[#161f30] border border-white/10 rounded-xl p-3 space-y-2">
+            <div class="font-black text-white text-xs sm:text-sm">🗣️ 7. اشرح الدراسة بكلماتك (فاينمان):</div>
+            <textarea id="lab-feyn-ta" rows="2" oninput="state.academy.feyn['${L.id}']=this.value; saveState();" placeholder="جملتين: وش لقت الدراسة؟ وكيف نطبقها؟" class="w-full bg-[#0b1220] border border-white/15 rounded-xl px-3 py-2 text-xs text-white">${escHtml(A.feyn[L.id] || "")}</textarea>
+            <button onclick="labFeyn('${L.id}')" class="w-full py-2 rounded-xl bg-amber-500 text-slate-950 font-black text-xs">🔍 افحص شرحي</button>
+            ${A.feynChecked[L.id] ? `<div class="text-xs font-bold ${fh.hit >= 2 ? "text-emerald-300" : "text-amber-300"}">غطّيت ${fh.hit}/${L.keys.length} من الأفكار${fh.miss.length ? ` — أضف: ${fh.miss.map(escHtml).join("، ")}` : " 🏆"}</div>` : ""}
+          </div>
+        </div>`;
+    }
+
+    // ---------- نظام المفاهيم (مرتّب من الأساس للقمة) ----------
+    const CONCEPT_LAYERS = [
+      { n: "1. الأساس: كيف تشتغل الصفحة", c: "#fb7185", items: [
+        ["HTML / CSS / JavaScript", "الهيكل / الشكل / السلوك", "HTML_APP", "l1", ""],
+        ["الخادم والمتصفح", "بايثون على الخادم يرسل الصفحة، والأزرار تشتغل في جوالك", "components.html", "l1", ""],
+        ["الحدث (Event)", "ضغطة زر تشغّل دالة", "onclick", "l1", ""]] },
+      { n: "2. الحالة والعرض", c: "#facc15", items: [
+        ["الحالة state", "دفتر واحد فيه كل البيانات", "let state", "l2", ""],
+        ["إعادة الرسم", "الشاشة = صورة من الدفتر", "renderAll()", "l2", ""],
+        ["مصدر حقيقة واحد", "ما فيه نسختين متناقضتين من البيانات", "state", "l2", ""],
+        ["الحفظ والاستعادة", "نسخة في المتصفح + تصدير/استيراد", "saveState() / loadState()", "l4", "t_persist"],
+        ["التراجع", "إرجاع آخر حركة (أمان نفسي)", "undoLast()", "lab_harvard", "t_undo"]] },
+      { n: "3. المنطق والقرار", c: "#38bdf8", items: [
+        ["الشرط if/else", "إذا تحقق كذا سوِّ كذا وإلا كذا", "if (...)", "l3", "t_rule"],
+        ["درع العدالة", "لا مخالفة مع عطل مفتوح", "getShieldReasons()", "l3", "t_shield"],
+        ["رفع الدرع", "يرتفع تلقائياً بعد تأكيد الإصلاح", "residentVerifyAction()", "l3", "t_shield2"],
+        ["التحقق من المدخلات", "رفض رقم غرفة غير موجود", "isValidRoom()", "l3", "t_room"],
+        ["فهم النفي", "«مو مكيف» ما تسجّل مكيف", "executeQuickCmd()", "l3", "t_neg"],
+        ["التنبؤ الوقائي", "بلاغان بنفس الدور = بؤرة", "getPredictiveAlert()", "lab_stanford", "t_pareto"]] },
+      { n: "4. الأمان", c: "#34d399", items: [
+        ["ترميز المخرجات (XSS)", "النص يظهر ولا ينفّذ", "escHtml()", "l5", "t_xss"],
+        ["التحقق على الخادم", "الرمز ما يوصل للصفحة", "hmac.compare_digest", "l5", ""],
+        ["حقن التعليمات", "النص بيانات لا أوامر", "renderInjection()", "l6", ""]] },
+      { n: "5. الذكاء الاصطناعي", c: "#c084fc", items: [
+        ["حتمي مقابل توليدي", "القرار بكود، اللغة بالذكاء الاصطناعي", "—", "l6", ""],
+        ["الذاكرة الخارجية", "الحل الطويل يحتاج دفتر خارجي", "hanoiSolve()", "lab_apple", "t_hanoi"],
+        ["الحدود المتعرجة", "AI ممتاز في مهام وضعيف في غيرها", "FRONTIER_TASKS", "lab_harvard", ""],
+        ["ملاحظة ← تأمل ← تخطيط", "معمارية الوكيل الذكي", "getPredictiveAlert()", "lab_stanford", "t_pareto"]] },
+      { n: "6. إدارة المشروع", c: "#f97316", items: [
+        ["القيود الستة", "النطاق، الزمن، التكلفة، الجودة، الموارد، المخاطر", "consCalc()", "pm", "t_brooks"],
+        ["قانون بروكس", "زيادة الفريق تزيد قنوات التواصل", "consCalc()", "pm", "t_brooks"],
+        ["الأولوية RICE", "(الوصول×الأثر×الثقة)÷الجهد", "riceOf()", "pm", "t_rice"],
+        ["أولوية المخاطر AP", "الشدة أولاً (AIAG-VDA)", "actionPriority()", "pm", "t_ap"],
+        ["القيمة المكتسبة", "SPI = EV÷PV • CPI = EV÷AC", "simScore()", "pm", ""]] },
+      { n: "7. التعلّم والتفكير", c: "#a78bfa", items: [
+        ["الاسترجاع", "اختبر نفسك بدل إعادة القراءة", "quiz", "methods", ""],
+        ["التكرار المتباعد", "مراجعة تتباعد: 1، 3، 7، 16 يوم", "gradeCard()", "cards", "t_leitner"],
+        ["التوقّع أولاً (PRIMM)", "توقّع قبل ما تشوف", "academyPredict()", "lab_mit", ""],
+        ["حجة تولمن", "ادعاء + دليل + مسوّغ + تحفظ + رد", "saveToulmin()", "theory", ""]] }
+    ];
+    function conceptGo(dest) {
+      if (dest.startsWith("lab_")) { state.academySub = "labs"; state.labIdx = GLOBAL_LABS.findIndex(x => x.id === dest); }
+      else if (dest.startsWith("l") && LESSONS.find(x => x.id === dest)) { state.academySub = "path"; state.lessonIdx = LESSONS.findIndex(x => x.id === dest); }
+      else if (dest === "pm") { switchTab("pm"); return; }
+      else state.academySub = dest;
+      renderAll();
+    }
+    function renderAcademyConcepts() {
+      const known = state.academy.known || {};
+      const all = CONCEPT_LAYERS.flatMap(l => l.items), kn = all.filter(x => known[x[0]]).length;
+      const res = state.testResults || {};
+      return `
+        <div class="bg-[#111827] border border-amber-500/40 rounded-2xl p-3 space-y-3">
+          <div class="flex justify-between items-center"><h3 class="font-black text-sm text-amber-300">🧬 نظام المفاهيم الكامل — مرتّب من الأساس للقمة (كل طبقة تعتمد على اللي قبلها)</h3><span class="text-xs font-black text-amber-200">فهمت ${kn}/${all.length}</span></div>
+          <div class="w-full bg-slate-800 rounded-full h-2"><div class="bg-amber-400 h-2" style="width:${Math.round(kn / all.length * 100)}%"></div></div>
+          ${CONCEPT_LAYERS.map(L => `
+            <div class="rounded-2xl border bg-[#161f30] p-2.5 space-y-1.5" style="border-color:${L.c}66">
+              <div class="font-black text-xs sm:text-sm" style="color:${L.c}">${L.n}</div>
+              ${L.items.map(([name, def, code, dest, tid]) => { const t = tid && res[tid]; return `
+                <div class="grid grid-cols-12 gap-1.5 items-center rounded-xl border border-white/5 bg-[#0b1220] p-1.5 text-[11px]">
+                  <button onclick="state.academy.known=state.academy.known||{}; state.academy.known['${name}']=!state.academy.known['${name}']; renderAll();" class="col-span-1 text-base">${known[name] ? "☑️" : "⬜"}</button>
+                  <div class="col-span-11 sm:col-span-4"><b class="text-white">${escHtml(name)}</b><div class="text-slate-400">${escHtml(def)}</div></div>
+                  <code dir="ltr" class="col-span-6 sm:col-span-3 text-sky-300 text-left truncate">${escHtml(code)}</code>
+                  <button onclick="conceptGo('${dest}')" class="col-span-3 sm:col-span-2 rounded-lg border border-white/15 px-1 py-1 font-black text-slate-200">📖 تعلّم</button>
+                  ${tid ? `<button onclick="state.academySub='verify'; runSelfTests();" class="col-span-3 sm:col-span-2 rounded-lg border px-1 py-1 font-black ${t ? (t.ok ? "border-emerald-400 text-emerald-300" : "border-rose-400 text-rose-300") : "border-white/15 text-slate-300"}">${t ? (t.ok ? "✅ مُثبت" : "❌ فشل") : "🧪 تحقّق"}</button>` : `<span class="col-span-3 sm:col-span-2 text-center text-slate-600">مفهوم</span>`}
+                </div>`; }).join("")}
+            </div>`).join("")}
+        </div>`;
+    }
+
+    // ---------- تحقّق بنفسك: اختبارات حية على دوال المنظومة الحقيقية ----------
+    const SELF_TESTS = [
+      ["t_xss", "ترميز XSS", "escHtml تحوّل <img onerror> لنص ميت", () => { const o = escHtml('<img src=x onerror=alert(1)>'); return !o.includes("<") && o.includes("&lt;"); }],
+      ["t_room", "التحقق من رقم الغرفة", "305 صحيح، 999 و 30 مرفوضة", () => isValidRoom("305") && !isValidRoom("999") && !isValidRoom("30")],
+      ["t_shield", "درع العدالة يمنع", "بلاغ مكيف في 305 ثم سحب سخان ← لا تُسجَّل مخالفة", () => { recordMaint("المكيف", "305"); const b = state.followups.length; recordDaily("سحب سخان", "سحب سخان", "305"); return state.followups.length === b && state.shieldBlockMsg.length > 0; }],
+      ["t_shield2", "رفع الدرع بعد الإصلاح", "بعد تأكيد الساكن تُسجَّل المخالفة", () => { recordMaint("المكيف", "306"); state.repairs.filter(r => r.room_code === "306" && r.status !== REP_FIXED).forEach(r => residentVerifyAction(r.id, true)); const b = state.followups.length; recordDaily("سحب سخان", "سحب سخان", "306"); return state.followups.length === b + 1; }],
+      ["t_neg", "فهم النفي", "«308 مو مكيف» و«308 المكيف مو خربان» ما تفتح بلاغ • «308 مكيف» تفتح", () => { const inp = document.getElementById("quick-cmd-input"), b = state.repairs.length; inp.value = "308 مو مكيف"; executeQuickCmd(); inp.value = "308 المكيف مو خربان"; executeQuickCmd(); const okNeg = state.repairs.length === b; inp.value = "308 مكيف"; executeQuickCmd(); return okNeg && state.repairs.length === b + 1; }],
+      ["t_undo", "التراجع", "بلاغ ثم تراجع ← يرجع العدد كما كان", () => { const b = state.repairs.length; recordMaint("كهرباء / فيش", "309"); undoLast(); return state.repairs.length === b; }],
+      ["t_pareto", "التنبؤ الوقائي", "بلاغا تهريب بالدور نفسه ← بؤرة", () => { state.repairs = []; recordMaint("تهريب خفيف", "504"); recordMaint("تهريب خفيف", "507"); const a = getPredictiveAlert(); return !!a && a.title.includes("504"); }],
+      ["t_rule", "منطق القاعدة", "القاعدة الصحيحة تطابق الحالات الخمس", () => RULE_SCEN.every(sc => ruleDecide(sc, { open: true, pest: true, escalate: true }) === sc.exp)],
+      ["t_leitner", "التكرار المتباعد", "إجابة صحيحة ← الصندوق 2 وموعد بعد يوم", () => { delete state.academy.cards.c1; gradeCard("c1", true); const c = state.academy.cards.c1; return c.box === 2 && Math.abs(c.due - Date.now() - 86400000) < 5000; }],
+      ["t_brooks", "قانون بروكس", "كفاءة الفرد تقل كلما كبر الفريق", () => { const B = PM_BASE.housing, f = n => consCalc("housing", { scope: B.scope, team: n, deadline: 8, budget: 1e9, fast: false }); return f(1).overhead > f(4).overhead && f(4).overhead > f(8).overhead && f(8).channels === 28; }],
+      ["t_rice", "حساب RICE", "(100×2×80%)÷2 = 80", () => riceOf(100, 2, 80, 2) === 80],
+      ["t_ap", "أولوية المخاطر AP", "شدة 9 واحتمال 4 ← عالية", () => actionPriority(9, 4, 2).includes("H") && actionPriority(2, 2, 2).includes("L")],
+      ["t_hanoi", "الذاكرة الخارجية", "حل برج هانوي 12 قرصاً وتحقق كل حركة (4095)", () => { const r = hanoiSolve(12); return r.valid && r.moves === 4095; }],
+      ["t_persist", "الحفظ والاستعادة", "البيانات تمر بـ JSON وترجع مطابقة", () => { const snap = {}; PERSIST_KEYS.forEach(k => { snap[k] = state[k]; }); const back = JSON.parse(JSON.stringify({ v: 5, data: snap })); return PERSIST_KEYS.every(k => JSON.stringify(back.data[k]) === JSON.stringify(state[k])); }]
+    ];
+    function runSelfTests() {
+      const backup = JSON.stringify(state), origToast = showToast, origRender = renderAll;
+      showToast = () => {}; renderAll = () => {};
+      const out = {};
+      SELF_TESTS.forEach(([id, , , fn]) => {
+        const snap = JSON.stringify(state), t0 = performance.now();
+        let ok = false, err = "";
+        try { ok = !!fn(); } catch (e) { err = String(e && e.message || e); }
+        out[id] = { ok, err, ms: performance.now() - t0 };
+        const s = JSON.parse(snap); Object.keys(s).forEach(k => { state[k] = s[k]; });
+      });
+      showToast = origToast; renderAll = origRender;
+      const s = JSON.parse(backup); Object.keys(s).forEach(k => { state[k] = s[k]; });
+      state.testResults = out; state.testRunAt = Date.now();
+      logAudit("SELF_TEST", "المنظومة", `${Object.values(out).filter(x => x.ok).length}/${SELF_TESTS.length} اختبار ناجح`);
+      renderAll();
+    }
+    function renderAcademyVerify() {
+      const res = state.testResults || {}, ran = Object.keys(res).length, pass = Object.values(res).filter(x => x.ok).length;
+      return `
+        <div class="bg-[#111827] border border-emerald-500/40 rounded-2xl p-3 space-y-3">
+          <h3 class="font-black text-sm text-emerald-300">🧪 تحقّق بنفسك: ${SELF_TESTS.length} اختبار حي يشغّل دوال منظومتك الحقيقية</h3>
+          <p class="text-xs text-slate-300 leading-relaxed">كل اختبار يشتغل على <b>نسخة مؤقتة</b> من بياناتك ثم ترجع بياناتك كما هي بالضبط. كذا ما تحتاج تصدّق الكلام: النظام يثبت لك إن القواعد تشتغل فعلاً. هذا اسمه «الاختبار الآلي»، وهو أول شي يسأل عنه مدير المشروع التقني.</p>
+          <button onclick="runSelfTests()" class="w-full py-3 rounded-xl bg-emerald-500 text-slate-950 font-black text-sm">▶️ شغّل كل الاختبارات</button>
+          ${ran ? `<div class="text-center font-black ${pass === ran ? "text-emerald-300" : "text-rose-300"}">${pass === ran ? "✅" : "⚠️"} ${pass}/${ran} ناجح • ${new Date(state.testRunAt).toLocaleTimeString("ar-SA")}</div>` : ""}
+          <div class="space-y-1.5">${SELF_TESTS.map(([id, n, what]) => { const r = res[id]; return `<div class="flex justify-between gap-2 rounded-xl border ${r ? (r.ok ? "border-emerald-400/50" : "border-rose-400/70") : "border-white/10"} bg-[#161f30] p-2 text-xs"><div><b class="text-white">${r ? (r.ok ? "✅" : "❌") : "⏺️"} ${escHtml(n)}</b><div class="text-slate-400">${escHtml(what)}${r && r.err ? ` — خطأ: ${escHtml(r.err)}` : ""}</div></div><span class="text-slate-500 shrink-0">${r ? r.ms.toFixed(1) + " ms" : ""}</span></div>`; }).join("")}</div>
+        </div>`;
+    }
+
+    // ---------- المراجع والهوامش ----------
+    function renderAcademyRefs() {
+      return `
+        <div class="bg-[#111827] border border-slate-400/40 rounded-2xl p-3 space-y-2">
+          <h3 class="font-black text-sm text-slate-200">📑 المراجع والهوامش (${REFS.length} مرجعاً) — بأسلوب APA مع مستوى الدليل وهامش نقدي لكل مرجع</h3>
+          <div class="text-[11px] text-slate-400">${Object.values(EVID).map(e => `${e[0]} <b>${e[1]}</b>: ${e[2]}`).join(" • ")}</div>
+          ${REFS.map(r => `
+            <div class="rounded-xl border ${state.refFocus === r.id ? "border-amber-300 bg-amber-500/10" : "border-white/10 bg-[#161f30]"} p-2.5 text-xs space-y-1">
+              <div class="flex justify-between gap-2"><b class="text-sky-300">[${r.id}]</b>${evTag(r.ev)}</div>
+              <div dir="ltr" class="text-left text-slate-100">${escHtml(r.a)}. <i>${escHtml(r.t)}</i>. ${escHtml(r.v)}.</div>
+              <div class="text-emerald-300">📌 يدعم في المنظومة: ${escHtml(r.uses)}</div>
+              <div class="text-rose-200">⚠️ هامش: ${escHtml(r.note)}</div>
+            </div>`).join("")}
+          <div class="rounded-xl border border-amber-400/40 bg-amber-500/10 p-2.5 text-[11px] text-amber-100 leading-relaxed">🧭 <b>كيف تتحقق بنفسك من أي مرجع؟</b> انسخ رقم arXiv أو العنوان في Google Scholar. اقرأ «الملخص» ثم «الحدود» (Limitations). واسأل: كم حجم العينة؟ هل هي محكّمة؟ هل نتيجتها تنطبق على حالتي؟ أي رقم في المنظومة بدون مرجع = تقدير للتعلّم، وهو مكتوب كذلك.</div>
+        </div>`;
+    }
+
+    // بطاقات مراجعة الأبحاث (تنضم للتداخل)
+    CARDS.push(
+      { id: "c25", f: "🍎 وش لقت دراسة أبل «وهم التفكير»؟", b: "3 مناطق: بسيط (العادي يكفي) • متوسط (الاستدلال يفيد) • معقد (الكل ينهار). وقرب الانهيار يقل جهد التفكير." },
+      { id: "c26", f: "🍎 وش فائدة الذاكرة الخارجية (أبل 2026)؟", b: "أداة قراءة/كتابة خارجية مكّنت النموذج يعمّم الحل لأطوال أكبر (على نماذج SSM)." },
+      { id: "c27", f: "🔍 إطار النوم من قوقل؟", b: "يقظة تتعلّم + نوم يدمج ويولّد أمثلة ويوسّع السعة، لتقليل النسيان الكارثي (مسودة 2026)." },
+      { id: "c28", f: "🏛️ أرقام دراسة الحدود المتعرجة؟", b: "داخل الحدود: +12.2% مهام، +25.1% سرعة، +40% جودة • خارجها: −19 نقطة في الصحة." },
+      { id: "c29", f: "🌲 طبقات الوكيل الذكي (ستانفورد)؟", b: "ملاحظة ← تأمل ← تخطيط. حذف أي طبقة يضعف السلوك." },
+      { id: "c30", f: "⚙️ دليل وارتون عن الحل الجاهز؟", b: "GPT عادي: تمارين +48% لكن الاختبار −17% • مدرّس بتلميحات: تمارين +127% بدون ضرر يُذكر." }
+    );
 
     // =========================================================================
     // 10. التنقل والتحديث الشامل ومؤقت مَقسوم الحي
