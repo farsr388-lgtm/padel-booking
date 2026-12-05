@@ -136,7 +136,7 @@ HTML_APP = r"""<!DOCTYPE html>
     <header class="bg-[#111827] border border-sky-500/30 rounded-2xl p-3 mb-2 shadow-xl">
       <div class="flex flex-wrap justify-between items-center gap-2 text-xs sm:text-sm font-black">
         <div class="flex items-center gap-2 flex-wrap">
-          <span class="text-base sm:text-lg text-white">🌐 منظومة فارس العصيمي 2026 <span class="text-[10px] bg-sky-500/20 border border-sky-400/50 text-sky-200 px-1.5 rounded-md align-middle">v6</span></span>
+          <span class="text-base sm:text-lg text-white">🌐 منظومة فارس العصيمي 2026 <span class="text-[10px] bg-sky-500/20 border border-sky-400/50 text-sky-200 px-1.5 rounded-md align-middle">v7</span></span>
           <span id="kpi-save-badge" class="bg-slate-700/40 text-slate-300 border border-slate-500/40 px-2 py-0.5 rounded-lg">💾 —</span>
           <span id="kpi-coverage-badge" class="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-lg">التغطية: 0%</span>
           <span id="kpi-maq-badge" class="bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 px-2 py-0.5 rounded-lg">🧴 مَقسوم: 0/4</span>
@@ -156,7 +156,7 @@ HTML_APP = r"""<!DOCTYPE html>
     </header>
 
     <!-- شريط التبويبات الستة المترابطة -->
-    <nav class="grid grid-cols-4 sm:grid-cols-8 gap-1.5 mb-3">
+    <nav class="grid grid-cols-3 sm:grid-cols-9 gap-1.5 mb-3">
       <button onclick="switchTab('rooms')" id="nav-rooms" class="nav-btn py-2 px-1 rounded-xl font-black text-xs transition-all border border-white/10 bg-[#111827] text-slate-200">
         🏢 1. سكن 3
       </button>
@@ -180,6 +180,9 @@ HTML_APP = r"""<!DOCTYPE html>
       </button>
       <button onclick="switchTab('academy')" id="nav-academy" class="nav-btn py-2 px-1 rounded-xl font-black text-xs transition-all border border-amber-400/50 bg-[#111827] text-amber-200">
         🧭 8. أكاديمية التعلّم
+      </button>
+      <button onclick="switchTab('pm')" id="nav-pm" class="nav-btn py-2 px-1 rounded-xl font-black text-xs transition-all border border-emerald-400/50 bg-[#111827] text-emerald-200">
+        📐 9. إدارة المشروع
       </button>
     </nav>
 
@@ -604,6 +607,20 @@ HTML_APP = r"""<!DOCTYPE html>
       <div id="academy-body" class="space-y-3"></div>
     </section>
 
+    <!-- ===================================================================== -->
+    <!-- التبويب 9 (v7): إدارة المشروع التقنية — القيود الستة، أصحاب المصلحة،   -->
+    <!-- مقارنة السكن ومَقسوم، دورة الحياة والربط، ومحاكاة 8 أسابيع بالقيمة المكتسبة -->
+    <!-- ===================================================================== -->
+    <section id="tab-pm" class="tab-panel hidden space-y-3">
+      <div class="bg-gradient-to-br from-emerald-950 to-slate-900 border-2 border-emerald-400/60 rounded-2xl p-3">
+        <h2 class="font-black text-sm sm:text-base text-emerald-200">📐 إدارة المشروع التقنية: القيود، أصحاب المصلحة، الربط، والمحاكاة</h2>
+        <p class="text-[11px] sm:text-xs text-slate-300 mt-1 leading-relaxed">طبّق مبادئ إدارة المشاريع من البداية للإغلاق على مشروعيك الحقيقيين. حرّك القيود وشوف الأثر، ثم جرّب نفسك كمدير مشروع في المحاكاة.</p>
+        <div id="pm-sub-bar" class="grid grid-cols-3 sm:grid-cols-5 gap-1.5 mt-2"></div>
+        <div id="pm-proj-bar" class="flex flex-wrap gap-1.5 mt-2"></div>
+      </div>
+      <div id="pm-body" class="space-y-3"></div>
+    </section>
+
   </div>
 
   <script>
@@ -701,6 +718,10 @@ HTML_APP = r"""<!DOCTYPE html>
         { mode: "التخارج (توثيق قاعدة)", text: "درع العدالة يمنع الصدام مع الساكن المتضرر من تعطل التكييف أو السباكة." },
         { mode: "التراكم (دمج بيانات)", text: "رصد بلاغين سباكة في الدور الثاني يكشف بؤرة صوبر سيفون تستحق مسحاً وقائياً." }
       ],
+      pmSub: "constraints",
+      pmProj: "housing",
+      pmScale: 1,
+      pmx: { cons: {}, changes: [], done: {}, sim: null, best: {} },
       academySub: "path",
       lessonIdx: null,
       cardFlipped: false,
@@ -2773,6 +2794,565 @@ HTML_APP = r"""<!DOCTYPE html>
       document.getElementById("academy-body").innerHTML = (views[state.academySub] || renderAcademyPath)();
     }
 
+
+    // =========================================================================
+    // 13. التبويب 9 (v7): إدارة المشروع — القيود، أصحاب المصلحة، المقارنة، الدورة، المحاكاة
+    // =========================================================================
+    const PM_SUBS = [
+      ["constraints", "🔺 القيود"], ["stake", "👥 أصحاب المصلحة"], ["compare", "⚖️ السكن مقابل مَقسوم"],
+      ["life", "🔄 دورة الحياة والربط"], ["sim", "🎮 المحاكاة"]
+    ];
+    const PM_PROJ = { housing: "🏢 مشروع السكن الجامعي", maqsoom: "🧴 مشروع مَقسوم" };
+    const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
+    const sar = n => `${Math.round(n).toLocaleString("en-US")} ريال`;
+
+    // خط الأساس لكل مشروع (الأرقام تقديرية للتعلّم — عدّلها بأرقامك الحقيقية)
+    const PM_BASE = {
+      housing: {
+        scope: 40, team: 2, deadline: 8, budget: 26000, ptsPerPerson: 2.5, rate: 1500, fixed: 900, quality: 92, cod: 900,
+        unit: "نقطة عمل (ميزة صغيرة = 1 نقطة)",
+        codWhy: "كل أسبوع تأخير = جولات ورقية أطول + بلاغات تتأخر + شكاوى (قيمة وقت المشرفين والفنيين تقديرياً).",
+        fixedWhy: "ملصقات NFC + طباعة + استضافة"
+      },
+      maqsoom: {
+        scope: 32, team: 2, deadline: 8, budget: 14000, ptsPerPerson: 2, rate: 800, fixed: 600, quality: 90, cod: 400,
+        unit: "نقطة عمل",
+        codWhy: "كل أسبوع تأخير = سلال ما انباعت + عملاء يروحون للمنافس.",
+        fixedWhy: "تصميم + عينات + رسوم وثيقة/تسجيل"
+      }
+    };
+    const SIX_CONS = [
+      ["📦 النطاق", "وش بالضبط بنسلّم؟ (الميزات والمخرجات)"],
+      ["⏱️ الزمن", "متى نسلّم؟ (الجدول والمعالم)"],
+      ["💰 التكلفة", "كم نصرف؟ (الميزانية)"],
+      ["💎 الجودة", "هل المخرج يلبّي المعيار؟ (القيد الرابع)"],
+      ["👥 الموارد", "مين وكم شخص وأي أدوات؟"],
+      ["🎲 المخاطر", "وش ممكن يخرّب الخطة؟"]
+    ];
+
+    function consCalc(proj, c) {
+      const B = PM_BASE[proj];
+      const n = c.team;
+      const overhead = clampN(1 - 0.08 * (n - 1), 0.55, 1);   // تكلفة التواصل (قانون بروكس)
+      const prod = B.ptsPerPerson * n * overhead * (c.fast ? 1.15 : 1);
+      const weeks = c.scope / prod;
+      const cost = n * B.rate * weeks + B.fixed;
+      const late = Math.max(0, weeks - c.deadline);
+      const pressure = late / weeks;                         // لو أصرّينا على الموعد: الضغط يأكل الجودة
+      const quality = clampN(B.quality - pressure * 70 - (c.fast ? 8 : 0) - Math.max(0, n - 4) * 3, 0, 100);
+      const risk = clampN(20 + pressure * 60 + (c.fast ? 20 : 0) + Math.max(0, c.scope - B.scope) * 0.8 + (cost > c.budget ? 15 : 0), 0, 100);
+      return { prod, weeks, cost, late, quality, risk, channels: n * (n - 1) / 2, codCost: late * B.cod, overhead };
+    }
+    function consOf(proj) {
+      if (!state.pmx.cons[proj]) { const B = PM_BASE[proj]; state.pmx.cons[proj] = { scope: B.scope, team: B.team, deadline: B.deadline, budget: B.budget, fast: false }; }
+      return state.pmx.cons[proj];
+    }
+    function pmSet(k, v) {
+      const c = consOf(state.pmProj);
+      c[k] = k === "fast" ? !!v : Number(v);
+      renderAll();
+    }
+    function pmFix(kind) {
+      const proj = state.pmProj, c = consOf(proj), before = consCalc(proj, c);
+      let title = "";
+      if (kind === "scope") { c.scope = Math.max(5, Math.floor(before.prod * c.deadline)); title = `✂️ تقليص النطاق إلى ${c.scope} نقطة (MoSCoW: نؤجل «Could»)`; }
+      else if (kind === "crash") {
+        let r = before;
+        while (r.weeks > c.deadline && c.team < 8) { c.team++; r = consCalc(proj, c); }
+        title = `👥 ضغط الجدول: الفريق صار ${c.team}`;
+        if (r.weeks > c.deadline) showToast("⚠️ حتى بـ 8 أشخاص ما يكفي — قانون بروكس: الإضافة لها حد", "warn");
+      }
+      else if (kind === "fast") { c.fast = true; title = "⏩ تنفيذ متوازٍ (Fast-tracking)"; }
+      else if (kind === "extend") { c.deadline = Math.ceil(before.weeks); title = `📅 تمديد الموعد إلى ${c.deadline} أسابيع`; }
+      else if (kind === "budget") { c.budget = Math.ceil(before.cost / 500) * 500; title = `💰 رفع الميزانية إلى ${sar(c.budget)}`; }
+      else if (kind === "reset") { const B = PM_BASE[proj]; Object.assign(c, { scope: B.scope, team: B.team, deadline: B.deadline, budget: B.budget, fast: false }); title = "↺ رجوع لخط الأساس"; }
+      const after = consCalc(proj, c);
+      state.pmx.changes.unshift({ id: uid("cr"), ts: Date.now(), proj, title, b: { w: before.weeks, c: before.cost, q: before.quality }, a: { w: after.weeks, c: after.cost, q: after.quality }, carded: false });
+      state.pmx.changes = state.pmx.changes.slice(0, 12);
+      logAudit("PM_CHANGE", PM_PROJ[proj], title);
+      renderAll();
+    }
+    function pmToKanban(id) {
+      const ch = state.pmx.changes.find(x => x.id === id);
+      if (!ch || ch.carded) return;
+      state.kanban.push({ id: uid("k"), title: `${ch.title} — ${PM_PROJ[ch.proj]}`, col: "backlog", rice: 0, r: 50, i: 2, c: 80, e: 1, tag: "قرار PM" });
+      ch.carded = true;
+      logAudit("PM_TO_KANBAN", PM_PROJ[ch.proj], ch.title);
+      showToast("📤 أُضيف القرار كبطاقة في كانبان (تبويب الابتكار ← إدارة المشاريع)");
+      renderAll();
+    }
+
+    // مدخلات حية من بقية التبويبات (الربط الحقيقي)
+    function pmLiveInputs() {
+      const k = computeKpis();
+      const openRep = state.repairs.filter(r => r.status === REP_OPEN || r.status === REP_VERIFY).length;
+      const kb = state.kanban, kbDone = kb.filter(x => x.col === "done").length;
+      const m = state.maqsoom, paid = m.seats.filter(s => s.paid);
+      const margin = m.seatPrice * m.capacity - m.bundleCost;
+      return {
+        housing: [
+          ["🛠️ بلاغات صيانة مفتوحة", openRep, "تبويب 1 ← سجل المخاطر (خطر تشغيلي)"],
+          ["🚨 بلاغات تجاوزت 48 ساعة", k.sla, "تبويب 2 ← قيد الجودة (اتفاقية مستوى الخدمة)"],
+          ["🗺️ تغطية الجولة", `${k.cov}%`, "تبويب 1 ← مؤشر أداء التشغيل"],
+          ["📋 تقدّم كانبان", `${kbDone}/${kb.length} (${kb.length ? Math.round(kbDone / kb.length * 100) : 0}%)`, "تبويب 7 ← القيمة المكتسبة EV"]
+        ],
+        maqsoom: [
+          ["💵 مقاعد مدفوعة", `${paid.length}/${m.capacity}`, "تبويب 3 ← قيد التكلفة (الكاش المحقق)"],
+          ["🧮 الكاش المحقق", sar(paid.reduce((a, s) => a + s.amount, 0)), "تبويب 3 ← حارس السيولة"],
+          ["📉 هامش الربح لكل سلة", sar(margin), margin <= 0 ? "⚠️ صفر! السعر = التكلفة بالضبط — المشروع ما يربح" : "ربح السلة"],
+          ["⏳ حجوزات معلّقة", m.seats.filter(s => !s.paid).length, "خطر سقوط الحجز بعد 15 دقيقة"]
+        ]
+      };
+    }
+
+    function svgTriangle(base, cur, B, c) {
+      const cx = 320, cy = 150, R = 105;
+      const ang = [-90, 30, 150].map(a => a * Math.PI / 180);
+      const ratios = [c.scope / B.scope, base.weeks > 0 ? cur.weeks / base.weeks : 1, base.cost > 0 ? cur.cost / base.cost : 1].map(r => clampN(r, 0.4, 1.8));
+      const pts = rs => ang.map((a, i) => `${cx + Math.cos(a) * R * rs[i]},${cy + Math.sin(a) * R * rs[i]}`).join(" ");
+      const qCol = cur.quality >= 75 ? "#34d399" : cur.quality >= 55 ? "#facc15" : "#fb7185";
+      const lbl = [["📦 النطاق", c.scope + " نقطة"], ["⏱️ الزمن", cur.weeks.toFixed(1) + " أسبوع"], ["💰 التكلفة", sar(cur.cost)]];
+      return svgWrap(
+        `<polygon points="${pts([1, 1, 1])}" fill="none" stroke="#475569" stroke-width="2" stroke-dasharray="6 4"/>` +
+        `<polygon points="${pts(ratios)}" fill="${qCol}22" stroke="${qCol}" stroke-width="3"/>` +
+        sText(cx, cy - 4, `💎 الجودة ${Math.round(cur.quality)}%`, qCol, 15) + sText(cx, cy + 16, `🎲 مخاطرة ${Math.round(cur.risk)}%`, "#cbd5e1", 11) +
+        ang.map((a, i) => { const x = cx + Math.cos(a) * (R + 50), y = cy + Math.sin(a) * (R + 30); return sText(x, y, lbl[i][0], "#f8fafc", 13) + sText(x, y + 16, lbl[i][1], "#94a3b8", 11); }).join("") +
+        sText(110, 285, "المتقطع = خط الأساس", "#64748b", 11), 300);
+    }
+
+    function renderPmConstraints() {
+      const proj = state.pmProj, B = PM_BASE[proj], c = consOf(proj);
+      const base = consCalc(proj, { scope: B.scope, team: B.team, deadline: B.deadline, budget: B.budget, fast: false });
+      const r = consCalc(proj, c);
+      const st = [
+        ["📦 النطاق", c.scope === B.scope ? "ok" : (c.scope > B.scope ? "warn" : "info"), `${c.scope} نقطة (الأساس ${B.scope})`],
+        ["⏱️ الزمن", r.late > 0.05 ? "bad" : "ok", `${r.weeks.toFixed(1)} أسبوع مقابل موعد ${c.deadline}${r.late > 0.05 ? ` ← متأخر ${r.late.toFixed(1)}` : ""}`],
+        ["💰 التكلفة", r.cost > c.budget ? "bad" : "ok", `${sar(r.cost)} من ${sar(c.budget)}`],
+        ["💎 الجودة", r.quality >= 75 ? "ok" : r.quality >= 55 ? "warn" : "bad", `${Math.round(r.quality)}% (المطلوب ≥ 75%)`],
+        ["👥 الموارد", c.team > 4 ? "warn" : "ok", `${c.team} أشخاص • قنوات تواصل ${r.channels} • كفاءة ${Math.round(r.overhead * 100)}%`],
+        ["🎲 المخاطر", r.risk > 60 ? "bad" : r.risk > 40 ? "warn" : "ok", `${Math.round(r.risk)}%`]
+      ];
+      const ico = { ok: "✅", warn: "⚠️", bad: "❌", info: "ℹ️" }, col = { ok: "border-emerald-400/50", warn: "border-amber-400/60", bad: "border-rose-400/70", info: "border-sky-400/50" };
+      const d = (a, b, f) => { const x = a - b; return Math.abs(x) < 0.05 ? "بدون تغيير" : `${x > 0 ? "+" : ""}${f(x)}`; };
+      const chain = [
+        `📦 النطاق ${d(c.scope, B.scope, x => x + " نقطة")}`,
+        `👥 الفريق ${d(c.team, B.team, x => x + " شخص")}${c.fast ? " + تنفيذ متوازٍ" : ""}`,
+        `⏱️ الزمن ${d(r.weeks, base.weeks, x => x.toFixed(1) + " أسبوع")}`,
+        `💰 التكلفة ${d(r.cost, base.cost, x => sar(x))}`,
+        `💎 الجودة ${d(r.quality, base.quality, x => Math.round(x) + "%")}`,
+        `🎲 المخاطرة ${d(r.risk, base.risk, x => Math.round(x) + "%")}`
+      ];
+      const sl = (k, label, min, max, step, val, hint) => `<label class="block text-xs font-bold text-slate-200">${label}: <b class="text-amber-300">${k === "budget" ? sar(val) : val}</b> <span class="text-[10px] text-slate-500">${hint}</span>
+        <input type="range" min="${min}" max="${max}" step="${step}" value="${val}" onchange="pmSet('${k}', this.value)" class="w-full accent-amber-400"></label>`;
+      const live = pmLiveInputs()[proj];
+      const changes = state.pmx.changes.filter(x => x.proj === proj);
+      return `
+        <div class="bg-[#111827] border border-amber-500/40 rounded-2xl p-3 space-y-2">
+          <h3 class="font-black text-sm text-amber-300">🔺 1. القيود الستة — من «المثلث الحديدي» (3) إلى (4) إلى (6) حسب دليل PMBOK</h3>
+          <div class="grid grid-cols-2 sm:grid-cols-6 gap-1.5">${SIX_CONS.map(([t, s], i) => `<div class="rounded-xl border ${i < 3 ? "border-amber-400/50" : i === 3 ? "border-emerald-400/50" : "border-sky-400/40"} bg-[#161f30] p-2 text-[11px]"><div class="font-black text-white">${t}</div><div class="text-slate-400">${s}</div></div>`).join("")}</div>
+          <p class="text-[11px] text-slate-300 leading-relaxed">🟧 الثلاثة الكلاسيكية (النطاق، الزمن، التكلفة) • 🟩 الرابع: الجودة في الوسط • 🟦 الحديثة: الموارد والمخاطر. <b class="text-amber-200">القاعدة الذهبية:</b> ما تقدر تشد قيد بدون ما يرخي أو ينضغط غيره. شغلك كمدير مشروع إنك <b>تختار أي قيد يتنازل</b> بوعي وبموافقة الراعي.</p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div class="bg-[#111827] border border-white/10 rounded-2xl p-3 space-y-2">
+            <h3 class="font-black text-sm text-white">🎛️ 2. حرّك القيود وشوف الأثر — ${PM_PROJ[proj]}</h3>
+            ${sl("scope", "📦 النطاق", 10, 80, 1, c.scope, B.unit)}
+            ${sl("team", "👥 حجم الفريق", 1, 8, 1, c.team, "كل شخص يضيف قنوات تواصل")}
+            ${sl("deadline", "⏱️ الموعد المطلوب (أسابيع)", 2, 16, 1, c.deadline, "اللي وعدت فيه الراعي")}
+            ${sl("budget", "💰 الميزانية المعتمدة", 4000, 60000, 500, c.budget, "")}
+            <label class="flex items-center gap-2 text-xs font-bold text-slate-200"><input type="checkbox" ${c.fast ? "checked" : ""} onchange="pmSet('fast', this.checked)" class="accent-amber-400"> ⏩ تنفيذ متوازٍ (أسرع 15% لكن مخاطرة +20 وجودة −8)</label>
+            <div class="bg-[#080c14] rounded-xl p-1">${svgTriangle(base, r, B, c)}</div>
+          </div>
+          <div class="space-y-3">
+            <div class="bg-[#111827] border border-white/10 rounded-2xl p-3 space-y-1.5">
+              <h3 class="font-black text-sm text-white">🚦 3. حالة كل قيد</h3>
+              ${st.map(([n, s, t]) => `<div class="flex justify-between gap-2 rounded-xl border ${col[s]} bg-[#161f30] px-2 py-1.5 text-xs"><b class="text-white">${ico[s]} ${n}</b><span class="text-slate-300 text-left">${t}</span></div>`).join("")}
+              <div class="rounded-xl border border-rose-400/40 bg-rose-500/10 p-2 text-xs"><b class="text-rose-200">💸 تكلفة القيد (تكلفة التأخير):</b> <span class="text-white font-black">${sar(r.codCost)}</span> <span class="text-slate-400">= ${r.late.toFixed(1)} أسبوع × ${sar(B.cod)}/أسبوع</span><div class="text-[11px] text-slate-400">${B.codWhy}</div></div>
+            </div>
+            <div class="bg-[#111827] border border-sky-500/40 rounded-2xl p-3 space-y-1">
+              <h3 class="font-black text-sm text-sky-300">🔗 4. سلسلة الأثر (إذا غيّرت ← وش يتغير)</h3>
+              <div class="flex flex-wrap gap-1 items-center text-[11px] font-bold">${chain.map((x, i) => `<span class="rounded-lg bg-[#161f30] border border-white/10 px-2 py-1 text-slate-100">${x}</span>${i < chain.length - 1 ? '<span class="text-sky-300">←</span>' : ""}`).join("")}</div>
+              <div class="text-[11px] text-slate-400">المعادلة: الزمن = النطاق ÷ (إنتاجية الشخص × الفريق × كفاءة التواصل) • التكلفة = الفريق × الأجر × الزمن + ${sar(B.fixed)} ثابتة (${B.fixedWhy}).</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-[#111827] border border-emerald-500/40 rounded-2xl p-3 space-y-2">
+          <h3 class="font-black text-sm text-emerald-300">🧑‍💼 5. وش يسوي مدير المشروع؟ (اختر أسلوب التعامل — كل قرار يتسجل كطلب تغيير)</h3>
+          <div class="grid grid-cols-2 sm:grid-cols-6 gap-1.5">
+            ${[["scope", "✂️ قلّص النطاق", "MoSCoW: الأساسي أولاً"], ["crash", "👥 أضف موارد", "Crashing: فلوس أكثر"], ["fast", "⏩ نفّذ بالتوازي", "Fast-tracking: مخاطرة"], ["extend", "📅 مدّد الموعد", "إذا الراعي يوافق"], ["budget", "💰 اطلب ميزانية", "طلب تغيير للراعي"], ["reset", "↺ خط الأساس", "ابدأ من جديد"]]
+              .map(([k, t, s]) => `<button onclick="pmFix('${k}')" class="rounded-xl border border-white/15 bg-[#161f30] hover:border-emerald-300 p-2 text-right"><div class="text-xs font-black text-white">${t}</div><div class="text-[10px] text-slate-400">${s}</div></button>`).join("")}
+          </div>
+          <div class="text-[11px] text-slate-300 leading-relaxed">📌 <b>الآلية الصحيحة لأي تغيير:</b> 1) طلب تغيير مكتوب ← 2) تحليل الأثر على القيود الستة ← 3) قرار الراعي أو لجنة التغيير ← 4) تحديث الخطة وخط الأساس ← 5) إبلاغ أصحاب المصلحة ← 6) تسجيل في سجل التدقيق. <b class="text-rose-300">التغيير بدون هذي الخطوات = زحف النطاق (Scope creep).</b></div>
+          ${changes.length ? `<div class="overflow-x-auto custom-scroll"><table class="w-full text-[11px] border-collapse min-w-[560px]"><thead><tr>${["القرار", "الزمن قبل ← بعد", "التكلفة قبل ← بعد", "الجودة", "ربط"].map(h => `<th class="text-right p-1.5 bg-[#161f30] text-emerald-300 border border-white/10">${h}</th>`).join("")}</tr></thead><tbody>
+            ${changes.map(x => `<tr><td class="p-1.5 border border-white/10 text-white font-bold">${escHtml(x.title)}</td><td class="p-1.5 border border-white/10 text-slate-300">${x.b.w.toFixed(1)} ← ${x.a.w.toFixed(1)}</td><td class="p-1.5 border border-white/10 text-slate-300">${sar(x.b.c)} ← ${sar(x.a.c)}</td><td class="p-1.5 border border-white/10 text-slate-300">${Math.round(x.b.q)}% ← ${Math.round(x.a.q)}%</td><td class="p-1.5 border border-white/10">${x.carded ? '<span class="text-emerald-300">✅ في كانبان</span>' : `<button onclick="pmToKanban('${x.id}')" class="px-2 py-1 rounded-lg bg-emerald-500 text-slate-950 font-black">📤 لكانبان</button>`}</td></tr>`).join("")}
+          </tbody></table></div>` : ""}
+        </div>
+
+        <div class="bg-[#111827] border border-purple-500/40 rounded-2xl p-3 space-y-2">
+          <h3 class="font-black text-sm text-purple-300">📥 6. مدخلات حية من منظومتك (الربط الحقيقي — تتغير مع كل ضغطة في التبويبات الثانية)</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">${live.map(([n, v, w]) => `<div class="rounded-xl border border-white/10 bg-[#161f30] p-2 text-xs"><div class="flex justify-between"><b class="text-white">${n}</b><b class="text-amber-300">${escHtml(String(v))}</b></div><div class="text-[10px] text-slate-400">${escHtml(w)}</div></div>`).join("")}</div>
+        </div>`;
+    }
+
+    // ---------- أصحاب المصلحة ----------
+    const STAKE = {
+      housing: [
+        { n: "فارس (أنت)", role: "مدير المشروع + المشرف", p: 6, i: 10, att: "داعم", need: "جولة أسرع، عدالة، توثيق" },
+        { n: "إدارة السكن الجامعي", role: "الراعي (Sponsor) وصاحب القرار", p: 10, i: 7, att: "محايد", need: "تقارير، انضباط، لا شكاوى" },
+        { n: "الساكنون (الطلاب)", role: "المستفيد النهائي", p: 4, i: 9, att: "محايد", need: "إصلاح سريع، معاملة عادلة، خصوصية" },
+        { n: "فنيو الصيانة / المقاول", role: "منفّذ الإصلاح", p: 5, i: 5, att: "مقاوم", need: "بلاغات واضحة بلغتهم، أقل مشاوير" },
+        { n: "عمال النظافة", role: "منفّذ ميداني", p: 2, i: 4, att: "محايد", need: "تعليمات مترجمة (أوردو)" },
+        { n: "المشرفون الآخرون", role: "مستخدمون محتملون", p: 4, i: 6, att: "محايد", need: "نظام سهل لا يزيد شغلهم" },
+        { n: "تقنية المعلومات بالجامعة", role: "الاستضافة والأمن", p: 8, i: 3, att: "محايد", need: "أمان البيانات، لا أنظمة ظل" },
+        { n: "الجهات التنظيمية (نظام حماية البيانات)", role: "امتثال", p: 9, i: 2, att: "محايد", need: "حماية بيانات الساكنين الشخصية" }
+      ],
+      maqsoom: [
+        { n: "فارس (أنت)", role: "المالك ومدير المشروع", p: 10, i: 10, att: "داعم", need: "ربح، سمعة، سيولة آمنة" },
+        { n: "المشترون", role: "العميل الذي يدفع", p: 7, i: 9, att: "داعم", need: "سعر أقل، منتج أصلي، توصيل سريع" },
+        { n: "المورد", role: "مصدر البضاعة", p: 8, i: 6, att: "محايد", need: "طلب مؤكد ودفع فوري" },
+        { n: "شركة التوصيل", role: "شريك تنفيذ", p: 5, i: 4, att: "محايد", need: "شحنات منتظمة" },
+        { n: "بوابة الدفع / البنك", role: "شريك مالي", p: 6, i: 3, att: "محايد", need: "رسوم ومعاملات نظامية" },
+        { n: "الجهات النظامية (التجارة / الزكاة والضريبة)", role: "امتثال", p: 9, i: 2, att: "محايد", need: "ترخيص مناسب، فواتير، ضريبة عند تجاوز الحد" },
+        { n: "المنافسون", role: "تأثير خارجي", p: 6, i: 5, att: "مقاوم", need: "حصة من السوق" },
+        { n: "المروّجون (أصدقاء ينشرون)", role: "قناة تسويق", p: 3, i: 7, att: "داعم", need: "تقدير أو خصم" }
+      ]
+    };
+    const RACI = {
+      housing: { who: ["فارس", "إدارة السكن", "الفني", "الساكن"], rows: [["ميثاق المشروع", "R", "A", "I", "I"], ["تسجيل البلاغ", "R/A", "I", "I", "C"], ["إصلاح العطل", "C", "I", "R/A", "I"], ["إغلاق البلاغ", "A", "I", "R", "C (يؤكد)"], ["قرار المخالفة", "R", "A", "-", "I"], ["طلب تغيير", "R", "A", "C", "I"]] },
+      maqsoom: { who: ["فارس", "المورد", "التوصيل", "العميل"], rows: [["تحديد الباقة والسعر", "R/A", "C", "-", "C"], ["فتح السلة والحجز", "R/A", "-", "-", "C"], ["تأكيد الدفع", "A", "-", "-", "R"], ["الطلب من المورد (بعد 4/4)", "R/A", "C", "-", "I"], ["التوصيل", "A", "I", "R", "I"], ["خدمة ما بعد البيع", "R/A", "C", "C", "I"]] }
+    };
+    function stakeStrategy(s) {
+      if (s.p >= 6 && s.i >= 6) return ["🎯 أدِره عن قرب", "#fb7185"];
+      if (s.p >= 6) return ["😌 أبقِه راضياً", "#facc15"];
+      if (s.i >= 6) return ["📣 أبقِه مطّلعاً", "#38bdf8"];
+      return ["👀 راقب فقط", "#94a3b8"];
+    }
+    function renderPmStake() {
+      const proj = state.pmProj, L = STAKE[proj], R = RACI[proj];
+      const X = i => 70 + i * 52, Y = p => 270 - p * 25;
+      const grid = svgWrap(
+        `<rect x="70" y="20" width="260" height="125" fill="#facc1510"/><rect x="330" y="20" width="260" height="125" fill="#fb718518"/>` +
+        `<rect x="70" y="145" width="260" height="125" fill="#94a3b810"/><rect x="330" y="145" width="260" height="125" fill="#38bdf810"/>` +
+        sText(200, 38, "😌 أبقِه راضياً", "#facc15", 12) + sText(460, 38, "🎯 أدِره عن قرب", "#fb7185", 12) +
+        sText(200, 262, "👀 راقب فقط", "#94a3b8", 12) + sText(460, 262, "📣 أبقِه مطّلعاً", "#38bdf8", 12) +
+        sArrow(70, 280, 600, 280, "#64748b") + sText(335, 296, "الاهتمام ←", "#94a3b8", 11) +
+        `<line x1="60" y1="275" x2="60" y2="20" stroke="#64748b" stroke-width="3" marker-end="url(#ah)"/>` + `<text x="40" y="150" fill="#94a3b8" font-size="11" font-weight="900" transform="rotate(-90 40 150)" text-anchor="middle">القوة والتأثير</text>` +
+        L.map((s, k) => { const [, c] = stakeStrategy(s); const x = X(s.i) - 26 + (k % 2) * 6, y = Y(s.p) + 5; return `<circle cx="${x}" cy="${y}" r="7" fill="${c}"/>` + `<text x="${x}" y="${y - 10}" fill="#e2e8f0" font-size="10" font-weight="800" text-anchor="middle">${escHtml(s.n.split(" (")[0].slice(0, 18))}</text>`; }).join(""), 300);
+      return `
+        <div class="bg-[#111827] border border-amber-500/40 rounded-2xl p-3 space-y-2">
+          <h3 class="font-black text-sm text-amber-300">👥 1. أصحاب المصلحة (Stakeholders) — ${PM_PROJ[proj]}: مصفوفة القوة × الاهتمام</h3>
+          <div class="bg-[#080c14] rounded-xl p-1">${grid}</div>
+          <p class="text-[11px] text-slate-400">صاحب المصلحة = أي شخص أو جهة تتأثر بالمشروع أو تأثر فيه. أخطر واحد غالباً «قوي + مقاوم»: ابدأ فيه أول.</p>
+        </div>
+        <div class="bg-[#111827] border border-white/10 rounded-2xl p-3 space-y-2">
+          <h3 class="font-black text-sm text-white">📋 2. سجل أصحاب المصلحة والاستراتيجية</h3>
+          <div class="overflow-x-auto custom-scroll"><table class="w-full text-[11px] border-collapse min-w-[640px]"><thead><tr>${["الجهة", "الدور", "القوة", "الاهتمام", "الموقف", "وش يبي؟", "الاستراتيجية"].map(h => `<th class="text-right p-1.5 bg-[#161f30] text-amber-300 border border-white/10">${h}</th>`).join("")}</tr></thead><tbody>
+            ${L.map(s => { const [t, c] = stakeStrategy(s); return `<tr><td class="p-1.5 border border-white/10 text-white font-black">${escHtml(s.n)}</td><td class="p-1.5 border border-white/10 text-slate-300">${escHtml(s.role)}</td><td class="p-1.5 border border-white/10 text-center">${s.p}</td><td class="p-1.5 border border-white/10 text-center">${s.i}</td><td class="p-1.5 border border-white/10 ${s.att === "مقاوم" ? "text-rose-300" : s.att === "داعم" ? "text-emerald-300" : "text-slate-300"}">${s.att}</td><td class="p-1.5 border border-white/10 text-slate-300">${escHtml(s.need)}</td><td class="p-1.5 border border-white/10 font-black" style="color:${c}">${t}</td></tr>`; }).join("")}
+          </tbody></table></div>
+        </div>
+        <div class="bg-[#111827] border border-sky-500/40 rounded-2xl p-3 space-y-2">
+          <h3 class="font-black text-sm text-sky-300">🧩 3. مصفوفة المسؤوليات RACI</h3>
+          ${htmlTable({ head: ["النشاط", ...R.who], rows: R.rows }, "text-sky-300")}
+          <p class="text-[11px] text-slate-400">R = ينفّذ • A = المسؤول النهائي (واحد فقط لكل نشاط) • C = يُستشار • I = يُبلَّغ. لاحظ في السكن: الساكن هو اللي يؤكد الإغلاق (حلقة الجودة)، وفي مَقسوم: العميل هو اللي «ينفّذ» الدفع.</p>
+        </div>`;
+    }
+
+    // ---------- المقارنة ----------
+    const PM_CMP = {
+      head: ["البُعد", "🏢 السكن الجامعي", "🧴 مَقسوم"],
+      rows: [
+        ["نوع المشروع", "تحسين تشغيلي داخلي (خدمة عامة داخل جهة)", "مشروع تجاري ريادي (عميل خارجي يدفع)"],
+        ["الهدف", "كفاءة + عدالة + توثيق", "قيمة للعميل + ربح + سيولة آمنة"],
+        ["الراعي والتمويل", "إدارة السكن (وقت وموارد الجهة)", "أنت — تمويل ذاتي من البيع المسبق"],
+        ["العميل", "داخلي: الطلاب والإدارة", "خارجي: مشترون يقارنون بالمنافس"],
+        ["القيد الأشد", "💎 الجودة والزمن (ثقة الساكن، 48 ساعة)", "💰 التكلفة والسيولة (لا شراء قبل 4/4)"],
+        ["المنهجية الأنسب", "كانبان (تدفق مستمر للبلاغات) + تحسين مستمر", "Lean Startup: منتج أولي ← قياس ← تعلّم، بسبرنتات قصيرة"],
+        ["أبرز المخاطر", "تشغيلية، خصوصية، مقاومة التغيير", "سوقية، مالية، تنظيمية"],
+        ["مقياس النجاح", "زمن الجولة، زمن إغلاق البلاغ، الشكاوى", "اكتمال السلال، هامش الربح، تكرار الشراء"],
+        ["ضبط التغيير", "رسمي: يمر على الإدارة (لجنة تغيير)", "سريع: قرارك أنت مع إبلاغ العملاء"],
+        ["بعد النجاح", "يتحوّل إلى «تشغيل» يومي (ما عاد مشروع)", "يتحوّل إلى «منتج» أو نشاط تجاري ينمو"],
+        ["إطار مرجعي", "ISO 56001 لإدارة الابتكار + إدارة الخدمات", "نموذج العمل التجاري (Business Model Canvas)"]
+      ]
+    };
+    function renderPmCompare() {
+      const s = state.pmScale;
+      const m = state.maqsoom, margin = m.seatPrice * m.capacity - m.bundleCost;
+      const H = { sup: s, rooms: 90 * s, host: s === 1 ? 0 : 95, nfc: 90 * s * 3, train: s * 2, support: s >= 5 ? Math.ceil(s / 10) : 0 };
+      const baskets = 2 * s, revW = baskets * m.seatPrice * m.capacity, revY = revW * 52, fee = 5;
+      const Q = { revW, revY, fees: Math.round(revW * 0.02), profitNow: baskets * margin, profitFee: baskets * m.capacity * fee, vat: revY >= 375000 };
+      return `
+        <div class="bg-[#111827] border border-amber-500/40 rounded-2xl p-3 space-y-2">
+          <h3 class="font-black text-sm text-amber-300">⚖️ 1. هل فيه فرق في إدارة المشروعين؟ نعم في «الأوزان»، لا في «المبادئ»</h3>
+          <p class="text-xs text-slate-200 leading-relaxed">نفس الأساسيات تنطبق على الاثنين: ميثاق، أصحاب مصلحة، قيود، مخاطر، دورة حياة، إغلاق. الفرق إن <b class="text-amber-200">السكن مشروع تحسين داخلي</b> ينتهي ويتحوّل لتشغيل، و<b class="text-amber-200">مَقسوم مشروع تجاري</b> ينتهي ويتحوّل لمنتج. فيختلف أي قيد هو الأشد، ومين العميل، وكيف تقيس النجاح.</p>
+          ${htmlTable(PM_CMP, "text-amber-300")}
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
+            <div class="rounded-xl border border-white/10 bg-[#161f30] p-2"><b class="text-white">📁 المشروع:</b> <span class="text-slate-300">مؤقت، له بداية ونهاية ومخرج فريد (مثل بناء v6).</span></div>
+            <div class="rounded-xl border border-white/10 bg-[#161f30] p-2"><b class="text-white">⚙️ التشغيل:</b> <span class="text-slate-300">مستمر ومتكرر (الجولة اليومية بعد التسليم).</span></div>
+            <div class="rounded-xl border border-white/10 bg-[#161f30] p-2"><b class="text-white">📦 المنتج:</b> <span class="text-slate-300">يعيش ويتطور بإصدارات متتالية (مَقسوم كخدمة).</span></div>
+          </div>
+        </div>
+        <div class="bg-[#111827] border border-emerald-500/40 rounded-2xl p-3 space-y-2">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <h3 class="font-black text-sm text-emerald-300">📈 2. إذا نجح الاثنين: هل تختلف الموارد والفلوس؟ (حرّك حجم النجاح)</h3>
+            <div class="flex gap-1">${[1, 5, 20].map(v => `<button onclick="state.pmScale=${v}; renderAll();" class="px-3 py-1.5 rounded-xl text-xs font-black border ${s === v ? "border-emerald-300 bg-emerald-500/30 text-white" : "border-white/15 bg-[#161f30] text-slate-300"}">×${v}</button>`).join("")}</div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            <div class="rounded-xl border border-white/10 bg-[#161f30] p-2.5 space-y-1">
+              <div class="font-black text-white">🏢 السكن × ${s} (${s} مبنى، ${H.rooms} غرفة)</div>
+              <div class="text-slate-300">👥 مشرفون يحتاجون تدريب: <b>${H.sup}</b> (${H.train} ساعة تدريب)</div>
+              <div class="text-slate-300">🗄️ استضافة وقاعدة بيانات مشتركة: <b>${H.host ? sar(H.host) + "/شهر تقريباً" : "الخطة المجانية تكفي"}</b></div>
+              <div class="text-slate-300">🏷️ ملصقات NFC: <b>${sar(H.nfc)}</b> (مرة وحدة)</div>
+              <div class="text-slate-300">🧑‍🔧 دعم فني: <b>${H.support ? H.support + " شخص (دوام جزئي)" : "أنت تكفي"}</b></div>
+              <div class="text-[11px] text-amber-200">المورد الأهم: <b>الناس والتدريب والخصوصية</b> — الفلوس قليلة نسبياً.</div>
+            </div>
+            <div class="rounded-xl border border-white/10 bg-[#161f30] p-2.5 space-y-1">
+              <div class="font-black text-white">🧴 مَقسوم × ${s} (${baskets} سلة/أسبوع)</div>
+              <div class="text-slate-300">💵 مبيعات: <b>${sar(Q.revW)}/أسبوع</b> ≈ ${sar(Q.revY)}/سنة</div>
+              <div class="text-slate-300">💳 رسوم دفع تقديرية (~2%): <b>${sar(Q.fees)}/أسبوع</b></div>
+              <div class="text-slate-300">📉 الربح بالسعر الحالي: <b class="${Q.profitNow <= 0 ? "text-rose-300" : "text-emerald-300"}">${sar(Q.profitNow)}/أسبوع</b>${margin <= 0 ? " ⚠️ (السعر = التكلفة)" : ""}</div>
+              <div class="text-slate-300">💡 لو أضفت رسم خدمة ${fee} ريال للمقعد: <b class="text-emerald-300">${sar(Q.profitFee)}/أسبوع</b></div>
+              <div class="text-slate-300">🏦 رأس مال عامل: <b>≈ صفر</b> بفضل حارس السيولة (البيع قبل الشراء)</div>
+              <div class="text-slate-300">⚖️ الضريبة: <b>${Q.vat ? "⚠️ تجاوزت حد التسجيل الإلزامي 375,000 ريال/سنة — تحقق من الالتزام" : "تحت حد التسجيل الإلزامي (375,000 ريال/سنة)"}</b></div>
+              <div class="text-[11px] text-amber-200">المورد الأهم: <b>الكاش والموردين والامتثال</b> — والفلوس تكبر مع النجاح.</div>
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-500">الأرقام تقديرية للتعلّم (الأسعار والرسوم وحد الضريبة تتغير) — تأكد من الجهات الرسمية قبل أي قرار مالي.</p>
+        </div>`;
+    }
+
+    // ---------- دورة الحياة والربط ----------
+    const PM_PHASES = [
+      { k: "init", t: "1. البدء", c: "#facc15", items: { housing: ["ميثاق المشروع (هدف + نطاق + راعٍ + معايير نجاح)", "تحديد أصحاب المصلحة", "مبرر العمل: كم وقت توفّر الجولة الرقمية؟"], maqsoom: ["ميثاق المشروع ونموذج العمل", "تحديد العملاء والمورد", "اختبار الطلب: هل فيه 4 مشترين فعلاً؟"] } },
+      { k: "plan", t: "2. التخطيط", c: "#38bdf8", items: { housing: ["هيكل تجزئة العمل WBS", "الجدول والمعالم", "الميزانية", "سجل المخاطر", "خطة التواصل (مين يُبلَّغ بإيش)", "معايير الجودة (48 ساعة)"], maqsoom: ["الباقة والتسعير والهامش", "الجدول (فتح ← إغلاق ← طلب ← توصيل)", "خطة السيولة (لا شراء قبل 4/4)", "سجل المخاطر", "خطة التواصل مع العملاء"] } },
+      { k: "exec", t: "3. التنفيذ", c: "#34d399", items: { housing: ["بناء الإصدارات (v4 ← v7)", "تدريب الفنيين والمشرفين", "إطلاق بوابات الساكن (?verify و ?basket)"], maqsoom: ["فتح السلة ونشرها", "تأكيد الدفع", "الطلب من المورد والتوصيل"] } },
+      { k: "mon", t: "4. المراقبة والتحكم", c: "#c084fc", items: { housing: ["مؤشرات الأداء (التغطية، 48 ساعة)", "القيمة المكتسبة (SPI و CPI)", "ضبط التغيير (طلبات تغيير رسمية)", "مراجعة المخاطر أسبوعياً"], maqsoom: ["الكاش المحقق مقابل التكلفة", "نسبة اكتمال السلال", "شكاوى التوصيل", "ضبط تغيّر الأسعار"] } },
+      { k: "close", t: "5. الإغلاق", c: "#fb7185", items: { housing: ["تسليم رسمي للتشغيل + دليل مختصر", "جلسة الدروس المستفادة", "أرشفة السجل والوثائق"], maqsoom: ["تسوية الحسابات والربح", "استبيان رضا العملاء", "الدروس المستفادة قبل الدورة الجاية"] } }
+    ];
+    const PM_ITTO = {
+      head: ["العملية", "📥 المدخلات (وش يجي)", "🛠️ الأدوات", "📤 المخرجات (وش يطلع)"],
+      rows: [
+        ["إعداد الميثاق", "فكرة + مبرر العمل + اتفاق الراعي", "حكم الخبراء، ورشة عمل", "ميثاق معتمد ← يدخل في كل الخطط"],
+        ["تحديد أصحاب المصلحة", "الميثاق + هيكل الجهة", "مصفوفة القوة × الاهتمام", "سجل أصحاب المصلحة ← خطة التواصل"],
+        ["تحديد النطاق", "الميثاق + متطلبات أصحاب المصلحة", "MoSCoW، WBS", "خط أساس النطاق ← الجدول والتكلفة"],
+        ["الجدول", "خط أساس النطاق + الموارد", "تقدير، المسار الحرج، كانبان", "خط أساس الجدول ← القيمة المخططة PV"],
+        ["التكلفة", "الجدول + أجور الموارد", "تقدير من أسفل لأعلى", "الميزانية BAC ← التكلفة الفعلية AC"],
+        ["المخاطر", "كل ما سبق + بيانات تشغيل (بلاغات، 48 ساعة)", "FMEA بأولوية AP، مصفوفة احتمال × أثر", "سجل المخاطر ← خطط الاستجابة"],
+        ["ضبط التغيير", "طلب تغيير + بيانات الأداء", "تحليل الأثر على القيود الستة، لجنة تغيير", "قرار ← تحديث الخطط + بطاقة كانبان + سجل التدقيق"],
+        ["الإغلاق", "قبول المخرجات", "مراجعة ما بعد المشروع", "تسليم + دروس مستفادة ← بنك دروس SECI"]
+      ]
+    };
+    function pmToggleDone(key) { state.pmx.done[key] = !state.pmx.done[key]; renderAll(); }
+    function renderPmLife() {
+      const proj = state.pmProj;
+      const all = PM_PHASES.flatMap(ph => ph.items[proj].map((_, i) => `${proj}_${ph.k}_${i}`));
+      const doneN = all.filter(k => state.pmx.done[k]).length;
+      const flow = svgWrap(
+        sBox(470, 20, 160, 56, "#38bdf8", "🏢 السكن (تبويب 1-2)", "بلاغات + 48 ساعة") +
+        sBox(470, 112, 160, 56, "#c084fc", "🧴 مَقسوم (تبويب 3)", "كاش + مقاعد") +
+        sBox(470, 204, 160, 56, "#64748b", "🛡️ المخاطر (تبويب 4)", "FMEA") +
+        sBox(240, 100, 170, 80, "#facc15", "📐 إدارة المشروع", "القيود + التغيير + EVM", "#2a1f05") +
+        sBox(20, 20, 170, 56, "#34d399", "📋 كانبان (تبويب 7)", "قرارات ← بطاقات") +
+        sBox(20, 112, 170, 56, "#fb7185", "🧾 سجل التدقيق", "كل قرار موثّق") +
+        sBox(20, 204, 170, 56, "#a78bfa", "🧭 الأكاديمية", "بطاقات مراجعة PM") +
+        sArrow(466, 48, 413, 118, "#38bdf8", true) + sArrow(466, 140, 413, 140, "#c084fc", true) + sArrow(466, 232, 413, 162, "#64748b", true) +
+        sArrow(237, 118, 193, 52, "#34d399", true) + sArrow(237, 140, 193, 140, "#fb7185", true) + sArrow(237, 162, 193, 228, "#a78bfa", true) +
+        sText(320, 210, "📥 يجي من اليمين ← 📤 يطلع لليسار", "#94a3b8", 12), 270);
+      const ch = proj === "housing"
+        ? [["اسم المشروع", "منظومة السكن الرقمية (سكن 3)"], ["الراعي", "إدارة السكن الجامعي"], ["مدير المشروع", "فارس العصيمي"], ["المشكلة", "جولات ورقية بطيئة، بلاغات تتأخر، مخالفات قد تظلم ساكناً متضرراً"], ["الهدف", "جولة أسرع، إغلاق البلاغ خلال 48 ساعة، صفر مخالفة على غرفة فيها عطل مفتوح"], ["داخل النطاق", "الجولة، الصيانة، المتابعة، بوابات الساكن، التقارير"], ["خارج النطاق", "الإسكان والتسكين، الشؤون المالية للطلاب"], ["معايير النجاح", "زمن الجولة −30%، 90% من البلاغات تُغلق خلال 48 ساعة، شكاوى أقل"], ["القيود", "الوقت: فصل دراسي • الميزانية: شبه صفرية • الخصوصية إلزامية"], ["أبرز المخاطر", "مقاومة الفنيين، تسرب بيانات، بيانات غير مشتركة بين الأجهزة"]]
+        : [["اسم المشروع", "مَقسوم — شراء جماعي بسعر الجملة"], ["الراعي", "فارس (تمويل ذاتي)"], ["مدير المشروع", "فارس العصيمي"], ["المشكلة", "المنتجات الأصلية غالية بالمفرد"], ["الهدف", "سلة 4 مقاعد تكتمل كاش قبل الشراء، بسعر أقل من التجزئة بـ 50%"], ["داخل النطاق", "الحجز، تأكيد الدفع، الطلب من المورد، التوصيل"], ["خارج النطاق", "التخزين، البيع الآجل"], ["معايير النجاح", "80% من السلال تكتمل، هامش موجب، 50% من العملاء يكررون"], ["القيود", "السيولة: لا شراء قبل 4/4 • المهلة: 15 دقيقة للحجز"], ["أبرز المخاطر", "انسحاب مشترٍ، رفع سعر المورد، متطلبات نظامية"]];
+      return `
+        <div class="bg-[#111827] border border-amber-500/40 rounded-2xl p-3 space-y-2">
+          <div class="flex justify-between items-center"><h3 class="font-black text-sm text-amber-300">🔄 1. دورة حياة المشروع (مجموعات العمليات الخمس) — ${PM_PROJ[proj]}</h3><span class="text-xs font-black text-amber-200">${doneN}/${all.length}</span></div>
+          <div class="w-full bg-slate-800 rounded-full h-2"><div class="bg-amber-400 h-2" style="width:${Math.round(doneN / all.length * 100)}%"></div></div>
+          <div class="grid grid-cols-1 sm:grid-cols-5 gap-2">${PM_PHASES.map(ph => `<div class="rounded-xl border bg-[#161f30] p-2 space-y-1" style="border-color:${ph.c}66"><div class="font-black text-xs" style="color:${ph.c}">${ph.t}</div>${ph.items[proj].map((it, i) => { const key = `${proj}_${ph.k}_${i}`; return `<button onclick="pmToggleDone('${key}')" class="w-full text-right text-[11px] font-bold ${state.pmx.done[key] ? "text-emerald-300 line-through" : "text-slate-200"}">${state.pmx.done[key] ? "☑️" : "⬜"} ${escHtml(it)}</button>`; }).join("")}</div>`).join("")}</div>
+        </div>
+        <div class="bg-[#111827] border border-white/10 rounded-2xl p-3 space-y-2">
+          <h3 class="font-black text-sm text-white">📜 2. ميثاق المشروع (Project Charter) — أول وثيقة وأهمها</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">${ch.map(([k, v]) => `<div class="rounded-xl border border-white/10 bg-[#161f30] p-2 text-xs"><b class="text-amber-300">${k}:</b> <span class="text-slate-200">${escHtml(v)}</span></div>`).join("")}</div>
+        </div>
+        <div class="bg-[#111827] border border-purple-500/40 rounded-2xl p-3 space-y-2">
+          <h3 class="font-black text-sm text-purple-300">🔗 3. الربط: وش يجي ووش يطلع (المدخلات ← الأدوات ← المخرجات)</h3>
+          <div class="bg-[#080c14] rounded-xl p-1">${flow}</div>
+          ${htmlTable(PM_ITTO, "text-purple-300")}
+          <p class="text-[11px] text-slate-400">الفكرة: مخرج كل عملية يصير مدخل للعملية اللي بعدها. لو فسد مخرج (ميثاق غامض)، كل اللي بعده يفسد.</p>
+        </div>`;
+    }
+
+    // ---------- المحاكاة (8 أسابيع + القيمة المكتسبة EVM) ----------
+    const PM_SIM = {
+      housing: { pts: 2.5, team: 2, rate: 1500, scope: 40, events: [
+        { t: "🧾 الراعي (إدارة السكن): «ابدأ على طول، ما نحتاج ميثاق».", o: [
+          ["أبدأ بدون ميثاق", { prod: 1.1, r: 15, s: 5 }, "وفّرت أيام، لكن بدون أهداف ومعايير نجاح متفق عليها يجي الخلاف في النهاية."],
+          ["ميثاق صفحة وحدة يوقّعه الراعي", { prod: 0.9, r: -15, s: 5, q: 5 }, "✅ الأفضل: ميثاق قصير يكفي، ويحميك لما يتغير الكلام."],
+          ["خطة مفصلة 30 صفحة", { prod: 0.6, r: -5, s: -5 }, "تخطيط زائد: الكمال قبل البدء يأكل الوقت."]] },
+        { t: "📝 الإدارة تبي «تقرير PDF أسبوعي» إضافي.", o: [
+          ["أقبل فوراً بدون نقاش", { scope: 6, s: 8, r: 10 }, "❌ زحف النطاق: الشغل زاد والميزانية والموعد ما تغيّروا."],
+          ["طلب تغيير: أحلل الأثر والإدارة توافق على الوقت أو الميزانية", { scope: 6, bac: 3600, s: 4, prod: 0.95 }, "✅ ضبط التغيير المتكامل: النطاق زاد وخط الأساس تحدّث رسمياً."],
+          ["أرفض", { s: -15 }, "رفض بدون تحليل يخسرك الراعي."]] },
+        { t: "🛠️ الفني يرفض النظام: «أنا أشتغل بالورق».", o: [
+          ["أجبره بقرار إداري", { s: -10, q: -5, r: 10 }, "الإجبار ينتج استخداماً شكلياً."],
+          ["تدريب 20 دقيقة + أوريه كيف يوفر عليه مشاوير", { cost: 300, s: 10, q: 5 }, "✅ إدارة التغيير: وضّح «وش الفايدة لي؟»."],
+          ["أتجاهله وأسجل بداله", { prod: 0.85, q: -5 }, "يصير الشغل عليك والنظام ما ينتشر."]] },
+        { t: "🔓 اكتشفت أرقام جوالات الساكنين ظاهرة في الصفحة!", o: [
+          ["أوقف الميزة وأصلح فوراً", { prod: 0.8, q: 10, r: -20 }, "✅ الخصوصية قيد غير قابل للتفاوض (نظام حماية البيانات الشخصية)."],
+          ["أصلحها بعد التسليم", { r: 30, q: -10 }, "خطر قانوني وسمعة."],
+          ["أخفيها بـ CSS بس", { r: 20, q: -5 }, "قفل مرسوم: البيانات ما زالت موجودة في الكود."]] },
+        { t: "🤒 المختبِر غاب أسبوعين.", o: [
+          ["MoSCoW: أؤجل الكماليات بموافقة الراعي", { scope: -4, bac: -2400, q: 0 }, "✅ النطاق يتنازل بوعي وبموافقة."],
+          ["أشتغل ضعف الوقت لحالي", { cost: 1500, q: -8, s: -5 }, "الإرهاق يرفع الأخطاء."],
+          ["أتجاهل الاختبار", { q: -15, r: 15 }, "الجودة تنهار بصمت."]] },
+        { t: "🗄️ كل مشرف يشوف بيانات مختلفة (حفظ محلي).", o: [
+          ["أنقلها لقاعدة مشتركة (أسبوع إضافي)", { prod: 0.7, cost: 400, q: 10, r: -15 }, "✅ الاستثمار في الأساس يقلل المخاطر لاحقاً."],
+          ["أكمل كذا", { r: 15, s: -5 }, "دَين تقني يتراكم."],
+          ["كل واحد يرسل نسخة بالواتساب", { q: -5, r: 10 }, "حل مؤقت يضيع البيانات."]] },
+        { t: "⏰ باقي أسبوعين والمتبقي كثير.", o: [
+          ["أضيف شخص جديد الحين", { cost: 3000, prod: 1.05, r: 5 }, "قانون بروكس: إضافة شخص لمشروع متأخر تؤخره أكثر (يحتاج تعليم)."],
+          ["أسلّم الأساسي وأؤجل الباقي لمرحلة 2 بموافقة الراعي", { scope: -6, bac: -3600, q: 5 }, "✅ تسليم قيمة حقيقية بالموعد أفضل من كل شي متأخر."],
+          ["نسهر ونتجاوز الاختبار", { prod: 1.3, q: -15, s: -5 }, "تسرع اليوم وتدفع الثمن بالأعطال بعدين."]] },
+        { t: "🏁 الإغلاق: الإدارة استلمت النظام.", o: [
+          ["أسلّم وأمشي", { r: 10 }, "بدون توثيق، أول مشكلة ترجع لك."],
+          ["تسليم رسمي للتشغيل + دليل + دروس مستفادة", { cost: 300, q: 10, s: 10 }, "✅ الإغلاق الصحيح يحوّل المشروع لتشغيل مستدام."],
+          ["أضيف ميزات جديدة قبل الإغلاق", { scope: 5, r: 10 }, "ذهب الطلاء: ميزات ما أحد طلبها."]] }
+      ] },
+      maqsoom: { pts: 2, team: 2, rate: 800, scope: 32, events: [
+        { t: "💡 تبي تشتري 10 سلال مقدماً عشان خصم أكبر.", o: [
+          ["أشتري الحين من جيبي", { cost: 1320, r: 30, s: 5 }, "❌ يكسر حارس السيولة: لو ما انباعت، الخسارة عليك."],
+          ["بيع مسبق: لا شراء قبل 4/4 كاش", { prod: 0.9, r: -15 }, "✅ البيع قبل الشراء = رأس مال عامل شبه صفر."],
+          ["استبيان أولاً", { prod: 0.8, r: -5, q: 5 }, "معقول، لكن الدفع الفعلي أصدق من الاستبيان."]] },
+        { t: "📈 المورد رفع السعر 10%.", o: [
+          ["أتحمل الفرق بصمت", { cost: 500, r: 5 }, "الهامش أصلاً صفر — الحين صار خسارة."],
+          ["أبلّغ العملاء بشفافية وأعدّل سعر السلال الجاية", { s: -3, q: 5, r: -5 }, "✅ الشفافية تحافظ على الثقة والهامش."],
+          ["أغيّر المورد فوراً بدون تجربة", { r: 20, q: -10 }, "مخاطرة جودة وأصالة."]] },
+        { t: "🙋 صديق: «احجز لي وأدفع آخر الشهر».", o: [
+          ["أوافق مجاملة", { r: 15, cost: 130 }, "استثناء واحد يكسر القاعدة للكل."],
+          ["لا: المهلة 15 دقيقة للجميع", { s: -2, r: -10 }, "✅ القاعدة الحتمية عادلة ومتسقة."],
+          ["نص المبلغ الحين", { r: 5 }, "حل وسط يعقّد الحسابات."]] },
+        { t: "🏷️ منافس نزّل نفس الباقة بسعر أقل.", o: [
+          ["أنزل تحت التكلفة", { cost: 800, s: 5, r: 20 }, "حرب أسعار تخسرها."],
+          ["أبرز الميزة: أصلي + ضمان + توصيل، وأجرّب عرض صغير", { prod: 0.95, s: 5, q: 5 }, "✅ نافس بالقيمة، مو بالسعر بس."],
+          ["أتجاهل", { s: -10 }, "العملاء يقارنون."]] },
+        { t: "🚚 التوصيل تأخر 4 أيام والعملاء زعلانين.", o: [
+          ["أعتذر + خصم 5 ريال للسلة الجاية + متابعة", { cost: 60, s: 10 }, "✅ استعادة الخدمة تكسب ولاء أكثر من قبل."],
+          ["ألوم شركة التوصيل", { s: -15 }, "العميل ما يهمه مين الغلطان."],
+          ["أوصّلها بنفسي", { cost: 150, prod: 0.8, s: 8 }, "حل مكلف وما يتكرر."]] },
+        { t: "💳 العملاء يبون دفع إلكتروني (فيه رسوم).", o: [
+          ["بوابة دفع + الرسوم ضمن السعر بشفافية", { cost: 300, prod: 0.9, s: 10, q: 5 }, "✅ يقلل الحجوزات الساقطة ويحافظ على الهامش."],
+          ["كاش وتحويل فقط", { s: -8 }, "تخسر شريحة."],
+          ["بوابة وأتحمل الرسوم", { cost: 400, s: 10 }, "الهامش ينضغط."]] },
+        { t: "⚖️ أحد سأل: «عندك ترخيص للبيع؟»", o: [
+          ["أتجاهل، المشروع صغير", { r: 30 }, "خطر تنظيمي يكبر مع النمو."],
+          ["أتأكد من المتطلب المناسب (مثل وثيقة العمل الحر أو السجل) وأستخرجه", { cost: 200, prod: 0.9, r: -25, q: 5 }, "✅ الامتثال قيد من القيود، مو خيار."],
+          ["أوقف المشروع", { s: -20 }, "ردة فعل مبالغ فيها."]] },
+        { t: "🏁 نهاية الدورة (8 أسابيع).", o: [
+          ["أحسب الأرباح بالتقريب", { r: 10 }, "اللي ما يُقاس ما يُدار."],
+          ["مراجعة: الهامش، الاكتمال، التكرار، والدروس", { q: 10, s: 5 }, "✅ الإغلاق يغذي الدورة الجاية بالتعلم."],
+          ["أتوسع فوراً لـ 5 مدن", { cost: 1000, r: 30 }, "التوسع قبل إثبات الربحية خطر."]] }
+      ] }
+    };
+    const SIM_W = 8;
+    function simStart(proj) {
+      const S = PM_SIM[proj], bac = SIM_W * S.team * S.rate;
+      state.pmx.sim = { proj, week: 0, scope: S.scope, bac, done: 0, ac: 0, q: 80, s: 70, r: 30, hist: [{ w: 0, pv: 0, ev: 0, ac: 0 }], log: [], fin: false };
+      logAudit("PM_SIM_START", PM_PROJ[proj], "بدء محاكاة 8 أسابيع");
+      renderAll();
+    }
+    function simChoose(oi) {
+      const sim = state.pmx.sim; if (!sim || sim.fin) return;
+      const S = PM_SIM[sim.proj], ev = S.events[sim.week], [label, e] = ev.o[oi]; let why = ev.o[oi][2];
+      sim.scope = Math.max(10, sim.scope + (e.scope || 0));
+      sim.bac = Math.max(1000, sim.bac + (e.bac || 0));
+      sim.q = clampN(sim.q + (e.q || 0), 0, 100); sim.s = clampN(sim.s + (e.s || 0), 0, 100); sim.r = clampN(sim.r + (e.r || 0), 0, 100);
+      const qFactor = sim.q < 60 ? 0.8 : 1;                        // جودة منخفضة = إعادة عمل
+      const hit = sim.r >= 55;                                      // المخاطر العالية تتحقق فعلاً
+      sim.done = Math.min(sim.scope, sim.done + S.pts * S.team * (e.prod || 1) * qFactor * (hit ? 0.75 : 1));
+      sim.ac += S.team * S.rate + (e.cost || 0) + (hit ? S.team * S.rate * 0.6 : 0);
+      if (hit) { sim.s = clampN(sim.s - 6, 0, 100); why += " ⚠️ وتحقّق خطر هذا الأسبوع (المخاطرة ≥ 55%): تأخير وتكلفة إضافية."; }
+      sim.week++;
+      const evv = Math.min(sim.bac, sim.done / sim.scope * sim.bac), pv = sim.bac * sim.week / SIM_W;
+      sim.hist.push({ w: sim.week, pv, ev: evv, ac: sim.ac });
+      sim.log.unshift({ w: sim.week, t: ev.t, label, why, best: ev.o[oi][2].startsWith("✅") });
+      if (sim.week >= SIM_W) {
+        sim.fin = true;
+        const sc = simScore(sim);
+        if (!state.pmx.best[sim.proj] || sc.total > state.pmx.best[sim.proj]) state.pmx.best[sim.proj] = sc.total;
+        logAudit("PM_SIM_END", PM_PROJ[sim.proj], `النتيجة ${sc.total}/100`);
+      }
+      renderAll();
+    }
+    function simScore(sim) {
+      const h = sim.hist[sim.hist.length - 1];
+      const spi = h.pv ? h.ev / h.pv : 1, cpi = h.ac ? h.ev / h.ac : 1;
+      const total = Math.round(clampN(spi, 0, 1) * 20 + clampN(cpi, 0, 1) * 20 + sim.q * 0.2 + sim.s * 0.2 + (100 - sim.r) * 0.2);
+      return { spi, cpi, total, eac: cpi > 0 ? sim.bac / cpi : 0 };
+    }
+    function svgEvm(sim) {
+      const H = sim.hist, maxV = Math.max(sim.bac, ...H.map(x => Math.max(x.ac, x.pv))) * 1.05;
+      const X = w => 60 + w * (560 / SIM_W), Y = v => 230 - v / maxV * 200;
+      const line = (k, c) => `<polyline points="${H.map(x => `${X(x.w)},${Y(x[k])}`).join(" ")}" fill="none" stroke="${c}" stroke-width="3"/>` + H.map(x => `<circle cx="${X(x.w)}" cy="${Y(x[k])}" r="3" fill="${c}"/>`).join("");
+      const pvFull = `<line x1="${X(0)}" y1="${Y(0)}" x2="${X(SIM_W)}" y2="${Y(sim.bac)}" stroke="#facc15" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+      return svgWrap(
+        `<line x1="60" y1="230" x2="620" y2="230" stroke="#475569"/><line x1="60" y1="30" x2="60" y2="230" stroke="#475569"/>` +
+        Array.from({ length: SIM_W + 1 }, (_, w) => `<text x="${X(w)}" y="248" fill="#64748b" font-size="10" text-anchor="middle">${w}</text>`).join("") +
+        pvFull + line("pv", "#facc15") + line("ev", "#34d399") + line("ac", "#fb7185") +
+        sText(560, 22, "🟡 المخطط PV", "#facc15", 11) + sText(440, 22, "🟢 المكتسب EV", "#34d399", 11) + sText(320, 22, "🔴 الفعلي AC", "#fb7185", 11) + sText(340, 265, "الأسبوع", "#94a3b8", 11), 270);
+    }
+    function renderPmSim() {
+      const sim = state.pmx.sim;
+      const intro = `
+        <div class="bg-[#111827] border border-amber-500/40 rounded-2xl p-3 space-y-2">
+          <h3 class="font-black text-sm text-amber-300">🎮 محاكاة مدير المشروع: 8 أسابيع، 8 قرارات، وتُقاس بالقيمة المكتسبة (EVM)</h3>
+          <p class="text-xs text-slate-300 leading-relaxed">كل أسبوع يصير موقف حقيقي من مشروعك. قرارك يأثر على: النطاق، الميزانية، الجودة، رضا أصحاب المصلحة، والمخاطر. وفي النهاية تشوف: هل سلّمت بالموعد (SPI) وبالميزانية (CPI)؟</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${Object.keys(PM_SIM).map(p => `<button onclick="simStart('${p}')" class="rounded-xl border border-amber-400/60 bg-amber-500/15 p-3 text-right"><div class="font-black text-white text-sm">▶️ ابدأ: ${PM_PROJ[p]}</div><div class="text-[11px] text-slate-300">أفضل نتيجة: ${state.pmx.best[p] !== undefined ? state.pmx.best[p] + "/100" : "—"}</div></button>`).join("")}</div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px]">
+            ${[["PV القيمة المخططة", "كم كان المفروض ننجز (بالريال) لين اليوم"], ["EV القيمة المكتسبة", "كم أنجزنا فعلاً (بالريال)"], ["AC التكلفة الفعلية", "كم صرفنا فعلاً"], ["SPI = EV÷PV • CPI = EV÷AC", "أقل من 1 = متأخر / متجاوز الميزانية"]].map(([a, b]) => `<div class="rounded-xl border border-white/10 bg-[#161f30] p-2"><b class="text-amber-200">${a}</b><div class="text-slate-400">${b}</div></div>`).join("")}
+          </div>
+        </div>`;
+      if (!sim) return intro;
+      const S = PM_SIM[sim.proj], h = sim.hist[sim.hist.length - 1], sc = simScore(sim);
+      const gauge = (n, v, good) => `<div class="rounded-xl border border-white/10 bg-[#161f30] p-2 text-center"><div class="text-[10px] text-slate-400">${n}</div><div class="text-base font-black ${good ? "text-emerald-300" : "text-rose-300"}">${v}</div></div>`;
+      const ev = !sim.fin ? S.events[sim.week] : null;
+      const grade = sc.total >= 85 ? "🏆 مدير مشروع محترف" : sc.total >= 70 ? "✅ مدير جيد" : sc.total >= 55 ? "📘 تحتاج تدريب" : "⚠️ المشروع في خطر";
+      return `
+        ${intro}
+        <div class="bg-[#111827] border border-white/10 rounded-2xl p-3 space-y-2">
+          <div class="flex justify-between items-center"><h3 class="font-black text-sm text-white">${PM_PROJ[sim.proj]} — الأسبوع ${sim.week}/${SIM_W}</h3><span class="text-xs text-slate-400">النطاق ${Math.round(sim.done)}/${sim.scope} نقطة • BAC ${sar(sim.bac)}</span></div>
+          <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+            ${gauge("SPI الجدول", sc.spi.toFixed(2), sc.spi >= 0.95)}${gauge("CPI التكلفة", sc.cpi.toFixed(2), sc.cpi >= 0.95)}${gauge("💎 الجودة", Math.round(sim.q) + "%", sim.q >= 70)}
+            ${gauge("😊 الرضا", Math.round(sim.s) + "%", sim.s >= 60)}${gauge("🎲 المخاطر", Math.round(sim.r) + "%", sim.r <= 40)}${gauge("EAC التوقع النهائي", sar(sc.eac), sc.eac <= sim.bac * 1.05)}
+          </div>
+          <div class="bg-[#080c14] rounded-xl p-1">${svgEvm(sim)}</div>
+          ${ev ? `
+            <div class="rounded-2xl border-2 border-amber-400 bg-amber-500/10 p-3 space-y-2">
+              <div class="font-black text-white text-sm">📅 الأسبوع ${sim.week + 1}: ${escHtml(ev.t)}</div>
+              ${ev.o.map((o, oi) => `<button onclick="simChoose(${oi})" class="w-full text-right rounded-xl border border-white/15 bg-[#161f30] hover:border-amber-300 px-3 py-2 text-xs sm:text-sm font-bold text-slate-100">${["أ", "ب", "ج"][oi]}) ${escHtml(o[0])}</button>`).join("")}
+            </div>` : `
+            <div class="rounded-2xl border-2 ${sc.total >= 70 ? "border-emerald-400 bg-emerald-500/10" : "border-rose-400 bg-rose-500/10"} p-3 space-y-1 text-center">
+              <div class="text-lg font-black text-white">${grade} — ${sc.total}/100</div>
+              <div class="text-xs text-slate-300">${sim.done < sim.scope ? `باقي ${Math.round(sim.scope - sim.done)} نقطة ≈ ${Math.ceil((sim.scope - sim.done) / (S.pts * S.team))} أسبوع تأخير` : "✅ سلّمت النطاق كامل"} • صرفت ${sar(h.ac)} من ${sar(sim.bac)} • قراراتك المثالية: ${sim.log.filter(x => x.best).length}/8</div>
+              <button onclick="simStart('${sim.proj}')" class="mt-1 px-4 py-2 rounded-xl bg-amber-500 text-slate-950 font-black text-xs">🔄 أعد المحاكاة</button>
+            </div>`}
+          ${sim.log.length ? `<div class="space-y-1.5"><div class="text-xs font-black text-sky-300">🧠 ليش؟ (الدرس من كل قرار)</div>${sim.log.map(x => `<div class="rounded-xl border ${x.best ? "border-emerald-400/50" : "border-amber-400/40"} bg-[#161f30] p-2 text-[11px]"><b class="text-white">أ${x.w}: ${escHtml(x.label)}</b><div class="text-slate-300">${escHtml(x.why)}</div></div>`).join("")}</div>` : ""}
+        </div>`;
+    }
+
+    // بطاقات مراجعة إدارة المشاريع تنضم للأكاديمية (تداخل)
+    CARDS.push(
+      { id: "c19", f: "القيود الثلاثة (المثلث الحديدي)؟", b: "النطاق + الزمن + التكلفة، والجودة في الوسط (القيد الرابع)." },
+      { id: "c20", f: "SPI و CPI؟", b: "SPI = EV÷PV (الجدول) • CPI = EV÷AC (التكلفة). أقل من 1 = مشكلة." },
+      { id: "c21", f: "زحف النطاق Scope creep؟", b: "زيادة الشغل بدون طلب تغيير رسمي يعدّل الزمن أو الميزانية." },
+      { id: "c22", f: "مصفوفة أصحاب المصلحة؟", b: "القوة × الاهتمام: أدِره عن قرب • أبقِه راضياً • أبقِه مطّلعاً • راقب." },
+      { id: "c23", f: "Crashing مقابل Fast-tracking؟", b: "Crashing: موارد أكثر = فلوس أكثر • Fast-tracking: مهام بالتوازي = مخاطرة أكثر." },
+      { id: "c24", f: "الفرق بين المشروع والتشغيل؟", b: "المشروع مؤقت بمخرج فريد • التشغيل مستمر ومتكرر." }
+    );
+
+    function renderPmTab() {
+      document.getElementById("pm-sub-bar").innerHTML = PM_SUBS.map(([k, l]) => `<button onclick="state.pmSub='${k}'; renderAll();" class="py-1.5 px-1 rounded-xl font-black text-xs border ${state.pmSub === k ? "border-amber-300 bg-amber-500/30 text-white" : "border-white/15 bg-[#161f30] text-slate-300"}">${l}</button>`).join("");
+      document.getElementById("pm-proj-bar").innerHTML = state.pmSub === "compare" || state.pmSub === "sim" ? "" : Object.entries(PM_PROJ).map(([k, l]) => `<button onclick="state.pmProj='${k}'; renderAll();" class="py-1.5 px-3 rounded-xl font-black text-xs border ${state.pmProj === k ? "border-emerald-300 bg-emerald-500/25 text-white" : "border-white/15 bg-[#161f30] text-slate-300"}">${l}</button>`).join("");
+      const views = { constraints: renderPmConstraints, stake: renderPmStake, compare: renderPmCompare, life: renderPmLife, sim: renderPmSim };
+      document.getElementById("pm-body").innerHTML = (views[state.pmSub] || renderPmConstraints)();
+    }
+
     // =========================================================================
     // 10. التنقل والتحديث الشامل ومؤقت مَقسوم الحي
     // =========================================================================
@@ -2792,7 +3372,7 @@ HTML_APP = r"""<!DOCTYPE html>
 
     // ---------------- v5: الحفظ المحلي (localStorage) ----------------
     const STORE_KEY = "faris_os_v5";
-    const PERSIST_KEYS = ["history", "followups", "repairs", "maqsoom", "seciLessons", "auditLog", "initiatives", "kanban", "wipLimit", "lifecycleIdx", "aiChecks", "academy"];
+    const PERSIST_KEYS = ["history", "followups", "repairs", "maqsoom", "seciLessons", "auditLog", "initiatives", "kanban", "wipLimit", "lifecycleIdx", "aiChecks", "academy", "pmx"];
     let saveTimer = null;
     function saveState() {
       clearTimeout(saveTimer);
@@ -2887,6 +3467,7 @@ HTML_APP = r"""<!DOCTYPE html>
       else if (state.activeTab === "learn15") renderLearn15Tab();
       else if (state.activeTab === "innovate") renderInnovateTab();
       else if (state.activeTab === "academy") renderAcademyTab();
+      else if (state.activeTab === "pm") renderPmTab();
       saveState();
     }
 
