@@ -170,7 +170,7 @@ HTML_APP = r"""<!DOCTYPE html>
     <header class="bg-[#111827] border border-sky-500/30 rounded-2xl p-3 mb-2 shadow-xl">
       <div class="flex flex-wrap justify-between items-center gap-2 text-xs sm:text-sm font-black">
         <div class="flex items-center gap-2 flex-wrap">
-          <span class="text-base sm:text-lg text-white">🌐 منظومة فارس العصيمي 2026 <span class="text-[10px] bg-sky-500/20 border border-sky-400/50 text-sky-200 px-1.5 rounded-md align-middle">v10</span></span>
+          <span class="text-base sm:text-lg text-white">🌐 منظومة فارس العصيمي 2026 <span class="text-[10px] bg-sky-500/20 border border-sky-400/50 text-sky-200 px-1.5 rounded-md align-middle">v11</span></span>
           <span id="kpi-save-badge" class="bg-slate-700/40 text-slate-300 border border-slate-500/40 px-2 py-0.5 rounded-lg">💾 —</span>
           <span id="kpi-coverage-badge" class="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-lg">التغطية: 0%</span>
           <span id="kpi-maq-badge" class="bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 px-2 py-0.5 rounded-lg">🧴 مَقسوم: 0/4</span>
@@ -191,7 +191,7 @@ HTML_APP = r"""<!DOCTYPE html>
 
     <!-- شريط التبويبات الستة المترابطة -->
     <div id="role-banner"></div>
-    <nav class="grid grid-cols-3 sm:grid-cols-9 gap-1.5 mb-3">
+    <nav class="grid grid-cols-3 sm:grid-cols-10 gap-1.5 mb-3">
       <button onclick="switchTab('rooms')" id="nav-rooms" class="nav-btn py-2 px-1 rounded-xl font-black text-xs transition-all border border-white/10 bg-[#111827] text-slate-200">
         🏢 1. سكن 3
       </button>
@@ -218,6 +218,9 @@ HTML_APP = r"""<!DOCTYPE html>
       </button>
       <button onclick="switchTab('pm')" id="nav-pm" class="nav-btn py-2 px-1 rounded-xl font-black text-xs transition-all border border-emerald-400/50 bg-[#111827] text-emerald-200">
         📐 9. إدارة المشروع
+      </button>
+      <button onclick="switchTab('strat')" id="nav-strat" class="nav-btn py-2 px-1 rounded-xl font-black text-xs transition-all border border-amber-300/60 bg-[#111827] text-amber-100">
+        🚀 10. الريادة
       </button>
     </nav>
 
@@ -661,6 +664,18 @@ HTML_APP = r"""<!DOCTYPE html>
         <div id="pm-proj-bar" class="flex flex-wrap gap-1.5 mt-2"></div>
       </div>
       <div id="pm-body" class="space-y-3"></div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- التبويب 10 (v11): الريادة والاستراتيجية — 8 أبنية متسلسلة فوق البيانات الحية -->
+    <!-- ===================================================================== -->
+    <section id="tab-strat" class="tab-panel hidden space-y-3">
+      <div class="bg-gradient-to-br from-amber-950 to-slate-900 border-2 border-amber-400/60 rounded-2xl p-3">
+        <h2 class="font-black text-sm sm:text-base text-amber-200">🚀 الريادة والتخطيط الاستراتيجي: 8 أبنية من الجذور إلى الحوكمة</h2>
+        <p class="text-[11px] sm:text-xs text-slate-300 mt-1 leading-relaxed">مادتا «التخطيط الاستراتيجي للمشروعات الريادية» و«الريادة وإدارة الأعمال الصغيرة» محوّلتان إلى أدوات تحسب من بيانات السكن ومَقسوم الحية. الترتيب منطقي: الهوية ← التحقق ← البوصلة ← التنافس ← المحفظة ← المال ← النمو ← الحوكمة.</p>
+        <div id="strat-sub-bar" class="grid grid-cols-4 sm:grid-cols-8 gap-1.5 mt-2"></div>
+      </div>
+      <div id="strat-body" class="space-y-3"></div>
     </section>
 
   </div>
@@ -4493,6 +4508,471 @@ create policy "audit_read_mgmt" on audit_log for select using (my_role() in ('ow
       }]
     );
 
+
+    // =========================================================================
+    // 17. (v11) الريادة والاستراتيجية: 8 أبنية متسلسلة تعمل فوق بيانات المنظومة الحية
+    //     الجذور ← التحقق ← البوصلة ← التنافس ← المحفظة ← المال ← النمو ← الحوكمة
+    //     القاعدة: كل حساب حتمي (معادلة + اختبار آلي)، والنصوص التوليدية منفصلة (البرومبتات).
+    // =========================================================================
+    Object.assign(state, {
+      stratSub: "identity",
+      strat: {
+        emp: 1, rev: 60000, opp: "opp", ent: { innov: true, scale: true, growth: true, repeat: true, tech: true },
+        gate: [true, true, true, true, false, false],
+        xyz: { x: 30, y: 19, z: "يمسحون ملصق NFC ويرسلون بلاغاً خلال 7 أيام", actual: 0 },
+        feas: { fixed: 300, opexM: 40, opt: 160, base: 90, pess: 30 },
+        powers: { sakan: [0, 1, 0, 2, 0, 1, 3], maq: [1, 0, 3, 0, 1, 0, 1] },
+        porter: [4, 4, 3, 4, 3],
+        tows: {
+          S: "منظومة رقمية مجانية التشغيل\nبيع مسبق (صفر مخزون)\nثقة السكان بالمشرف",
+          W: "اعتماد كامل على شخص واحد\nهامش مَقسوم صفر\nالبيانات في جهاز واحد",
+          O: "تعميم المنظومة على مباني الجامعة\nعروض الجملة 2+2 من الموردين\nدعم منشآت غير المالي",
+          T: "تغيّر أسعار الموردين\nأنظمة حماية البيانات PDPL\nتعثر مقاول الصيانة"
+        },
+        pm: [["مَقسوم يخسر بصمت لأن الهامش صفر والتكاليف الخفية تأكله", 5, 4], ["المنظومة تتوقف إذا غاب فارس (لا تفويض)", 3, 5], ["سلة مدفوعة والمورد يعتذر عن التوريد", 2, 4], ["فقدان بيانات الجوال (لا مزامنة سحابية)", 3, 3]],
+        ge: { sakan: [2, 3], nfc: [3, 2], maq: [3, 1], media: [2, 1] },
+        fin: { pk: 1, dl: 4, share: 50, fee: 0, ret: 2, r: 15, t: 5, F: 100, opt: 16, base: 8, pess: 3, pf: [5, 50, 15, 30], wait: 1 },
+        loop: { n: 4, p: 35, days: 2 },
+        legal: { rev: 0, partners: 1, stock: false, principal: true, consent: false, breach: false, ret: false, invoice: false }
+      }
+    });
+    const STRAT_SUBS = [["identity", "1️⃣ الهوية"], ["validate", "2️⃣ التحقق"], ["compass", "3️⃣ البوصلة"], ["compete", "4️⃣ التنافس"], ["portfolio", "5️⃣ المحفظة"], ["finance", "6️⃣ المال"], ["growth", "7️⃣ النمو"], ["govern", "8️⃣ الحوكمة"]];
+    ROLE_TABS.manager.push("strat");
+
+    // ---------- أدوات مشتركة ----------
+    function setS(path, v, isText) {
+      const ks = path.split("."); let o = state.strat;
+      for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]];
+      const last = ks[ks.length - 1];
+      o[last] = isText ? String(v).slice(0, 400) : (typeof o[last] === "boolean" ? !!v : Number(v) || 0);
+      renderAll();
+    }
+    const getS = path => path.split(".").reduce((o, k) => o[k], state.strat);
+    const sIn = (path, label, w = "w-16") => `<label class="text-[11px] text-slate-300 whitespace-nowrap">${label} <input type="number" value="${getS(path)}" onchange="setS('${path}', this.value)" class="${w} bg-[#161f30] border border-white/15 rounded-lg px-1.5 py-1 text-white text-xs"></label>`;
+    const sCk = (path, label) => `<button onclick="setS('${path}', ${!getS(path)})" class="text-right rounded-xl border px-2 py-1 text-[11px] font-bold ${getS(path) ? "border-emerald-400 bg-emerald-500/15 text-emerald-100" : "border-white/15 bg-[#161f30] text-slate-300"}">${getS(path) ? "☑️" : "⬜"} ${label}</button>`;
+    const card = (title, color, inner) => `<div class="bg-[#111827] border rounded-2xl p-3 space-y-2" style="border-color:${color}66"><h3 class="font-black text-sm" style="color:${color}">${title}</h3>${inner}</div>`;
+    const stat = (l, v, c = "text-white", sub = "") => `<div class="rounded-xl border border-white/10 bg-[#0b1220] p-2 text-center"><div class="text-[10px] text-slate-400">${l}</div><div class="text-base font-black ${c}">${v}</div>${sub ? `<div class="text-[9px] text-slate-500">${sub}</div>` : ""}</div>`;
+    const swap = (old, neu, why) => `<div class="rounded-xl border border-purple-400/40 bg-purple-500/10 p-2 text-[11px] leading-relaxed"><b class="text-purple-200">🔄 تحديث 2026:</b> <s class="text-slate-500">${old}</s> ← <b class="text-white">${neu}</b><div class="text-slate-300 mt-0.5">${why}</div></div>`;
+    const sar2 = n => `${(Math.round(n * 100) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })} ريال`;
+    const fmtM = m => !isFinite(m) ? "لا يسترد ∞" : m < 1 ? "أقل من شهر" : `${Math.ceil(m)} شهر`;
+    function copyText(id, msg) { const el = document.getElementById(id); if (el && navigator.clipboard) navigator.clipboard.writeText(el.textContent).catch(() => {}); showToast(msg || "📋 تم النسخ"); }
+    function toKanban(title, tag) {
+      if (state.kanban.some(k => k.title === title)) { showToast("ℹ️ البطاقة موجودة مسبقاً في كانبان", "warn"); return false; }
+      state.kanban.push({ id: uid("k"), title: title.slice(0, 120), col: "backlog", rice: 0, r: 50, i: 2, c: 80, e: 1, tag });
+      logAudit("STRAT_TO_KANBAN", tag, title.slice(0, 50)); showToast("📤 أُضيفت كبطاقة في كانبان (الابتكار ← إدارة المشاريع)"); renderAll(); return true;
+    }
+
+    // ---------- البرومبتات (المسار التوليدي — منفصل عن الحسابات الحتمية) ----------
+    const STRAT_PROMPTS = {
+      identity: "تصرف بصفتك مستشاراً في الإدارة الاستراتيجية وريادة الأعمال في السوق السعودي. حلّل مشروعيّ: (1) منظومة إدارة المرافق والصيانة في سكن جامعة 3، و(2) منصة الشراء الجماعي مَقسوم. طبّق عليهما: التفريق بين الاستراتيجية كخطة والإدارة الاستراتيجية كممارسة، وبين التفكير الاستراتيجي والتشغيلي، وحدّد موقع كل مشروع في تصنيف «منشآت» والجهات الداعمة الأنسب (مع التنبيه أن الشروط تُراجع من مواقعها الرسمية). ثم حوّل أهدافي إلى مصفوفة OKRs ربع سنوية تربط المؤشرات التشغيلية بالنمو الريادي. بياناتي الحالية: [الصق ملخص تبويب الهوية].",
+      validate: "صمّم لي نظام «بوابة قرار (Stage-Gate) وجدوى رشيقة» يدمج المراحل الست لتحويل الفكرة إلى فرصة مع منهج Pretotyping (اختبار السلوك الفعلي قبل الصرف). طبّقه على فكرة [اكتب الفكرة]. أعطني: (1) بطاقة Lean Canvas من صفحة واحدة، (2) تجربة Pretotype شبه مجانية خلال 7 أيام بفرضية XYZ ومعيار نجاح رقمي (استمر/أوقف)، (3) جدول جدوى: الاستثمار الثابت، التشغيل + 15% احتياطي، فترة الاسترداد بالأشهر، والسيناريوهات الثلاثة.",
+      compass: "بناءً على صياغة الرؤية والرسالة والقيم وأدوار منتزبرغ العشرة، ابنِ «ميثاق الهوية الاستراتيجية» لمشروعيّ (سكن جامعة 3 ومَقسوم): (1) رؤية قصيرة تعمل كترموستات للقرارات، (2) رسالة تحدد الهوية والنطاق، (3) تحويل كل قيمة (العدالة، الشفافية، حفظ الكرامة، أمان السيولة) إلى قاعدة تشغيلية حتمية قابلة للاختبار، (4) جدول يوزع أدواري حسب منتزبرغ مع ما يجب تفويضه للمشرف المساعد والفني.",
+      compete: "أجرِ مسحاً استراتيجياً لمشروعيّ (سكن جامعة 3 ومَقسوم) يجمع PESTEL وقوى بورتر الخمس، ثم طوّره بإطار القوى السبع (Hamilton Helmer). حدّد: (1) أين التموضع المضاد وقوة العملية وتكاليف التحول في كل مشروع؟ (2) التهديدات التنظيمية في السعودية (PDPL، ضريبة القيمة المضافة، تقلب الموردين) وكيف نحيدها؟ (3) خطة من 3 خطوات لتحقيق شروط الميزة الثلاثة: الحسم، الاستمرارية، القدرة على الدفاع.",
+      portfolio: "اعمل كمدير محفظة واستراتيجية. حلّل أنشطتي: (1) تشغيل سكن جامعة 3، (2) حلول NFC والطباعة 3D، (3) مَقسوم، (4) التصوير والكتابة الإبداعية. صنّفها في مصفوفة GE/McKinsey (9 خانات) وآفاق النمو الثلاثة. ثم ابنِ مصفوفة TOWS تستخرج قراراً تنفيذياً من كل مربع (SO, WO, ST, WT)، وأجرِ تحليل ما قبل الوفاة (Pre-Mortem) لكل مشروع: أخطر 3 أسباب قد توقفه خلال 6 أشهر وخطة الوقاية.",
+      finance: "تصرف كمدير مالي للمشاريع الرشيقة. راجع نموذج مَقسوم (تكلفة الباقة 132 ريالاً لـ 4 وحدات، سعر التجزئة 66 للوحدة) وفق: (1) نقطة تعادل معدلة بالمخاطر: الكمية = التكاليف الثابتة × (1 + احتياطي) ÷ هامش المساهمة بعد الرسوم والمرتجعات والاحتياطي، (2) تسعير يحقق هامشاً موجباً ويغطي 15% احتياطي مع بقاء الخصم جذاباً، (3) تدفق نقدي يطبق Profit First ويفصل الإيراد المعلّق عن الكاش المحقق، (4) مؤشرات السيولة الأسبوعية. أرقامي الحالية: [الصق جدول الحساسية من تبويب المال].",
+      growth: "صمّم استراتيجية نمو لعام 2026 لمشروعيّ (مَقسوم وسكن جامعة 3) تستبدل القمع التقليدي بـ: (1) تحليل المهمة المطلوب إنجازها JTBD (وظيفية/عاطفية/اجتماعية) لكل شريحة، (2) حلقة نمو فيروسية بمعامل K واضح، (3) تسعير نفسي وارتكاز سعري صادق (بلا أسعار مرجعية وهمية)، (4) خطة محتوى للقنوات المباشرة (واتساب، X، تيك توك، ملصقات NFC) مع مؤشرات التحويل والاحتفاظ.",
+      govern: "تصرف كخبير حوكمة وتخطيط استراتيجي في السعودية. ابنِ «الرقابة الاستباقية والحوكمة» لمشروعيّ: (1) بطاقة أداء متوازن بأبعادها الأربعة تربط المؤشرات الاستباقية بالنتائج، (2) تحليل الفجوة (المعرفية والأداء) وخطة سدها، (3) 3 سيناريوهات (الوضع الابتدائي ← المسار ← القرار الاستباقي)، (4) خارطة تدرج قانوني ومالي (الترخيص المناسب للنشاط ← مؤسسة فردية ← شركة شخص واحد ذات مسؤولية محدودة) مع ضوابط PDPL والفوترة الإلكترونية وعقود الموردين. وراجع كل معلومة نظامية من مصدرها الرسمي.",
+      master: "أنت مهندس نظم أعمال ومستشار في التخطيط الاستراتيجي وريادة الأعمال. حوّل مفاهيم «التخطيط الاستراتيجي للمشروعات الريادية» و«الريادة وإدارة الأعمال الصغيرة» بعد تحديثها بأطر 2026 (OKRs، Pretotyping، القوى السبع، TOWS + Pre-Mortem، اقتصاديات الوحدة المعدلة بالمخاطر، JTBD وحلقات النمو، بطاقة الأداء المتوازن، والحوكمة السعودية) إلى محرك قرارات تفاعلي يعمل فوق بياناتي في (سكن جامعة 3) و(مَقسوم). اشترط: (1) مدخلات رقمية وحسابات حتمية تسحب من حالة النظام الحية، (2) فصل المسار الحتمي (المالي والعقابي والتشغيلي) عن التوليدي (الرسائل والسيناريوهات)، (3) ربط كل مخرج بزر إجراء (بطاقة كانبان أو تقرير في سجل التدقيق)، (4) اختبار آلي لكل معادلة."
+    };
+    const promptBox = k => `<details class="rounded-xl border border-white/10 bg-[#0b1220] p-2"><summary class="text-[11px] font-black text-sky-300 cursor-pointer">📋 برومبت هذا البناء (للتوليد بالذكاء الاصطناعي — ليس حساباً)</summary><pre id="sp-${k}" class="mt-1.5 text-[11px] text-slate-200 whitespace-pre-wrap font-sans leading-relaxed">${escHtml(STRAT_PROMPTS[k])}</pre><button onclick="copyText('sp-${k}', '📋 تم نسخ البرومبت')" class="mt-1 w-full py-1.5 rounded-lg bg-sky-500 text-slate-950 font-black text-[11px]">📋 نسخ</button></details>`;
+
+    // ================= البناء 1: الهوية والتصنيف و OKRs =================
+    function monshaatClass(emp, rev) {
+      const byRev = rev <= 3e6 ? 0 : rev <= 40e6 ? 1 : rev <= 200e6 ? 2 : 3;
+      const byEmp = emp <= 5 ? 0 : emp <= 49 ? 1 : emp <= 249 ? 2 : 3;
+      const names = ["متناهية الصغر", "صغيرة", "متوسطة", "كبيرة"];
+      return { name: names[byRev], byEmp: names[byEmp], conflict: byRev !== byEmp };
+    }
+    function okrRows() {
+      const k = computeKpis(), x = contractCalc(), now = Date.now();
+      const rep = Object.values(state.assets || {}).filter(A => A.faults.filter(t => now - t <= 60 * DAY).length >= 3).length;
+      const closesM = state.maqStats.closes.filter(c => now - c.ts <= 30 * DAY).length, m = state.maqsoom;
+      const cm = finCalc(m.seatPrice).cm;
+      return [
+        ["O1: تشغيل سكن بلا ثغرات (أفق 1)", [["التغطية اليومية ≥ 95%", k.cov, 95, "%"], ["بلاغات +48 ساعة = 0", x.rows.length === 0 ? 1 : 0, 1, "", x.rows.length + " متجاوز"], ["أصول متكررة الأعطال ≤ 1", rep <= 1 ? 1 : 0, 1, "", rep + " أصل"]]],
+        ["O2: إثبات أن مَقسوم مشروع مربح لا هواية (أفق 3)", [["سلال مغلقة ≥ 4 شهرياً", closesM, 4, ""], ["هامش المساهمة/مقعد > 0", cm > 0 ? 1 : 0, 1, "", sar(cm)], ["قائمة تحقق المورد مكتملة", supplierReady() ? 1 : 0, 1, ""]]]
+      ];
+    }
+    function renderStratIdentity() {
+      const S = state.strat, c = monshaatClass(S.emp, S.rev), entN = Object.values(S.ent).filter(Boolean).length;
+      const entL = [["innov", "يقوم على ابتكار (لا تقليد)"], ["scale", "قابل للتوسع لمبانٍ/مدن أخرى"], ["growth", "هدفه النمو لا الاستقرار فقط"], ["repeat", "نموذج قابل للتكرار"], ["tech", "يعتمد على التقنية"]];
+      const support = { "متناهية الصغر": "بنك التنمية الاجتماعية (تمويل الناشئة والعمل الحر) • برامج منشآت التدريبية والإرشادية • حاضنات الجامعات", "صغيرة": "برنامج كفالة (ضمان تمويل للمنشآت) • مسرعات منشآت • هدف (دعم التوظيف والتدريب)", "متوسطة": "كفالة • برامج النمو والتصدير • صناديق الاستثمار الجريء", "كبيرة": "خارج نطاق المنشآت الصغيرة والمتوسطة" };
+      return `
+        ${card("1️⃣ الهوية: تقليدي أم ريادي؟ وأين موقعك في تصنيف «منشآت»؟", "#fb7185", `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] leading-relaxed">
+            <div class="rounded-xl bg-[#161f30] p-2"><b class="text-white">المشروع الصغير التقليدي</b>: استقرار ودخل محدود في سوق محلي (بقالة الحي). <b class="text-white">المشروع الريادي</b>: ابتكار و«تدمير خلّاق» ونمو وتكرار للنموذج ${refTag([36])}.</div>
+            <div class="rounded-xl bg-[#161f30] p-2"><b class="text-white">ريادة الفرصة</b>: اكتشاف فجوة غير مستغلة. <b class="text-white">ريادة الحاجة</b>: تأمين دخل عند غياب البديل، بنمو أبطأ ${refTag([37])}. <b class="text-white">الاستراتيجية</b> خطة لتخصيص الموارد؛ <b class="text-white">الإدارة الاستراتيجية</b> ممارسة مستمرة: صياغة ← تنفيذ ← تقويم.</div>
+          </div>
+          <div class="text-xs font-black text-slate-200">اختبار «ريادي أم تقليدي» لمشروعك (${entN}/5):</div>
+          <div class="flex flex-wrap gap-1.5">${entL.map(([k, l]) => sCk("ent." + k, l)).join("")}</div>
+          <div class="text-[11px] ${entN >= 4 ? "text-emerald-300" : entN >= 2 ? "text-amber-300" : "text-slate-400"} font-black">${entN >= 4 ? "🚀 ريادي: ابنِ للتوسع (نواة معيارية قابلة للنشر في مبانٍ أخرى = طريق SaaS)" : entN >= 2 ? "🌗 هجين: تشغيل تقليدي بنواة ريادية" : "🏪 تقليدي: ركّز على الاستقرار والكفاءة"}</div>
+          <div class="flex flex-wrap gap-2 items-center">${sIn("emp", "عدد الموظفين")}${sIn("rev", "الإيرادات السنوية (ريال)", "w-28")}</div>
+          <div class="grid grid-cols-2 gap-1.5">${stat("التصنيف (حسب الإيرادات)", c.name, "text-amber-300")}${stat("حسب عدد الموظفين", c.byEmp, c.conflict ? "text-rose-300" : "text-slate-200", c.conflict ? "المعياران مختلفان ← المرجّح الإيرادات" : "المعياران متفقان")}</div>
+          <div class="rounded-xl border border-white/10 bg-[#0b1220] p-2 text-[11px] text-slate-300">🧭 <b class="text-white">خريطة التمكين المقترحة لفئة «${c.name}»:</b> ${support[c.name]}.<div class="text-slate-500 mt-0.5">الحدود: متناهية 1–5 موظفين و≤ 3 ملايين • صغيرة 6–49 و3–40 مليون • متوسطة 50–249 و40–200 مليون ${refTag([38])}. شروط الجهات الداعمة تتغير — راجعها من مواقعها الرسمية قبل التقديم.</div></div>
+        `)}
+        ${card("🎯 OKRs ربع سنوية تُحسب تلقائياً من بياناتك الحية", "#facc15", `
+          ${swap("خطة استراتيجية جامدة لـ 3–5 سنوات", "الاستراتيجية كفرضية + OKRs ربع سنوية", "تجربة عشوائية محكّمة على 116 شركة ناشئة إيطالية: من تدرّبوا على معاملة الاستراتيجية كفرضيات تُختبر غيّروا المسار أو أوقفوا الأفكار الخاسرة أبكر وحققوا إيرادات أعلى " + refTag([39]) + ".")}
+          ${okrRows().map(([o, krs]) => `<div class="rounded-xl bg-[#161f30] p-2 space-y-1"><div class="text-xs font-black text-white">${o}</div>${krs.map(([n, v, t, u, note]) => { const p = Math.min(100, Math.round(v / t * 100)); return `<div class="text-[11px]"><div class="flex justify-between"><span class="text-slate-300">${n}</span><span class="font-black ${p >= 100 ? "text-emerald-300" : p >= 60 ? "text-amber-300" : "text-rose-300"}">${note || v + u + " / " + t + u} • ${p}%</span></div><div class="w-full bg-slate-800 rounded-full h-1.5"><div class="h-1.5 rounded-full ${p >= 100 ? "bg-emerald-400" : p >= 60 ? "bg-amber-400" : "bg-rose-400"}" style="width:${p}%"></div></div></div>`; }).join("")}</div>`).join("")}
+          <p class="text-[10px] text-slate-500">في OKRs الطموحة يُعتبر 70% إنجازاً جيداً؛ 100% دائماً تعني أن الهدف سهل ${refTag([40])}.</p>
+        `)}
+        ${promptBox("identity")}`;
+    }
+
+    // ================= البناء 2: التحقق والجدوى الرشيقة =================
+    const GATE_STEPS = ["التوليد: أفكار كثيرة بلا حكم", "التعبير: القيمة في جملة واحدة", "الصياغة: الموارد والقنوات", "التقييم النظري: نظامي؟ عليه طلب؟", "التقييم العملي: تجربة مصغرة (Pretotype)", "الاختبار: نسخة مبسطة MVP"];
+    function payback(fixed, monthlyNet) { return monthlyNet > 0 ? fixed / monthlyNet : Infinity; }
+    function feasRows() { const f = state.strat.feas, op = f.opexM * 1.15; return [["متفائل", f.opt], ["متحفظ", f.base], ["متشائم", f.pess]].map(([n, rv]) => ({ n, rv, net: rv - op, pb: payback(f.fixed, rv - op) })); }
+    function renderStratValidate() {
+      const S = state.strat, X = S.xyz, need = Math.ceil(X.x / 100 * X.y), passed = S.gate.filter(Boolean).length;
+      const verdict = X.actual <= 0 ? ["⏳ لم تُسجَّل النتيجة بعد", "text-slate-400"] : X.actual >= need ? ["✅ استمر: الفرضية صمدت أمام السلوك الفعلي", "text-emerald-300"] : X.actual >= need * 0.5 ? ["🔁 عدّل: قريب — غيّر الرسالة أو المكان وأعد التجربة", "text-amber-300"] : ["🛑 أوقف أو بدّل الفكرة: السوق قال لا", "text-rose-300"];
+      return `
+        ${card("2️⃣ من الفكرة إلى الفرصة: بوابة القرار الست", "#38bdf8", `
+          <p class="text-[11px] text-slate-300">الفكرة تصور خام؛ <b class="text-white">الفرصة</b> فكرة ثبت لها طلب فعلي وقدرة شرائية وقابلية تنفيذ بمواردك. لا تنتقل لمرحلة قبل إغلاق التي قبلها:</p>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5">${GATE_STEPS.map((g, i) => { const open = i === 0 || S.gate[i - 1]; return `<button ${open ? `onclick="state.strat.gate[${i}]=!state.strat.gate[${i}]; if(!state.strat.gate[${i}]) for(let j=${i}+1;j<6;j++) state.strat.gate[j]=false; renderAll();"` : "disabled"} class="text-right rounded-xl border p-1.5 text-[11px] font-bold ${S.gate[i] ? "border-emerald-400 bg-emerald-500/15 text-emerald-100" : open ? "border-sky-400/50 bg-[#161f30] text-slate-200" : "border-white/5 bg-[#0b1220] text-slate-600"}">${S.gate[i] ? "✅" : open ? "🔓" : "🔒"} ${i + 1}. ${g}</button>`; }).join("")}</div>
+          <div class="text-[11px] font-black text-sky-200">اجتزت ${passed}/6 بوابات ${passed === 6 ? "— جاهزة للتوسع 🚀" : ""}</div>
+        `)}
+        ${card("🧪 تجربة Pretotype بفرضية XYZ (اختبار الدفع/الاستخدام الفعلي قبل الصرف)", "#a78bfa", `
+          ${swap("دراسة جدوى ورقية واستبيانات مجاملة", "Pretotyping: قِس السلوك لا الآراء", "الاستبيان يقيس ما يقوله الناس؛ التجربة تقيس ما يفعلونه (Skin in the Game). صيغة سافويا: «على الأقل X% من Y سيفعلون Z» " + refTag([41]) + ".")}
+          <div class="flex flex-wrap gap-2 items-center text-[11px] text-slate-300">على الأقل ${sIn("xyz.x", "X%", "w-14")} من ${sIn("xyz.y", "Y (العدد)", "w-14")} سوف <input value="${escHtml(X.z)}" onchange="setS('xyz.z', this.value, true)" class="flex-1 min-w-[180px] bg-[#161f30] border border-white/15 rounded-lg px-1.5 py-1 text-white text-xs"></div>
+          <div class="grid grid-cols-3 gap-1.5">${stat("معيار النجاح (حد أدنى)", need + " شخص", "text-sky-300")}<div class="rounded-xl border border-white/10 bg-[#0b1220] p-2 text-center"><div class="text-[10px] text-slate-400">النتيجة الفعلية بعد 7 أيام</div><input type="number" value="${X.actual}" onchange="setS('xyz.actual', this.value)" class="w-16 bg-[#161f30] border border-white/15 rounded-lg px-1 py-0.5 text-white text-center font-black"></div>${stat("القرار", verdict[0].split(":")[0], verdict[1])}</div>
+          <div class="text-[11px] font-black ${verdict[1]}">${verdict[0]}</div>
+          <p class="text-[10px] text-slate-500">مثالك الحي: جرّب ملصقات NFC على دور واحد (19 غرفة) قبل طباعة 270 ملصقاً. وقاعدة «4/4 مدفوعة قبل الشراء» في مَقسوم هي Pretotyping بالريال الفعلي.</p>
+        `)}
+        ${card("📄 Lean Canvas لمَقسوم (صفحة واحدة بدل خطة عمل من 40 صفحة)", "#22d3ee", `
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5 text-[10px] leading-relaxed">${[["المشكلة", "العطر الأصلي غالٍ بالمفرد؛ عروض 2+2 تحتاج 4 مشترين"], ["الحل", "سلة جماعية 4 مقاعد مدفوعة مسبقاً"], ["القيمة الفريدة", "أصلي بخصم حقيقي بلا مخاطرة: لا شراء قبل اكتمال الدفع"], ["الميزة الحصينة", "ثقة المجتمع الجامعي + صفر مخزون"], ["الشريحة", "طلاب السكن والجامعة"], ["المؤشرات", "سلال مغلقة/أسبوع • زمن الإغلاق • هامش المقعد"], ["القنوات", "قروبات واتساب • رابط ?basket=1 • NFC"], ["هيكل التكلفة", "الباقة + تغليف + توصيل + رسوم + احتياطي"], ["الإيراد", "فرق سعر المقعد عن تكلفته (تبويب المال)"]].map(([h, b]) => `<div class="rounded-xl border border-cyan-400/30 bg-[#161f30] p-1.5"><b class="text-cyan-200">${h}</b><div class="text-slate-300">${b}</div></div>`).join("")}</div>
+          <p class="text-[10px] text-slate-500">${refTag([42])} Lean Canvas: نسخة ماوريا المبسطة من «نموذج العمل التجاري».</p>
+        `)}
+        ${card("💰 الجدوى المالية بثلاثة سيناريوهات + احتياطي طوارئ 15%", "#34d399", `
+          <div class="flex flex-wrap gap-2">${sIn("feas.fixed", "الاستثمار الثابت", "w-20")}${sIn("feas.opexM", "التشغيل الشهري", "w-16")}${sIn("feas.opt", "إيراد متفائل/شهر", "w-16")}${sIn("feas.base", "متحفظ", "w-16")}${sIn("feas.pess", "متشائم", "w-16")}</div>
+          ${htmlTable({ head: ["السيناريو", "الإيراد الشهري", "التشغيل × 1.15", "الصافي الشهري", "فترة الاسترداد"], rows: feasRows().map(r => [r.n, sar(r.rv), sar(S.feas.opexM * 1.15), sar(r.net), fmtM(r.pb)]) }, "text-emerald-300")}
+          <p class="text-[10px] text-slate-500">فترة الاسترداد = الاستثمار الثابت ÷ صافي الربح الشهري. القرار يُبنى على المتحفظ، والمتشائم يحدد هل تتحمّل الخسارة. المثال الافتراضي: ملصقات NFC (300 ريال طباعة) مقابل وقت جولات موفَّر مقوّم بالريال.</p>
+        `)}
+        ${promptBox("validate")}`;
+    }
+
+    // ================= البناء 3: البوصلة والقيم المبرمجة وأدوار منتزبرغ =================
+    const VALUE_RULES = [
+      ["⚖️ العدالة", "لا مخالفة على غرفة فيها عطل مفتوح (درع العدالة)", "t_shield"],
+      ["🤝 حفظ الكرامة", "تنزيل السخان طوعاً «سبت المُسلّم» لا يُحسب مخالفة ولا يكسر سلسلة الدور", "t_streak"],
+      ["🔍 الشفافية", "كل حسم على المقاول يُحسب بمعادلة معلنة وسقف، وكل إجراء في سجل التدقيق", "t_penalty"],
+      ["💧 أمان السيولة", "لا حجز قبل تحقق المورد، ولا شراء قبل اكتمال الدفع", "t_supplier"],
+      ["🔐 أقل صلاحية", "كل دور يأخذ أقل صلاحية تكفي عمله", "t_rbac"],
+      ["🛡️ الأمان", "تنظيف الأسماء من الأكواد الخبيثة قبل عرضها", "t_xss"]
+    ];
+    const MINTZ = [["العلاقات", "#fb7185", [["المجامل (الرمز)", []], ["القائد", ["SELF_TEST"]], ["المنسّق (حلقة الوصل)", ["REPAIR_TO_VERIFY", "RESIDENT_VERIFIED_OK"]]]],
+      ["المعلومات", "#38bdf8", [["المراقب", ["RECORD_DAILY", "RECORD_MAINT"]], ["ناشر المعلومات", ["STREAK_BROKEN"]], ["المتحدث الرسمي", ["CONTRACT_REPORT"]]]],
+      ["القرار", "#facc15", [["المبادر (رائد الأعمال)", ["MAQSOOM_CLOSE", "STRAT_TO_KANBAN", "PM_TO_KANBAN"]], ["معالج الأزمات", ["SHIELD_BLOCKED", "REPLACE_RULE"]], ["مخصص الموارد", ["FOCUS_ADD", "SUPPLIER_CHECK"]], ["المفاوض", ["WARRANTY_CLAIM", "MAQSOOM_BOOK"]]]]];
+    const DELEGABLE = { "المراقب": "المشرف المساعد (أزرار الجولة)", "المنسّق (حلقة الوصل)": "الفني (زر «تم الإصلاح»)", "معالج الأزمات": "المشرف المساعد للأعطال الصغيرة" };
+    function mintzCount() { const out = {}; MINTZ.forEach(([, , roles]) => roles.forEach(([n, acts]) => { out[n] = state.auditLog.filter(a => acts.includes(a.action)).length; })); return out; }
+    function renderStratCompass() {
+      const res = state.testResults || {}, cnt = mintzCount(), total = Object.values(cnt).reduce((a, b) => a + b, 0) || 1;
+      return `
+        ${card("3️⃣ البوصلة: الرؤية (الترموستات) والرسالة (الشرعية)", "#f472b6", `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] leading-relaxed">
+            <div class="rounded-xl bg-[#161f30] p-2"><b class="text-pink-200">الرؤية</b> (إلى أين؟): «سكن تُصلح فيه الأعطال قبل أن تُكتب المخالفات، ومجتمع يشتري الأصلي بثمن عادل.»</div>
+            <div class="rounded-xl bg-[#161f30] p-2"><b class="text-pink-200">الرسالة</b> (من نخدم؟ بماذا؟ أين؟): «نخدم سكان سكن جامعة 3 بمنظومة تشغيل عادلة وشفافة، ونخدم المجتمع الجامعي بسلال شراء جماعي مدفوعة مسبقاً بلا مخاطرة.»</div>
+          </div>
+          <p class="text-[10px] text-slate-400"><b>الغايات</b> طموحات عامة طويلة الأجل؛ <b>الأهداف</b> كمية ومؤقتة (انظر OKRs في البناء 1). والأهداف <b>الرسمية</b> (المعلنة) قد تختلف عن <b>الفعلية</b> (حيث تذهب الموارد) — والقواعد المبرمجة تحت تمنع هذا التناقض.</p>
+        `)}
+        ${card("🧱 القيم كقواعد حتمية مبرمجة (Executable Guardrails) — كل قيمة لها اختبار يثبتها", "#a3e635", `
+          ${swap("وثيقة قيم إنشائية معلّقة على الجدار", "قيمة = قاعدة برمجية + اختبار آلي", "القيمة التي لا تمنع خطأً ولا تحفّز سلوكاً «هدف رسمي» بلا أثر. هنا كل قيمة شرط لا يمكن تجاوزه.")}
+          ${VALUE_RULES.map(([v, rule, tid]) => { const t = res[tid]; return `<div class="flex justify-between items-center gap-2 rounded-xl bg-[#161f30] p-2 text-[11px]"><div><b class="text-white">${v}</b><div class="text-slate-400">${rule}</div></div><span class="shrink-0 font-black ${t ? (t.ok ? "text-emerald-300" : "text-rose-300") : "text-slate-500"}">${t ? (t.ok ? "✅ مُثبتة" : "❌ مكسورة") : "⏳ " + tid}</span></div>`; }).join("")}
+          <button onclick="runSelfTests()" class="w-full py-2 rounded-xl bg-lime-400 text-slate-950 font-black text-xs">🧪 شغّل الاختبارات وأثبت القيم الآن</button>
+        `)}
+        ${card("🎭 أدوارك العشرة حسب منتزبرغ — محسوبة من سجل التدقيق الفعلي", "#fbbf24", `
+          <p class="text-[11px] text-slate-300">كل إجراء في المنظومة يُصنَّف لدور من أدوار منتزبرغ ${refTag([43])}. الدور الكبير القابل للتفويض = وقت مسروق من التفكير الاستراتيجي.</p>
+          ${MINTZ.map(([g, c, roles]) => `<div class="rounded-xl bg-[#161f30] p-2 space-y-1"><div class="text-xs font-black" style="color:${c}">${g}</div>${roles.map(([n]) => { const p = Math.round(cnt[n] / total * 100); return `<div class="text-[11px]"><div class="flex justify-between"><span class="text-slate-200">${n}${DELEGABLE[n] && p >= 25 ? ` <span class="text-amber-300">← فوّض لـ ${DELEGABLE[n]}</span>` : ""}</span><span class="text-slate-400">${cnt[n]} (${p}%)</span></div><div class="w-full bg-slate-800 rounded-full h-1"><div class="h-1 rounded-full" style="width:${p}%;background:${c}"></div></div></div>`; }).join("")}</div>`).join("")}
+          ${swap("مركزية المالك الواحد", "حقوق القرار المفوَّضة (RACI + الأدوار في التشغيل والفريق)", "إذا توقف العمل عند غيابك فالمشروع وظيفة لا منشأة. فعّل أدوار المشرف المساعد والفني (تبويب الابتكار ← الأدوار والسحابة).")}
+        `)}
+        ${promptBox("compass")}`;
+    }
+
+    // ================= البناء 4: البيئة والتنافس والقوى السبع =================
+    const POWERS = [["اقتصاديات الحجم", "تكلفة الوحدة تنخفض كلما كبرت"], ["اقتصاديات الشبكة", "قيمة الخدمة تزيد بعدد المستخدمين"], ["التموضع المضاد", "نموذج لا يقدر الكبير تقليده دون أن يضر ربحه"], ["تكاليف التحول", "ترك خدمتك مكلف وقتاً أو جهداً أو بيانات"], ["العلامة", "ثقة وسمعة تسمح بسعر أعلى"], ["المورد المحتكر", "أصل لا يملكه غيرك (وصول، ترخيص، علاقة)"], ["قوة العملية", "خطوات مترابطة متراكمة يصعب نسخها من الخارج"]];
+    const POWER_WHY = { sakan: ["", "قيمة بلاغات السكان تزيد بمشاركتهم", "", "سجل الأصول والتاريخ يجعل استبدال المنظومة مكلفاً", "", "وصولك كمشرف للمبنى", "الشبكة المتبخرة + درع العدالة + NFC + الأوردو كمنظومة واحدة"], maq: ["خصم الجملة 2+2", "", "صفر مخزون وبيع مسبق: المتجر الكبير لا يقدر يقلده دون حرق أسعاره", "", "ثقة المجتمع الجامعي", "", "بوابة المورد + القفل الزمني + منع ازدواج الرقم"] };
+    const PORTER = ["حدة المنافسة القائمة", "تهديد الداخلين الجدد", "تهديد البدائل", "قوة المشترين", "قوة الموردين"];
+    function porterScore(arr) { const s = arr.reduce((a, b) => a + b, 0); return Math.round((25 - s) / 20 * 100); }
+    function renderStratCompete() {
+      const S = state.strat, att = porterScore(S.porter);
+      const pw = proj => S.powers[proj].reduce((a, b) => a + b, 0);
+      return `
+        ${card("4️⃣ البيئة العامة PESTEL — قوى سعودية لا تتحكم بها", "#fb923c", `
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-[10px] leading-relaxed">${[["P/L سياسي-قانوني", "نظام حماية البيانات الشخصية PDPL • نظام التجارة الإلكترونية • نظام الشركات 1443هـ"], ["E اقتصادي", "ضريبة القيمة المضافة 15% • تقلب أسعار الموردين والشحن"], ["S اجتماعي", "ثقافة «القطّة» والشراء الجماعي بين الطلاب • الثقة بالمعارف"], ["T تقني", "انتشار الدفع الفوري والمحافظ • NFC في الجوالات"], ["D ديموغرافي", "مجتمع جامعي شاب كثيف في مكان واحد"], ["Env بيئي", "تقليل الهدر بالشراء حسب الطلب (صفر مخزون)"]].map(([h, b]) => `<div class="rounded-xl bg-[#161f30] p-1.5"><b class="text-orange-200">${h}</b><div class="text-slate-300">${b}</div></div>`).join("")}</div>
+        `)}
+        ${card("⚔️ قوى بورتر الخمس لسوق مَقسوم (1 ضعيفة ← 5 شديدة)", "#f97316", `
+          ${PORTER.map((n, i) => `<div class="flex items-center gap-2 text-[11px]"><span class="w-32 text-slate-200">${n}</span><input type="range" min="1" max="5" value="${S.porter[i]}" onchange="state.strat.porter[${i}]=Number(this.value); renderAll();" class="flex-1 accent-orange-400"><b class="w-4 text-white">${S.porter[i]}</b></div>`).join("")}
+          <div class="grid grid-cols-2 gap-1.5">${stat("جاذبية الصناعة", att + "%", att >= 50 ? "text-emerald-300" : "text-rose-300", att >= 50 ? "ربحية ممكنة" : "سوق شرس: تحتاج حصناً")}${stat("الاستراتيجية العامة", "التركيز + التكلفة", "text-amber-300", "شريحة ضيقة (السكن) بأقل تكلفة")}</div>
+          <p class="text-[10px] text-slate-500">${refTag([44])} بورتر يشرح جاذبية الصناعة، لكنه لا يشرح كيف يصمد مشروع صغير داخل سوق شرس — لهذا نكمل بالقوى السبع.</p>
+        `)}
+        ${card("🏰 القوى السبع (Helmer): وين حصنك الحقيقي؟ (0 لا يوجد ← 3 قوي)", "#facc15", `
+          ${swap("قوى بورتر وحدها (1979)", "القوى السبع (2016)", "القوة = فائدة (ربح أعلى أو تكلفة أقل) + حاجز يمنع المنافس من نسخها. بدون الحاجز، الميزة تختفي " + refTag([45]) + ".")}
+          <div class="overflow-x-auto custom-scroll"><table class="w-full text-[11px] border-collapse min-w-[560px]"><thead><tr><th class="text-right p-1.5 bg-[#161f30] text-yellow-300 border border-white/10">القوة</th><th class="p-1.5 bg-[#161f30] text-yellow-300 border border-white/10">🏢 السكن</th><th class="p-1.5 bg-[#161f30] text-yellow-300 border border-white/10">🧴 مَقسوم</th></tr></thead><tbody>
+            ${POWERS.map(([n, d], i) => `<tr><td class="p-1.5 border border-white/10"><b class="text-white">${n}</b><div class="text-slate-500 text-[10px]">${d}</div></td>${["sakan", "maq"].map(p => `<td class="p-1.5 border border-white/10 text-center"><select onchange="state.strat.powers.${p}[${i}]=Number(this.value); renderAll();" class="bg-[#161f30] border border-white/15 rounded text-white">${[0, 1, 2, 3].map(v => `<option ${S.powers[p][i] === v ? "selected" : ""}>${v}</option>`).join("")}</select>${POWER_WHY[p][i] && S.powers[p][i] ? `<div class="text-[9px] text-slate-400 mt-0.5">${POWER_WHY[p][i]}</div>` : ""}</td>`).join("")}</tr>`).join("")}
+          </tbody></table></div>
+          <div class="grid grid-cols-2 gap-1.5">${stat("حصن السكن", pw("sakan") + "/21", "text-sky-300", "أقوى قوة: " + POWERS[S.powers.sakan.indexOf(Math.max(...S.powers.sakan))][0])}${stat("حصن مَقسوم", pw("maq") + "/21", "text-pink-300", "أقوى قوة: " + POWERS[S.powers.maq.indexOf(Math.max(...S.powers.maq))][0])}</div>
+          <div class="text-[11px] text-slate-300"><b class="text-white">شروط الميزة الثلاثة:</b> <b>الحسم</b> (فرق يحس به العميل: خصم ≥ 25%) • <b>الاستمرارية</b> (تتكرر كل أسبوع لا مرة) • <b>الدفاع</b> (قوة من السبع ≥ 2). مَقسوم الآن: ${finCalc(state.maqsoom.seatPrice).disc >= 25 ? "✅" : "❌"} حسم • ${state.maqStats.closes.length >= 2 ? "✅" : "⏳"} استمرارية • ${Math.max(...S.powers.maq) >= 2 ? "✅" : "❌"} دفاع.</div>
+        `)}
+        ${promptBox("compete")}`;
+    }
+
+    // ================= البناء 5: TOWS + ما قبل الوفاة + المحفظة =================
+    const splitLines = t => String(t).split("\n").map(x => x.trim()).filter(Boolean);
+    const TOWS_Q = [["SO", "هجومية", "S", "O", "#34d399", "استخدم «{a}» لاقتناص «{b}»"], ["WO", "علاجية", "W", "O", "#38bdf8", "عالج «{a}» عن طريق «{b}»"], ["ST", "دفاعية", "S", "T", "#facc15", "استخدم «{a}» لصد «{b}»"], ["WT", "انكماشية", "W", "T", "#fb7185", "قلّل «{a}» وتجنّب «{b}»"]];
+    function towsActions() { const T = state.strat.tows; return TOWS_Q.map(([k, n, a, b, c, tpl]) => { const A = splitLines(T[a]), B = splitLines(T[b]); const acts = []; A.slice(0, 3).forEach((x, i) => { if (B.length) acts.push(tpl.replace("{a}", x).replace("{b}", B[i % B.length])); }); return { k, n, c, acts }; }); }
+    const GE_ACT = { sakan: ["🏢 تشغيل السكن", "H1 البقرة الحلوب"], nfc: ["🏷️ NFC والطباعة 3D", "H2 النجم الصاعد"], maq: ["🧴 مَقسوم", "H3 علامة استفهام"], media: ["📸 التصوير والكتابة", "H3 خيار"] };
+    function geDecision(a, s) { const sum = a + s; return sum >= 5 ? ["استثمر وانمُ", "#34d399"] : sum === 4 ? (a === 3 ? ["استثمر بانتقائية", "#facc15"] : ["احصد/حافظ", "#facc15"]) : sum === 3 ? ["انتقائي أو احصد", "#fb923c"] : ["اسحب أو أعد التفكير", "#fb7185"]; }
+    function renderStratPortfolio() {
+      const S = state.strat, TA = towsActions(), pm = S.pm.map((r, i) => ({ i, t: r[0], p: r[1], im: r[2], s: r[1] * r[2] })).sort((a, b) => b.s - a.s);
+      return `
+        ${card("5️⃣ مصفوفة TOWS: من قائمة وصفية إلى قرارات تنفيذية", "#34d399", `
+          ${swap("SWOT: أربع قوائم في مربعات لا تصنع قراراً", "TOWS الإلزامية + كل تقاطع = إجراء + زر كانبان", "ويريخ (1982) حوّل SWOT إلى مصفوفة تقاطعات تولّد البدائل " + refTag([46]) + ".")}
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">${[["S", "قوة"], ["W", "ضعف"], ["O", "فرص"], ["T", "تهديدات"]].map(([k, l]) => `<label class="text-[10px] text-slate-400">${k} — ${l} (سطر لكل بند)<textarea rows="3" onchange="setS('tows.${k}', this.value, true)" class="w-full bg-[#161f30] border border-white/15 rounded-lg p-1.5 text-white text-[11px]">${escHtml(S.tows[k])}</textarea></label>`).join("")}</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">${TA.map(q => `<div class="rounded-xl border p-2 bg-[#161f30] space-y-1" style="border-color:${q.c}88"><div class="text-xs font-black" style="color:${q.c}">${q.k} — ${q.n}</div>${q.acts.map((a, j) => `<div class="flex justify-between items-center gap-1 text-[11px] text-slate-200"><span>• ${escHtml(a)}</span><button onclick="toKanban(towsActions()[${TOWS_Q.findIndex(x => x[0] === q.k)}].acts[${j}], 'TOWS ${q.k}')" class="shrink-0 px-1.5 rounded border border-white/15 text-[10px]">📤</button></div>`).join("") || '<div class="text-[10px] text-slate-500">أكمل القوائم</div>'}</div>`).join("")}</div>
+        `)}
+        ${card("⚰️ تحليل ما قبل الوفاة (Pre-Mortem): افترض أن المشروع فشل بعد 6 أشهر — لماذا؟", "#fb7185", `
+          <p class="text-[11px] text-slate-300">تخيّل الفشل وقع فعلاً ثم اشرح السبب. هذا «الإدراك المتأخر الاستباقي» يرفع قدرة الفريق على تحديد أسباب الفشل بنحو 30% مقارنة بسؤال «وش ممكن يصير؟» ${refTag([47, 48])}.</p>
+          ${pm.map(r => `<div class="rounded-xl bg-[#161f30] p-2 text-[11px] space-y-1"><div class="flex justify-between"><b class="text-white">${escHtml(r.t)}</b><span class="font-black ${r.s >= 15 ? "text-rose-300" : r.s >= 9 ? "text-amber-300" : "text-slate-400"}">${r.s}/25</span></div><div class="flex gap-3 text-slate-400">احتمال <input type="range" min="1" max="5" value="${r.p}" onchange="state.strat.pm[${r.i}][1]=Number(this.value); renderAll();" class="accent-rose-400"> أثر <input type="range" min="1" max="5" value="${r.im}" onchange="state.strat.pm[${r.i}][2]=Number(this.value); renderAll();" class="accent-rose-400"></div></div>`).join("")}
+          <div class="text-[11px] text-rose-200 font-black">🛡️ الوقاية الأولى: «${escHtml(pm[0].t)}» ← ${pm[0].t.includes("الهامش") ? "سعّر بالمعادلة في البناء 6 قبل السلة القادمة" : pm[0].t.includes("غاب") ? "فعّل دور المشرف المساعد" : pm[0].t.includes("المورد") ? "قائمة تحقق المورد + بند استرداد كامل" : "فعّل المزامنة السحابية"}</div>
+        `)}
+        ${card("🧩 محفظة الأنشطة: مصفوفة GE/McKinsey (9 خانات) + آفاق النمو الثلاثة", "#a78bfa", `
+          ${swap("BCG بالحصة السوقية الوطنية", "GE/McKinsey + الآفاق الثلاثة", "مشروع صغير لا يملك حصة سوقية وطنية يقيسها؛ نقيس «جاذبية المجال» × «قوة موقعك»، ونوزع الوقت: الأفق 1 يدرّ اليوم، 2 نمو قريب، 3 رهان المستقبل " + refTag([49]) + ".")}
+          ${Object.entries(GE_ACT).map(([k, [n, h]]) => `<div class="flex flex-wrap items-center gap-2 text-[11px]"><span class="w-36 text-white font-bold">${n}</span><span class="text-slate-400">جاذبية</span><select onchange="state.strat.ge.${k}[0]=Number(this.value); renderAll();" class="bg-[#161f30] border border-white/15 rounded text-white">${[1, 2, 3].map(v => `<option ${S.ge[k][0] === v ? "selected" : ""}>${v}</option>`).join("")}</select><span class="text-slate-400">قوة</span><select onchange="state.strat.ge.${k}[1]=Number(this.value); renderAll();" class="bg-[#161f30] border border-white/15 rounded text-white">${[1, 2, 3].map(v => `<option ${S.ge[k][1] === v ? "selected" : ""}>${v}</option>`).join("")}</select><span class="text-purple-300">${h}</span></div>`).join("")}
+          <div class="grid grid-cols-3 gap-1 text-[10px]" dir="ltr">${[3, 2, 1].map(a => [1, 2, 3].map(s => { const d = geDecision(a, s), here = Object.entries(GE_ACT).filter(([k]) => S.ge[k][0] === a && S.ge[k][1] === s).map(([, v]) => v[0].split(" ")[0]); return `<div class="rounded-lg p-1.5 min-h-[48px] text-center" dir="rtl" style="background:${d[1]}22;border:1px solid ${d[1]}66"><div class="text-slate-400">${d[0]}</div><div class="text-base">${here.join(" ")}</div></div>`; }).join("")).join("")}</div>
+          <p class="text-[10px] text-slate-500">الصفوف من فوق: جاذبية عالية ← منخفضة • الأعمدة من اليسار: قوة منخفضة ← عالية.</p>
+        `)}
+        ${promptBox("portfolio")}`;
+    }
+
+    // ================= البناء 6: الهندسة المالية (مفصّل بالأرقام) =================
+    function finCalc(P) {
+      const m = state.maqsoom, f = state.strat.fin, C = m.bundleCost / m.capacity, r = f.r / 100;
+      const varBase = C + f.pk + f.dl * f.share / 100;
+      const vc = varBase * (1 + r) + P * (f.fee + f.ret) / 100;
+      const cm = P - vc, fixed = f.F * (1 + r);
+      const beSeats = cm > 0 ? fixed / cm : Infinity;
+      return { P, C, varBase, vc, cm, cmPct: P > 0 ? cm / P * 100 : 0, fixed, beSeats, beBaskets: isFinite(beSeats) ? Math.ceil(beSeats / m.capacity) : Infinity, disc: Math.round((1 - P / m.retailPrice) * 100) };
+    }
+    function suggestPrice() { const f = state.strat.fin, x = finCalc(0), den = 1 - (f.fee + f.ret + f.t) / 100; return den > 0 ? Math.ceil(x.varBase * (1 + f.r / 100) / den) : Infinity; }
+    function profitFirst(realRev) { const p = state.strat.fin.pf, s = p.reduce((a, b) => a + b, 0) || 1; return ["🏦 الربح", "👤 راتبك (المالك)", "🧾 الضريبة والزكاة", "⚙️ التشغيل"].map((n, i) => [n, realRev * p[i] / s, p[i]]); }
+    function applySeatPrice(P) {
+      if (!can("admin")) { showToast("🔒 تغيير السعر للمالك فقط", "err"); return; }
+      const m = state.maqsoom; if (m.seats.length) { showToast("⚠️ لا تغيّر السعر والسلة فيها حجوزات — انتظر الإغلاق", "warn"); return; }
+      const old = m.seatPrice; m.seatPrice = P; logAudit("PRICE_CHANGE", "مَقسوم", `${old} ← ${P} ريال/مقعد (معادلة الهامش المعدّل بالمخاطر)`); showToast(`💰 سعر المقعد صار ${P} ريال`); renderAll();
+    }
+    function renderStratFinance() {
+      const m = state.maqsoom, f = state.strat.fin, cur = finCalc(m.seatPrice), sp = suggestPrice(), sx = finCalc(sp);
+      const paid = m.seats.filter(s => s.paid).reduce((a, s) => a + s.amount, 0), pend = m.seats.filter(s => !s.paid).reduce((a, s) => a + s.amount, 0);
+      const prices = [...new Set([33, 36, 39, 42, 45, 48, sp].filter(isFinite))].sort((a, b) => a - b);
+      const realRev = sx.P * m.capacity - m.bundleCost, pf = profitFirst(realRev);
+      const scen = [["متفائل", f.opt], ["متحفظ", f.base], ["متشائم", f.pess]];
+      return `
+        ${card("6️⃣ الهندسة المالية لمَقسوم: هل تربح فعلاً أم تشتغل مجاناً؟", "#34d399", `
+          <div class="rounded-xl border border-rose-400/60 bg-rose-500/10 p-2 text-[11px] text-rose-100 leading-relaxed">🔎 <b>كشف الفجوة:</b> الباقة ${m.bundleCost} ÷ ${m.capacity} = <b>${sar2(cur.C)}</b> للمقعد، وأنت تبيعه بـ <b>${sar(m.seatPrice)}</b>. بعد التغليف والتوصيل والمرتجعات والاحتياطي، هامش المساهمة للمقعد = <b class="${cur.cm >= 0 ? "text-emerald-300" : "text-rose-300"}">${sar2(cur.cm)}</b> — ${cur.cm < 0 ? "يعني تدفع من جيبك عن كل مقعد تبيعه." : cur.cm === 0 ? "يعني تشتغل مجاناً." : "موجب ✅"}</div>
+          <div class="flex flex-wrap gap-2">${sIn("fin.pk", "تغليف/مقعد")}${sIn("fin.dl", "تكلفة توصيل/مقعد موصَّل")}${sIn("fin.share", "% يختارون التوصيل")}${sIn("fin.fee", "رسوم الدفع %")}${sIn("fin.ret", "مرتجعات %")}${sIn("fin.r", "احتياطي طوارئ %")}${sIn("fin.t", "الهامش المستهدف %")}${sIn("fin.F", "تكاليف ثابتة/شهر")}</div>
+          <div class="rounded-xl bg-[#0b1220] border border-white/10 p-2 text-[11px] text-slate-300 leading-relaxed" dir="rtl">
+            <b class="text-white">المعادلات (حتمية ومختبرة):</b><br>
+            التكلفة المتغيرة = (تكلفة المقعد + التغليف + التوصيل × نسبة التوصيل) × (1 + الاحتياطي) + السعر × (رسوم الدفع + المرتجعات)<br>
+            هامش المساهمة = السعر − التكلفة المتغيرة<br>
+            نقطة التعادل المعدلة بالمخاطر (مقاعد/شهر) = التكاليف الثابتة × (1 + الاحتياطي) ÷ هامش المساهمة<br>
+            السعر المقترح = (التكلفة الأساسية × (1 + الاحتياطي)) ÷ (1 − الرسوم − المرتجعات − الهامش المستهدف)
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">${stat("السعر الحالي", sar(m.seatPrice), "text-slate-200", "هامش " + sar2(cur.cm))}${stat("السعر المقترح", sar(sp), "text-emerald-300", "خصم " + sx.disc + "% عن " + m.retailPrice)}${stat("هامش المقترح/مقعد", sar2(sx.cm), "text-emerald-300", Math.round(sx.cmPct) + "% من السعر")}${stat("التعادل الشهري", isFinite(sx.beBaskets) ? sx.beBaskets + " سلة" : "∞", "text-amber-300", isFinite(sx.beSeats) ? Math.ceil(sx.beSeats) + " مقعد" : "")}</div>
+          <button onclick="applySeatPrice(${isFinite(sp) ? sp : m.seatPrice})" class="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">✅ طبّق السعر المقترح (${sar(sp)}) على السلة القادمة — للمالك فقط</button>
+        `)}
+        ${card("📊 جدول الحساسية: كل سعر ووش يسوي في هامشك وتعادلك", "#22d3ee", `
+          ${htmlTable({ head: ["سعر المقعد", "الخصم للعميل", "هامش المساهمة/مقعد", "الهامش %", "ربح السلة", "سلال التعادل/شهر"], rows: prices.map(P => { const x = finCalc(P); return [(P === sp ? "⭐ " : P === m.seatPrice ? "📍 " : "") + sar(P), x.disc + "%", sar2(x.cm), Math.round(x.cmPct) + "%", sar(x.cm * m.capacity), isFinite(x.beBaskets) ? x.beBaskets : "لا تعادل ∞"]; }) }, "text-cyan-300")}
+          <p class="text-[10px] text-slate-500">📍 الحالي • ⭐ المقترح. حالة عملية: لو بعت بـ 39–42 ريال فالهامش موجب فقط إذا كان أغلب العملاء يستلمون بأنفسهم وكان الاحتياطي أقل — جرّب «% يختارون التوصيل» = 0 وشوف الفرق.</p>
+        `)}
+        ${card("🌦️ ثلاثة سيناريوهات شهرية بالسعر المقترح", "#a3e635", `
+          <div class="flex flex-wrap gap-2">${sIn("fin.opt", "سلال/شهر متفائل")}${sIn("fin.base", "متحفظ")}${sIn("fin.pess", "متشائم")}</div>
+          ${htmlTable({ head: ["السيناريو", "السلال", "الإيراد", "هامش المساهمة الكلي", "الثابت × الاحتياطي", "صافي الربح"], rows: scen.map(([n, b]) => [n, b, sar(b * m.capacity * sp), sar(b * m.capacity * sx.cm), sar(sx.fixed), sar(b * m.capacity * sx.cm - sx.fixed)]) }, "text-lime-300")}
+        `)}
+        ${card("💧 حارس السيولة: الربح الورقي ≠ الكاش", "#38bdf8", `
+          ${swap("التمويل بالاقتراض + خلط مال المشروع بمالك", "دورة تحويل نقدي سالبة + Profit First", "العميل يدفع قبل أن تدفع للمورد، فرأس المال العامل المطلوب = صفر. ثم توزَّع الإيرادات الحقيقية فور التحصيل على حسابات منفصلة " + refTag([50, 51]) + ".")}
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">${stat("كاش محقق (مدفوع)", sar(paid), "text-emerald-300")}${stat("إيراد معلّق (ورقي)", sar(pend), "text-amber-300", "ليس كاشاً — قد يُلغى")}${stat("نسبة السيولة", m.seats.length ? (paid / m.bundleCost).toFixed(2) : "—", paid >= m.bundleCost ? "text-emerald-300" : "text-rose-300", "الكاش ÷ التزام المورد (≥ 1)")}${stat("دورة التحويل النقدي", "−" + f.wait + " يوم", "text-sky-300", "تحصّل قبل الدفع")}</div>
+          <div class="flex flex-wrap gap-2">${sIn("fin.wait", "أيام بين التحصيل والدفع للمورد")}</div>
+          <p class="text-[11px] text-slate-300">دورة التحويل النقدي = أيام المخزون (0) + أيام التحصيل (0، الدفع مقدم) − أيام السداد للمورد. القاعدة الذهبية: <b class="text-white">لا تشتري قبل أن تكون نسبة السيولة ≥ 1</b> — وهذا بالضبط ما يفرضه قفل «4/4 مدفوعة».</p>
+          <div class="text-xs font-black text-slate-200">توزيع Profit First لكل سلة (الإيراد الحقيقي = المبيعات − تكلفة البضاعة = ${sar(realRev)})</div>
+          <div class="flex flex-wrap gap-2">${["الربح", "راتبك", "الضريبة", "التشغيل"].map((n, i) => `<label class="text-[11px] text-slate-300">${n} % <input type="number" value="${f.pf[i]}" onchange="state.strat.fin.pf[${i}]=Number(this.value); renderAll();" class="w-12 bg-[#161f30] border border-white/15 rounded-lg px-1 py-0.5 text-white"></label>`).join("")}</div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">${pf.map(([n, v, p]) => stat(n, sar(v), "text-white", p + "%")).join("")}</div>
+          <p class="text-[10px] text-slate-500">النسب أمثلة قابلة للتعديل (Profit First منهج عملي من كتاب، لا دراسة محكّمة). المهم: «الربح» يُقتطع أولاً لا آخراً.</p>
+        `)}
+        ${promptBox("finance")}`;
+    }
+
+    // ================= البناء 7: النمو والتسويق السلوكي =================
+    function binomAtLeast(n, p, k) { let s = 0; const C = (a, b) => { let r = 1; for (let i = 1; i <= b; i++) r = r * (a - b + i) / i; return r; }; for (let i = k; i <= n; i++) s += C(n, i) * Math.pow(p, i) * Math.pow(1 - p, n - i); return s; }
+    function renderStratGrowth() {
+      const L = state.strat.loop, m = state.maqsoom, K = L.n * L.p / 100, need = m.capacity - 1, pFill = binomAtLeast(L.n, L.p / 100, need);
+      const minN = (() => { for (let n = need; n <= 30; n++) if (binomAtLeast(n, L.p / 100, need) >= 0.8) return n; return null; })();
+      const booked = state.auditLog.filter(a => a.action === "MAQSOOM_BOOK").length, closes = state.maqStats.closes.length;
+      return `
+        ${card("7️⃣ المهمة المطلوب إنجازها (JTBD) بدل التقسيم الديموغرافي", "#f472b6", `
+          ${swap("العمر والجنس", "Jobs-to-Be-Done", "العميل لا يشتري لأنه «طالب عمره 20»، بل «يوظّف» المنتج لإنجاز مهمة في حياته " + refTag([52]) + ".")}
+          ${htmlTable({ head: ["الشريحة", "المهمة الوظيفية", "العاطفية", "الاجتماعية"], rows: [["مشتري مَقسوم", "عطر أصلي بنصف السعر", "بدون خوف من التقليد أو ضياع الفلوس", "يتكلم عن الصفقة مع ربعه ويدعوهم"], ["ساكن سكن 3", "عطل يتصلح بسرعة", "يحس إنه مسموع ومحترم", "دوره متصدر في سلسلة الالتزام"], ["الفني", "يعرف وش يصلح ووين بلغته", "ما ينلام على شي ما يدري عنه", "تقييم الساكن الإيجابي"]] }, "text-pink-300")}
+        `)}
+        ${card("🔁 حلقة النمو الفيروسية: السلة نفسها تجيب العملاء (معامل K)", "#c084fc", `
+          ${swap("قمع تسويق خطي + إعلانات مدفوعة", "حلقة نمو: كل مشتري يجيب مشترين", "السلة تحتاج " + need + " أشخاص غير صاحبها، فصاحب الحجز عنده دافع ذاتي لمشاركة الرابط — تسويق بتكلفة صفر " + refTag([53]) + ".")}
+          <div class="flex flex-wrap gap-2">${sIn("loop.n", "دعوات يرسلها كل حاجز")}${sIn("loop.p", "% من المدعوين يحجز")}${sIn("loop.days", "أيام الدورة")}</div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">${stat("معامل K", K.toFixed(2), K >= 1 ? "text-emerald-300" : "text-amber-300", K >= 1 ? "نمو ذاتي ✅" : "يحتاج دفعة خارجية")}${stat("احتمال اكتمال السلة من حاجز واحد", Math.round(pFill * 100) + "%", pFill >= 0.8 ? "text-emerald-300" : "text-rose-300", "توزيع ذي الحدين")}${stat("دعوات كافية لـ 80%", minN ? minN + " دعوة" : "> 30", "text-sky-300")}${stat("تحويل حجز ← سلة مغلقة", booked ? Math.round(closes * m.capacity / booked * 100) + "%" : "—", "text-slate-200", "من سجلك الفعلي")}</div>
+          <p class="text-[10px] text-slate-500">K = الدعوات × نسبة القبول. احتمال الاكتمال = احتمال أن يحجز ${need} على الأقل من ${L.n} مدعوين (ذو الحدين). الرسالة العملية: إذا الاحتمال أقل من 80% زد عدد الدعوات أو حسّن العرض — لا تزد الإعلانات.</p>
+        `)}
+        ${card("🧠 التسعير النفسي والارتكاز — بصدق", "#fbbf24", `
+          <div class="rounded-xl bg-[#161f30] p-3 text-center"><div class="text-[11px] text-slate-400">السعر في المتجر</div><div class="text-lg font-black text-slate-500 line-through">${sar(m.retailPrice)}</div><div class="text-[11px] text-slate-400">سعر المقعد في مَقسوم</div><div class="text-2xl font-black text-emerald-300">${sar(m.seatPrice)}</div><div class="text-xs font-black text-amber-300">وفّرت ${sar(m.retailPrice - m.seatPrice)} (${finCalc(m.seatPrice).disc}%)</div></div>
+          <p class="text-[11px] text-slate-300">الرقم الأول اللي يشوفه العميل يصير «مرساة» يقيس عليها ${refTag([54])}. <b class="text-rose-300">شرط أخلاقي ونظامي:</b> سعر المرساة لازم يكون سعر التجزئة الحقيقي، لا رقم منفوخ — والبرهان الاجتماعي من السجل الفعلي فقط (تبويب مَقسوم).</p>
+        `)}
+        ${promptBox("growth")}`;
+    }
+
+    // ================= البناء 8: الفجوة، السيناريوهات، والحوكمة القانونية (مفصّل) =================
+    const VAT_MAND = 375000, VAT_VOL = 187500;
+    function vatStatus(annual) { return annual > VAT_MAND ? "إلزامي" : annual > VAT_VOL ? "اختياري" : "غير مطلوب"; }
+    function legalStage(L, annual) {
+      if (L.partners > 1) return [3, "شركة ذات مسؤولية محدودة بعدة شركاء (أو مساهمة مبسطة إذا تبي مستثمرين)", "تعدد الشركاء يحتاج عقد تأسيس يحدد الحصص والصلاحيات وطريقة الخروج"];
+      if (L.stock || annual > VAT_VOL) return [2, "شركة شخص واحد ذات مسؤولية محدودة", L.stock ? "صرت تحتفظ بمخزون والتزامات = خطر على مالك الشخصي" : "حجم التعامل كبر: افصل ذمتك المالية عن المشروع"];
+      if (annual > 0) return [1, "مؤسسة فردية بسجل تجاري (أو التسجيل المناسب لنشاط التجارة الإلكترونية)", "بيع السلع نشاط تجاري؛ تحقق هل نشاطك ضمن أنشطة وثيقة العمل الحر أصلاً"];
+      return [0, "مرحلة اختبار (قبل أي بيع)", "جرّب الطلب أولاً، ولا تبيع قبل أن يكون عندك غطاء نظامي للنشاط"];
+    }
+    const LEGAL_FORMS = [["المؤسسة الفردية", "تاجر فرد بسجل تجاري — ليست شركة", "غير محدودة: أموالك الشخصية ضامنة لديون النشاط", "بداية مَقسوم إذا كان نشاطه بيع سلع"], ["شركة التضامن", "شركاء متضامنون", "تضامنية ومطلقة في أموالهم الخاصة", "نادراً ما تناسب مشروعاً ناشئاً"], ["التوصية البسيطة", "شريك متضامن يدير + شريك موصٍ يموّل", "المتضامن: مطلقة • الموصي: بقدر حصته", "ممول لا يريد الإدارة"], ["المحاصة", "شركة مستترة لا تُقيَّد في السجل ولا شخصية اعتبارية لها", "حسب الاتفاق بين الشركاء، والغير يتعامل مع الشريك الظاهر", "صفقة أو موسم محدد"], ["ذات المسؤولية المحدودة", "من شخص واحد أو أكثر — كيان مستقل", "محدودة بحصة الشريك (مع استثناءات كالخلط أو الغش)", "مَقسوم عند التوسع ⭐"], ["المساهمة المبسطة", "شكل استحدثه نظام الشركات 1443هـ لرواد الأعمال", "محدودة بقيمة الأسهم", "جذب مستثمرين لاحقاً"]];
+    const LEGAL_CASES = [
+      { q: "عميل دفع مقعده، والمورد اعتذر عن التوريد بعد اكتمال السلة. وش تسوي؟", o: ["تعطيه منتج بديل أرخص بدون ما تسأله", "ترجع له المبلغ كاملاً فوراً وتوثّق في سجل التدقيق", "تنتظر شهر لين يتوفر"], a: 1, why: "المبلغ أمانة لخدمة لم تُقدَّم. الاسترداد الكامل يحمي الثقة (أصل مشروعك) ويطابق سياسة الاسترجاع المكتوبة في قائمة تحقق المورد." },
+      { q: "صديق يبي يحفظ رقم جوال كل العملاء كامل عشان يسوي «قروب عروض». وش تسوي؟", o: ["توافق — كله لمصلحتهم", "ترفض: المنظومة تحفظ آخر 4 أرقام فقط، والتسويق يحتاج موافقة صريحة لغرض محدد", "تحفظها في ملف خارجي"], a: 1, why: "مبدأ تقليل البيانات وتحديد الغرض في نظام حماية البيانات الشخصية: لا تجمع إلا ما تحتاجه للغرض المعلن، وأي غرض جديد يحتاج موافقة." },
+      { q: "مبيعات مَقسوم السنوية وصلت 400 ألف ريال (أنت البائع الأصيل). وش يتغير؟", o: ["ولا شي، المشروع صغير", "يصير التسجيل في ضريبة القيمة المضافة إلزامياً وتلتزم بالفوترة الإلكترونية", "تقسم المبيعات على حسابات أقاربك"], a: 1, why: "حد التسجيل الإلزامي 375 ألف ريال للتوريدات الخاضعة سنوياً (والاختياري فوق 187,500). تقسيم المبيعات للتهرب مخالفة صريحة." }
+    ];
+    function bscRows() {
+      const k = computeKpis(), x = contractCalc(), cm = finCalc(state.maqsoom.seatPrice).cm, res = state.testResults || {};
+      const known = Object.values(state.academy.known || {}).filter(Boolean).length, tPass = Object.values(res).filter(t => t.ok).length;
+      const verifyOk = state.auditLog.filter(a => a.action === "RESIDENT_VERIFIED_OK").length;
+      return [["💰 المالي", "هامش المساهمة/مقعد", sar2(cm), cm > 0, "نتيجة"], ["💰 المالي", "سلال مغلقة (30 يوم)", state.maqStats.closes.filter(c => Date.now() - c.ts <= 30 * DAY).length, state.maqStats.closes.length > 0, "نتيجة"],
+        ["👥 السكان/العملاء", "بلاغات تجاوزت 48 ساعة", x.rows.length, x.rows.length === 0, "استباقي ⚡"], ["👥 السكان/العملاء", "تأكيدات الساكن على الإصلاح", verifyOk, verifyOk > 0, "نتيجة"],
+        ["⚙️ العمليات", "التغطية اليومية", k.cov + "%", k.cov >= 95, "استباقي ⚡"], ["⚙️ العمليات", "تنبؤ: عطلان أو أكثر في نفس الدور", getPredictiveAlert() ? "نعم" : "لا", !getPredictiveAlert(), "استباقي ⚡"],
+        ["📚 التعلم والنمو", "مفاهيم فهمتها", known, known >= 10, "استباقي ⚡"], ["📚 التعلم والنمو", "اختبارات آلية ناجحة", tPass + "/" + SELF_TESTS.length, tPass === SELF_TESTS.length, "نتيجة"]];
+    }
+    function scenarios() {
+      const x = contractCalc(), k = computeKpis();
+      return [["🏢 توسع المنظومة إلى 5 مبانٍ", "مبنى واحد يدار يدوياً بجهاز واحد", "طلب من الإدارة ← تعميم ← 5 مشرفين ← تضارب بيانات", "فعّل Supabase والأدوار قبل أول مبنى إضافي", state.focus && k.cov >= 80, "التغطية ≥ 80% (المنظومة ناضجة)"],
+        ["🔧 تعثر مقاول الصيانة", "مقاول بعقد ثابت ومهلة 48 ساعة", "بلاغات متأخرة ← حسميات ← سقف الحسم ← تدهور الخدمة", "جهّز تقرير الحسميات وبديل مقاول احتياطي", x.rows.length >= 3, "3 بلاغات متجاوزة أو أكثر هذا الشهر (الآن " + x.rows.length + ")"],
+        ["⚖️ تحديث الأنظمة (بيانات/ضريبة)", "مَقسوم بنشاط صغير وبيانات قليلة", "نمو المبيعات ← حد الضريبة ← التزامات فوترة وحماية بيانات", "راجع خارطة التدرج تحت كل ربع سنة", vatStatus(state.strat.legal.rev || 0) !== "غير مطلوب", "المبيعات السنوية المتوقعة تجاوزت حد التسجيل الاختياري"]];
+    }
+    function renderStratGovern() {
+      const L = state.strat.legal, m = state.maqsoom, sp = suggestPrice(), estAnnual = L.rev || state.strat.fin.base * m.capacity * (isFinite(sp) ? sp : m.seatPrice) * 12;
+      const commission = state.strat.fin.base * 12 * Math.max(0, finCalc(isFinite(sp) ? sp : m.seatPrice).cm * m.capacity);
+      const taxable = L.principal ? estAnnual : commission, vs = vatStatus(taxable), st = legalStage(L, estAnnual), k = computeKpis();
+      const pdpl = [["تخزين آخر 4 أرقام فقط من الجوال", m.seats.every(s => /^\d{4}$/.test(s.phone4)), true], ["حذف الحجوزات المنتهية تلقائياً (15 دقيقة)", true, true], ["إشعار خصوصية وموافقة قبل الحجز", L.consent, false, "consent"], ["خطة إبلاغ عن أي تسرب خلال 72 ساعة", L.breach, false, "breach"], ["سياسة استرجاع مكتوبة ومعلنة (نظام التجارة الإلكترونية)", supplierOf().ret, true], ["فاتورة لكل عملية بيع", L.invoice, false, "invoice"]];
+      const ans = state.legalAns || {};
+      return `
+        ${card("8️⃣ الفجوة الاستراتيجية: أين أنت؟ وأين يجب أن تكون؟", "#f59e0b", `
+          <div class="grid grid-cols-3 gap-1.5">${stat("فجوة الأداء (التغطية)", Math.max(0, 95 - k.cov) + " نقطة", 95 - k.cov > 0 ? "text-rose-300" : "text-emerald-300", "المستهدف 95% − الحالي " + k.cov + "%")}${stat("الفجوة المعرفية", (CONCEPT_LAYERS.flatMap(l => l.items).length - Object.values(state.academy.known || {}).filter(Boolean).length) + " مفهوم", "text-amber-300", "تُسد بالأكاديمية")}${stat("فجوة الربحية", finCalc(m.seatPrice).cm > 0 ? "مسدودة" : sar(Math.max(0, sp - m.seatPrice)) + "/مقعد", finCalc(m.seatPrice).cm > 0 ? "text-emerald-300" : "text-rose-300", "الفرق عن السعر المقترح")}</div>
+          <p class="text-[10px] text-slate-500"><b>فجوة الأداء</b> تُسد بتعديل الموارد والعمليات؛ <b>الفجوة المعرفية</b> بالتعلم المؤسسي. الاستمرار بنفس الأسلوب = نفس النتيجة.</p>
+        `)}
+        ${card("⚖️ بطاقة الأداء المتوازن: مؤشرات استباقية ⚡ تتنبأ قبل النتائج", "#34d399", `
+          ${swap("رقابة بعدية آخر الشهر (المرآة الخلفية)", "بطاقة أداء متوازن + مؤشرات استباقية", "كابلان ونورتون: الأبعاد الأربعة مترابطة سببياً — التعلم يحسّن العمليات، والعمليات ترضي العملاء، ورضاهم يصنع المال " + refTag([55]) + ".")}
+          ${htmlTable({ head: ["البعد", "المؤشر", "القيمة الحية", "الحالة", "النوع"], rows: bscRows().map(([d, n, v, ok, t]) => [d, n, String(v), ok ? "✅" : "⚠️", t]) }, "text-emerald-300")}
+        `)}
+        ${card("🔮 ثلاثة سيناريوهات قبل القرار (لا خطط طوارئ بعد الفشل)", "#818cf8", `
+          <p class="text-[11px] text-slate-300">السيناريو يُبنى <b>قبل</b> القرار لاستكشاف المستقبلات الممكنة؛ خطة الطوارئ تُبنى <b>بعد</b> اختيار الخطة ${refTag([56])}. لكل سيناريو مؤشر إنذار يراقبه النظام الآن:</p>
+          ${scenarios().map(([n, s0, path, dec, fired, trig]) => `<div class="rounded-xl border ${fired ? "border-rose-400/70 bg-rose-500/10" : "border-white/10 bg-[#161f30]"} p-2 text-[11px] space-y-0.5"><div class="flex justify-between"><b class="text-white">${n}</b><span class="font-black ${fired ? "text-rose-300" : "text-slate-500"}">${fired ? "🚨 المؤشر اشتغل" : "👀 مراقَب"}</span></div><div class="text-slate-400">الوضع الابتدائي: ${s0}</div><div class="text-slate-400">المسار: ${path}</div><div class="text-indigo-200">القرار الاستباقي: ${dec}</div><div class="text-slate-500">مؤشر الإنذار: ${trig}</div><button onclick="toKanban('${n.replace(/'/g, "")}: ${dec.replace(/'/g, "")}', 'سيناريو')" class="text-[10px] px-2 py-0.5 rounded border border-white/15">📤 إلى كانبان</button></div>`).join("")}
+        `)}
+        ${card("🏛️ خارطة التدرج القانوني لمَقسوم — بأرقامك (مفصّلة)", "#fbbf24", `
+          <div class="flex flex-wrap gap-2 items-center">${sIn("legal.rev", "مبيعات سنوية متوقعة (0 = احسبها من السيناريو المتحفظ)", "w-28")}${sIn("legal.partners", "عدد الشركاء", "w-14")}${sCk("legal.stock", "أحتفظ بمخزون")}${sCk("legal.principal", "أنا البائع الأصيل (أشتري وأبيع)")}</div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">${stat("المبيعات السنوية", sar(estAnnual), "text-white", L.rev ? "مُدخلة" : "متحفظ × 12 شهر")}${stat("التوريدات الخاضعة للضريبة", sar(taxable), "text-slate-200", L.principal ? "كامل المبيعات (بائع أصيل)" : "عمولتك فقط (وكيل)")}${stat("تسجيل ضريبة القيمة المضافة", vs, vs === "إلزامي" ? "text-rose-300" : vs === "اختياري" ? "text-amber-300" : "text-emerald-300", "الإلزامي > 375 ألف • الاختياري > 187.5 ألف")}${stat("المرحلة المقترحة", "المرحلة " + st[0], "text-amber-300")}</div>
+          <div class="flex gap-1">${["اختبار", "مؤسسة فردية", "شركة شخص واحد ذ.م.م", "شركاء/مستثمرون"].map((n, i) => `<div class="flex-1 rounded-lg p-1.5 text-center text-[10px] font-black ${i === st[0] ? "bg-amber-500 text-slate-950" : i < st[0] ? "bg-emerald-500/30 text-emerald-100" : "bg-[#161f30] text-slate-500"}">${i}. ${n}</div>`).join("")}</div>
+          <div class="rounded-xl border border-amber-400/50 bg-amber-500/10 p-2 text-[11px] text-amber-100"><b>${st[1]}</b> — ${st[2]}.</div>
+          <p class="text-[10px] text-slate-400">💡 «البائع الأصيل أم الوكيل؟» سؤال يغيّر الضريبة: إذا تشتري الباقة وتبيع المقاعد باسمك فالتوريد الخاضع هو كامل المبيعات؛ إذا كنت وكيلاً بعمولة معلنة فقد يكون عمولتك فقط — والتكييف النهائي حسب العقود وتعليمات هيئة الزكاة والضريبة والجمارك ${refTag([57])}.</p>
+          ${htmlTable({ head: ["الشكل", "التعريف", "المسؤولية", "متى يناسب"], rows: LEGAL_FORMS }, "text-amber-300")}
+          <p class="text-[10px] text-slate-500">${refTag([58])} تصحيح علمي: في نظام الشركات الجديد (1443هـ) استُحدثت «المساهمة المبسطة» لرواد الأعمال، و«المؤسسة الفردية» ليست شكلاً من أشكال الشركات بل تاجر فرد بسجل تجاري. وثيقة العمل الحر تغطي أنشطة محددة — بيع السلع قد لا يكون منها، فتحقق قبل البدء.</p>
+        `)}
+        ${card("🔐 حوكمة البيانات والفوترة — فحص حي", "#38bdf8", `
+          ${pdpl.map(([n, ok, auto, key]) => `<div class="flex justify-between items-center gap-2 rounded-xl bg-[#161f30] p-1.5 text-[11px]"><span class="text-slate-200">${ok ? "✅" : "⬜"} ${n}</span>${auto ? '<span class="text-[10px] text-sky-300">يفحصه النظام</span>' : `<button onclick="setS('legal.${key}', ${!ok})" class="text-[10px] px-2 py-0.5 rounded border border-white/15 text-slate-300">${ok ? "تراجع" : "تم ✔"}</button>`}</div>`).join("")}
+          <p class="text-[10px] text-slate-500">${refTag([59])} نظام حماية البيانات الشخصية: تقليل البيانات، تحديد الغرض، والإبلاغ عن التسرب للجهة المختصة خلال 72 ساعة حسب اللائحة التنفيذية. الفوترة الإلكترونية «فاتورة» تلزم المسجلين في ضريبة القيمة المضافة.</p>
+        `)}
+        ${card("🎓 حالات عملية: قرّر وشوف التحليل", "#f472b6", `
+          ${LEGAL_CASES.map((c, i) => `<div class="rounded-xl bg-[#161f30] p-2 space-y-1 text-[11px]"><b class="text-white">${i + 1}. ${c.q}</b>${c.o.map((o, j) => `<button onclick="state.legalAns=state.legalAns||{}; state.legalAns[${i}]=${j}; renderAll();" class="block w-full text-right rounded-lg border px-2 py-1 ${ans[i] === undefined ? "border-white/15 text-slate-300" : j === c.a ? "border-emerald-400 bg-emerald-500/15 text-emerald-100" : ans[i] === j ? "border-rose-400 bg-rose-500/15 text-rose-100" : "border-white/10 text-slate-500"}">${o}</button>`).join("")}${ans[i] !== undefined ? `<div class="${ans[i] === c.a ? "text-emerald-300" : "text-rose-300"}">${ans[i] === c.a ? "✅ صح" : "❌ لا"} — ${c.why}</div>` : ""}</div>`).join("")}
+          <p class="text-[10px] text-slate-500">⚠️ هذا محتوى تعليمي لا استشارة قانونية؛ قبل أي تسجيل راجع المركز السعودي للأعمال وهيئة الزكاة والضريبة والجمارك ومستشاراً مرخّصاً.</p>
+        `)}
+        ${promptBox("govern")}
+        ${promptBox("master")}`;
+    }
+
+    // ---------- التبويب 10: الإطار والتنقل ----------
+    function renderStratTab() {
+      const bar = document.getElementById("strat-sub-bar"), body = document.getElementById("strat-body"); if (!bar || !body) return;
+      bar.innerHTML = STRAT_SUBS.map(([k, l]) => `<button onclick="state.stratSub='${k}'; renderAll();" class="py-1.5 px-1 rounded-xl font-black text-xs border ${state.stratSub === k ? "border-amber-300 bg-amber-500/30 text-white" : "border-white/15 bg-[#161f30] text-slate-300"}">${l}</button>`).join("");
+      const R = { identity: renderStratIdentity, validate: renderStratValidate, compass: renderStratCompass, compete: renderStratCompete, portfolio: renderStratPortfolio, finance: renderStratFinance, growth: renderStratGrowth, govern: renderStratGovern };
+      body.innerHTML = (R[state.stratSub] || renderStratIdentity)();
+    }
+    const _renderAll10 = renderAll;
+    window.renderAll = function () { _renderAll10(); if (state.activeTab === "strat") renderStratTab(); };
+    const _report0 = contractReport;
+    window.contractReport = function () { const t = _report0(); if (!state.__reportLogged) { state.__reportLogged = true; logAudit("CONTRACT_REPORT", state.contract.manager, "تجهيز تقرير الحسميات"); } return t; };
+
+    // ---------- المراجع والبطاقات والمفاهيم والاختبارات ----------
+    REFS.push(
+      { id: 36, a: "Schumpeter, J. A. (1942)", t: "Capitalism, Socialism and Democracy", v: "Harper & Brothers", ev: "book", uses: "التدمير الخلّاق والمشروع الريادي", note: "أصل التفريق بين المبتكر الريادي والمدير التقليدي." },
+      { id: 37, a: "Reynolds, P. D., Bosma, N., Autio, E., et al. (2005)", t: "Global Entrepreneurship Monitor: Data Collection Design and Implementation 1998–2003", v: "Small Business Economics, 24(3), 205–231", ev: "peer", uses: "ريادة الفرصة مقابل ريادة الحاجة", note: "تصنيف المرصد العالمي لريادة الأعمال (GEM)." },
+      { id: 38, a: "الهيئة العامة للمنشآت الصغيرة والمتوسطة «منشآت»", t: "تعريف المنشآت متناهية الصغر والصغيرة والمتوسطة", v: "monshaat.gov.sa", ev: "book", uses: "مصنّف الفئة في البناء 1", note: "المعيار: عدد الموظفين والإيرادات؛ عند الاختلاف تُرجَّح الإيرادات. راجع آخر تحديث رسمي." },
+      { id: 39, a: "Camuffo, A., Cordova, A., Gambardella, A., & Spina, C. (2020)", t: "A Scientific Approach to Entrepreneurial Decision Making: Evidence from a Randomized Control Trial", v: "Management Science, 66(2), 564–586", ev: "peer", uses: "الاستراتيجية كفرضية", note: "116 شركة ناشئة إيطالية؛ الأثر قد يختلف في سياقات أخرى." },
+      { id: 40, a: "Doerr, J. (2018)", t: "Measure What Matters: OKRs", v: "Portfolio/Penguin", ev: "book", uses: "إطار OKRs", note: "منهج عملي من إنتل وقوقل؛ أدلته تجارب شركات لا تجارب محكّمة." },
+      { id: 41, a: "Savoia, A. (2019)", t: "The Right It: Why So Many Ideas Fail and How to Make Sure Yours Succeed", v: "HarperOne", ev: "book", uses: "Pretotyping وفرضية XYZ", note: "منهج عملي من مهندس سابق في قوقل ومحاضر في ستانفورد." },
+      { id: 42, a: "Maurya, A. (2012)", t: "Running Lean: Iterate from Plan A to a Plan That Works (2nd ed.)", v: "O'Reilly", ev: "book", uses: "Lean Canvas", note: "تكييف لنموذج العمل التجاري (أوسترفالدر)." },
+      { id: 43, a: "Mintzberg, H. (1973)", t: "The Nature of Managerial Work", v: "Harper & Row", ev: "book", uses: "أدوار المدير العشرة", note: "مبني على ملاحظة مباشرة لعمل خمسة مديرين تنفيذيين." },
+      { id: 44, a: "Porter, M. E. (1979)", t: "How Competitive Forces Shape Strategy", v: "Harvard Business Review, 57(2), 137–145", ev: "peer", uses: "القوى الخمس", note: "مقال مرجعي؛ الاستراتيجيات العامة في كتابه Competitive Strategy (1980)." },
+      { id: 45, a: "Helmer, H. (2016)", t: "7 Powers: The Foundations of Business Strategy", v: "Deep Strategy LLC", ev: "book", uses: "القوى السبع", note: "إطار من ممارس واستشاري؛ قوي تفسيرياً وغير مختبر إحصائياً." },
+      { id: 46, a: "Weihrich, H. (1982)", t: "The TOWS Matrix — A Tool for Situational Analysis", v: "Long Range Planning, 15(2), 54–66", ev: "peer", uses: "مصفوفة TOWS", note: "تحويل SWOT إلى بدائل استراتيجية." },
+      { id: 47, a: "Klein, G. (2007)", t: "Performing a Project Premortem", v: "Harvard Business Review, 85(9), 18–19", ev: "media", uses: "تحليل ما قبل الوفاة", note: "مقال قصير لعالم نفس معرفي." },
+      { id: 48, a: "Mitchell, D. J., Russo, J. E., & Pennington, N. (1989)", t: "Back to the Future: Temporal Perspective in the Explanation of Events", v: "Journal of Behavioral Decision Making, 2(1), 25–38", ev: "peer", uses: "أساس نسبة الـ 30% في Pre-Mortem", note: "تجارب مخبرية على تفسير الأحداث، لا على مشاريع حقيقية." },
+      { id: 49, a: "Baghai, M., Coley, S., & White, D. (1999)", t: "The Alchemy of Growth", v: "Perseus Books (McKinsey)", ev: "book", uses: "آفاق النمو الثلاثة", note: "إطار استشاري شائع." },
+      { id: 50, a: "Richards, V. D., & Laughlin, E. J. (1980)", t: "A Cash Conversion Cycle Approach to Liquidity Analysis", v: "Financial Management, 9(1), 32–38", ev: "peer", uses: "دورة التحويل النقدي", note: "تعريف الدورة = المخزون + التحصيل − السداد." },
+      { id: 51, a: "Michalowicz, M. (2014/2017)", t: "Profit First", v: "Portfolio/Penguin", ev: "book", uses: "توزيع الإيرادات الحقيقية", note: "منهج عملي؛ النسب أمثلة لا قواعد علمية." },
+      { id: 52, a: "Christensen, C. M., Hall, T., Dillon, K., & Duncan, D. S. (2016)", t: "Know Your Customers' Jobs to Be Done", v: "Harvard Business Review, 94(9), 54–62", ev: "media", uses: "JTBD", note: "إطار مؤثر من باحثي هارفارد، والأدلة غالباً دراسات حالة." },
+      { id: 53, a: "Leskovec, J., Adamic, L. A., & Huberman, B. A. (2007)", t: "The Dynamics of Viral Marketing", v: "ACM Transactions on the Web, 1(1)", ev: "peer", uses: "حلقة النمو ومعامل الانتشار", note: "وجدت أن أغلب التوصيات لا تنتشر بعيداً — لهذا نقيس K ولا نفترضه." },
+      { id: 54, a: "Tversky, A., & Kahneman, D. (1974)", t: "Judgment under Uncertainty: Heuristics and Biases", v: "Science, 185(4157), 1124–1131", ev: "peer", uses: "الارتكاز السعري", note: "المرساة الوهمية مضللة ومخالفة لحماية المستهلك." },
+      { id: 55, a: "Kaplan, R. S., & Norton, D. P. (1992)", t: "The Balanced Scorecard — Measures That Drive Performance", v: "Harvard Business Review, 70(1), 71–79", ev: "media", uses: "بطاقة الأداء المتوازن", note: "الإطار الأصلي بأبعاده الأربعة." },
+      { id: 56, a: "Schoemaker, P. J. H. (1995)", t: "Scenario Planning: A Tool for Strategic Thinking", v: "Sloan Management Review, 36(2), 25–40", ev: "peer", uses: "التخطيط بالسيناريوهات", note: "السيناريو أداة تفكير لا تنبؤ." },
+      { id: 57, a: "هيئة الزكاة والضريبة والجمارك", t: "نظام ضريبة القيمة المضافة ولائحته التنفيذية + الفوترة الإلكترونية «فاتورة»", v: "zatca.gov.sa", ev: "book", uses: "حدود التسجيل والفوترة", note: "الإلزامي فوق 375,000 ريال سنوياً والاختياري فوق 187,500؛ راجع آخر تحديث." },
+      { id: 58, a: "نظام الشركات (المرسوم الملكي م/132 لعام 1443هـ)", t: "المملكة العربية السعودية — وزارة التجارة", v: "ساري منذ 2023", ev: "book", uses: "الأشكال القانونية وشركة الشخص الواحد والمساهمة المبسطة", note: "يُرجع للنص الرسمي ولمستشار مرخّص قبل التأسيس." },
+      { id: 59, a: "نظام حماية البيانات الشخصية (م/19 لعام 1443هـ) ولائحته التنفيذية", t: "الهيئة السعودية للبيانات والذكاء الاصطناعي (سدايا)", v: "نافذ منذ سبتمبر 2023", ev: "book", uses: "تقليل البيانات والموافقة والإبلاغ عن التسرب", note: "تفاصيل المهل والاستثناءات في اللائحة التنفيذية." }
+    );
+    CARDS.push(
+      { id: "c41", f: "الفرق بين الفكرة والفرصة؟", b: "الفرصة = فكرة ثبت لها طلب فعلي وقدرة شرائية وقابلية تنفيذ بمواردك." },
+      { id: "c42", f: "فرضية XYZ؟", b: "«على الأقل X% من Y سيفعلون Z» — تُختبر بسلوك حقيقي (دفع/استخدام) خلال أيام." },
+      { id: "c43", f: "هامش المساهمة؟", b: "السعر − التكلفة المتغيرة للوحدة. إذا صفر أو سالب فكل بيع يخسرك." },
+      { id: "c44", f: "نقطة التعادل المعدلة بالمخاطر؟", b: "التكاليف الثابتة × (1 + احتياطي) ÷ هامش المساهمة بعد الرسوم والمرتجعات." },
+      { id: "c45", f: "دورة التحويل النقدي السالبة؟", b: "تحصّل من العميل قبل أن تدفع للمورد ← رأس مال عامل صفر." },
+      { id: "c46", f: "القوة في إطار القوى السبع؟", b: "فائدة (ربح/تكلفة) + حاجز يمنع النسخ. أهمها للصغير: التموضع المضاد وقوة العملية." },
+      { id: "c47", f: "TOWS مقابل SWOT؟", b: "TOWS تربط كل تقاطع (SO/WO/ST/WT) بقرار تنفيذي بدل قوائم وصفية." },
+      { id: "c48", f: "متى يصير تسجيل ضريبة القيمة المضافة إلزامياً؟", b: "إذا تجاوزت التوريدات الخاضعة 375 ألف ريال سنوياً (والاختياري فوق 187,500)." },
+      { id: "c49", f: "ليش شركة الشخص الواحد ذات المسؤولية المحدودة؟", b: "تفصل ذمتك الشخصية عن ديون المشروع بدون شريك صوري." },
+      { id: "c50", f: "مؤشر استباقي مقابل نتيجة؟", b: "الاستباقي يتنبأ (تجاوز 48 ساعة، التغطية)؛ النتيجة تُقاس بعد الوقوع (الأرباح، الشكاوى)." }
+    );
+    CONCEPT_LAYERS.push({ n: "9. الريادة والاستراتيجية (v11)", c: "#f59e0b", items: [
+      ["تصنيف منشآت والهوية الريادية", "متناهية/صغيرة/متوسطة + ريادي أم تقليدي", "monshaatClass()", "strat-identity", "t_monshaat"],
+      ["التحقق الرشيق وفترة الاسترداد", "XYZ + الاستثمار ÷ الصافي الشهري", "payback()", "strat-validate", "t_payback"],
+      ["القيم كقواعد مبرمجة", "كل قيمة لها اختبار", "VALUE_RULES", "strat-compass", ""],
+      ["القوى السبع وبورتر", "حصن = فائدة + حاجز", "porterScore()", "strat-compete", ""],
+      ["TOWS ← كانبان", "كل تقاطع قرار تنفيذي", "towsActions() / toKanban()", "strat-portfolio", "t_tows"],
+      ["هامش المساهمة والتعادل المعدّل بالمخاطر", "هل تربح فعلاً؟", "finCalc() / suggestPrice()", "strat-finance", "t_breakeven"],
+      ["حلقة النمو ومعامل K", "احتمال اكتمال السلة", "binomAtLeast()", "strat-growth", "t_kfactor"],
+      ["الحوكمة والتدرج القانوني", "حدود الضريبة والشكل المناسب", "vatStatus() / legalStage()", "strat-govern", "t_vat"]] });
+    const _cgo10 = conceptGo;
+    window.conceptGo = function (dest) { if (dest.startsWith("strat-")) { state.stratSub = dest.split("-")[1]; switchTab("strat"); return; } return _cgo10(dest); };
+    SELF_TESTS.push(
+      ["t_monshaat", "تصنيف منشآت", "3 موظفين و2 مليون ← متناهية • 10 و5 ملايين ← صغيرة • تعارض المعيارين يرجّح الإيرادات", () => monshaatClass(3, 2e6).name === "متناهية الصغر" && monshaatClass(10, 5e6).name === "صغيرة" && monshaatClass(60, 50e6).name === "متوسطة" && monshaatClass(2, 50e6).name === "متوسطة" && monshaatClass(2, 50e6).conflict],
+      ["t_payback", "فترة الاسترداد", "300 ريال ÷ 50 صافي شهري = 6 أشهر، والصافي السالب لا يسترد", () => payback(300, 50) === 6 && payback(300, -5) === Infinity],
+      ["t_breakeven", "التعادل المعدّل بالمخاطر", "تكلفة 33 + تغليف 1 + توصيل 4×50% بعد احتياطي 15% = 41.4؛ بسعر 45 الهامش 3.6 والتعادل 32 مقعد (8 سلال) لثابت 100", () => {
+        Object.assign(state.strat.fin, { pk: 1, dl: 4, share: 50, fee: 0, ret: 0, r: 15, t: 5, F: 100 }); state.maqsoom.bundleCost = 132; state.maqsoom.capacity = 4;
+        const x = finCalc(45), s = suggestPrice();
+        return Math.abs(x.vc - 41.4) < 1e-9 && Math.abs(x.cm - 3.6) < 1e-9 && x.beBaskets === 8 && s === 44 && finCalc(33).cm < 0;
+      }],
+      ["t_kfactor", "حلقة النمو", "احتمال أن يحجز 3 من 3 مدعوين بنسبة 50% = 12.5%، ومن 4 = 31.25%", () => Math.abs(binomAtLeast(3, 0.5, 3) - 0.125) < 1e-12 && Math.abs(binomAtLeast(4, 0.5, 3) - 0.3125) < 1e-12],
+      ["t_vat", "حدود ضريبة القيمة المضافة", "400 ألف ← إلزامي • 200 ألف ← اختياري • 100 ألف ← غير مطلوب", () => vatStatus(400000) === "إلزامي" && vatStatus(200000) === "اختياري" && vatStatus(100000) === "غير مطلوب" && vatStatus(375000) === "اختياري"],
+      ["t_tows", "TOWS ← كانبان", "كل تقاطع يولّد إجراءً، والإرسال لكانبان يضيف بطاقة واحدة بلا تكرار", () => {
+        const A = towsActions(), n = state.kanban.length, a = A[0].acts[0];
+        toKanban(a, "TOWS SO"); toKanban(a, "TOWS SO");
+        return A.length === 4 && A.every(q => q.acts.length > 0) && state.kanban.length === n + 1;
+      }]
+    );
+
     // =========================================================================
     // 10. التنقل والتحديث الشامل ومؤقت مَقسوم الحي
     // =========================================================================
@@ -4512,7 +4992,7 @@ create policy "audit_read_mgmt" on audit_log for select using (my_role() in ('ow
 
     // ---------------- v5: الحفظ المحلي (localStorage) ----------------
     const STORE_KEY = "faris_os_v5";
-    const PERSIST_KEYS = ["history", "followups", "repairs", "maqsoom", "seciLessons", "auditLog", "initiatives", "kanban", "wipLimit", "lifecycleIdx", "aiChecks", "academy", "pmx", "contract", "assets", "assetsReady", "floorViol", "streakStart", "streakReady", "maqStats", "focus"];
+    const PERSIST_KEYS = ["history", "followups", "repairs", "maqsoom", "seciLessons", "auditLog", "initiatives", "kanban", "wipLimit", "lifecycleIdx", "aiChecks", "academy", "pmx", "contract", "assets", "assetsReady", "floorViol", "streakStart", "streakReady", "maqStats", "focus", "strat"];
     let saveTimer = null;
     function saveState() {
       clearTimeout(saveTimer);
