@@ -202,7 +202,7 @@ HTML_APP = r"""<!DOCTYPE html>
     <header class="bg-[#111827] border border-sky-500/30 rounded-2xl p-3 mb-2 shadow-xl">
       <div class="flex flex-wrap justify-between items-center gap-2 text-xs sm:text-sm font-black">
         <div class="flex items-center gap-2 flex-wrap">
-          <span class="text-base sm:text-lg text-white">🌐 منظومة فارس العصيمي 2026 <span class="text-[10px] bg-sky-500/20 border border-sky-400/50 text-sky-200 px-1.5 rounded-md align-middle">v12</span></span>
+          <span class="text-base sm:text-lg text-white">🌐 منظومة فارس العصيمي 2026 <span class="text-[10px] bg-sky-500/20 border border-sky-400/50 text-sky-200 px-1.5 rounded-md align-middle">v13</span></span>
           <span id="kpi-save-badge" class="bg-slate-700/40 text-slate-300 border border-slate-500/40 px-2 py-0.5 rounded-lg">💾 —</span>
           <span id="kpi-coverage-badge" class="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-lg">التغطية: 0%</span>
           <span id="kpi-maq-badge" class="bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 px-2 py-0.5 rounded-lg">🧴 مَقسوم: 0/4</span>
@@ -730,6 +730,8 @@ HTML_APP = r"""<!DOCTYPE html>
 
     <!-- v12: نافذة الدليل العلمي السياقي -->
     <div id="sci-modal" class="hidden"></div>
+    <!-- v13: بوابة التمهّل (النظام 2) قبل القرارات المكلفة -->
+    <div id="gate-modal" class="hidden"></div>
   </div>
 
   <script>
@@ -5442,6 +5444,269 @@ create policy "audit_read_mgmt" on audit_log for select using (my_role() in ('ow
         state.focus = { weekly: 30, commits: [], tasks: [{ id: "u1", n: "a", h: 8, u: true, i: false, done: false }, { id: "u2", n: "b", h: 10, u: true, i: true, done: false }] };
         const a = urgencyCheck(); state.focus.tasks[0].h = 7; const b = urgencyCheck();
         return a.alert === true && a.h === 8 && b.alert === false;
+      }]
+    );
+
+
+    // =========================================================================
+    // 19. (v13) محرك العقلين — «التفكير السريع والبطيء» (كانيمان 2011) مطبّقاً فعلياً
+    //     النظام 1 (السريع) يخدمه التصميم: أزرار كبيرة، ألوان، شبكة متبخرة.
+    //     النظام 2 (البطيء) نستدعيه عمداً عند القرارات المكلفة فقط: «بوابة التمهّل».
+    //     + مصحح مغالطة التخطيط • كاشف الانحدار للمتوسط • ملصق حجم العينة • التأطير • اختبار الإتاحة
+    //     ما فشل في إعادة الإنتاج (التهيئة السلوكية، استنزاف الأنا) مستبعد صراحة.
+    // =========================================================================
+    Object.assign(state, { gate: null, maqFrame: "loss", availGuess: "" });
+    MODES.lab.views.splice(3, 0, { k: "k2", l: "🧠 العقلان (كانيمان)", tab: "lab", sub: "kahneman" });
+
+    // ---------- 1. بوابة التمهّل: استدعاء النظام 2 قبل القرارات المكلفة ----------
+    function basketBaseRate() {
+      const n = state.maqStats.closes.length + (state.maqStats.cancels || 0);
+      return { n, rate: n ? Math.round(state.maqStats.closes.length / n * 100) : null };
+    }
+    const GATES = {
+      applySeatPrice: { t: "تغيير سعر المقعد", checks: P => { const m = state.maqsoom, br = basketBaseRate(), d = Math.round((1 - P / m.retailPrice) * 100); return [
+        `📊 المعدل الأساسي: ${br.rate === null ? "لا توجد سلال سابقة — القرار مبني على تقدير لا على بيانات" : br.rate + "% من سلالك اكتملت (n=" + br.n + ")"}`,
+        `👁️ «ما تراه هو كل ما هناك»: هل تأكدت اليوم من سعر المورد (${m.bundleCost} ريال)؟ الأرقام المدخلة قد تكون قديمة`,
+        `🌍 الرؤية الخارجية: السعر ${P} يجعل الخصم ${d}% عن ${m.retailPrice} — هل يبقى أرخص بوضوح من أي بديل يعرفه المشتري؟`]; } },
+      closeMaqBasket: { t: "إغلاق السلة والشراء من المورد", checks: () => { const m = state.maqsoom, paid = m.seats.filter(s => s.paid).reduce((a, s) => a + s.amount, 0), r = paid / m.bundleCost; return [
+        `💧 نسبة السيولة = ${paid} ÷ ${m.bundleCost} = ${r.toFixed(2)} ${r >= 1 ? "✅ تغطي الشراء" : "❌ أقل من 1 — ستدفع من جيبك"}`,
+        "📞 المورد أكد التوفر والسعر اليوم (لا تعتمد على تأكيد الأمس)",
+        `🧾 لن أشتري بأكثر من ${m.bundleCost} ريال، وأي فرق يُبلَّغ للمشترين قبل الدفع`]; } },
+      resetMaqBasket: { t: "إلغاء سلة نشطة فيها حجوزات", when: () => !state.maqsoom.closed && state.maqsoom.seats.length > 0, checks: () => { const m = state.maqsoom, paid = m.seats.filter(s => s.paid).reduce((a, s) => a + s.amount, 0); return [
+        `💸 سأعيد ${paid} ريال مدفوعة لأصحابها كاملة`,
+        "🪨 التكلفة الغارقة (وقت التجميع والإعلان) لا تدخل القرار — السؤال الوحيد: هل الاستمرار أفضل من الآن؟",
+        "📝 سجلت سبب الإلغاء لأتعلم منه (المرحلة 6: الحلقة المغلقة)"]; } }
+    };
+    function gateWrap(name) {
+      const f = window[name]; if (typeof f !== "function") return;
+      window[name] = function (...args) {
+        if (window.__gateBypass || window.__gatePass || (GATES[name].when && !GATES[name].when())) return f.apply(this, args);
+        state.gate = { name, args, ok: [false, false, false] }; renderGate();
+      };
+    }
+    function gateToggle(i) { if (!state.gate) return; state.gate.ok[i] = !state.gate.ok[i]; renderGate(); }
+    function gateCancel() { if (state.gate) logAudit("SYSTEM2_GATE_CANCEL", GATES[state.gate.name].t, "تراجع بعد التمهّل"); state.gate = null; renderGate(); }
+    function gateGo() {
+      const G = state.gate; if (!G || !G.ok.every(Boolean)) { showToast("🧠 أكمل الأسئلة الثلاثة أولاً — هذا قرار للعقل البطيء", "warn"); return; }
+      state.gate = null; renderGate(); logAudit("SYSTEM2_GATE_PASS", GATES[G.name].t, "اجتاز بوابة التمهّل (3/3)");
+      if (G.name === "resetMaqBasket") state.maqStats.cancels = (state.maqStats.cancels || 0) + 1;
+      window.__gatePass = true; try { window[G.name](...G.args); } finally { window.__gatePass = false; }
+    }
+    function renderGate() {
+      const el = document.getElementById("gate-modal"); if (!el) return;
+      const G = state.gate; if (!G) { el.classList.add("hidden"); el.innerHTML = ""; return; }
+      const C = GATES[G.name].checks(...G.args), n = G.ok.filter(Boolean).length;
+      el.classList.remove("hidden");
+      el.innerHTML = `<div class="fixed inset-0 z-50 bg-black/75 flex items-end sm:items-center justify-center p-2"><div class="w-full max-w-lg bg-[#0f172a] border-2 border-purple-400/60 rounded-3xl p-4 space-y-2.5">
+        <div class="flex justify-between items-center"><h3 class="font-black text-sm text-purple-200">🐢 بوابة التمهّل: ${GATES[G.name].t}</h3>${sciBtn("system2")}</div>
+        <p class="text-[11px] text-slate-300">عقلك السريع قرر خلاص. قبل التنفيذ، خلّ عقلك البطيء يمر على ثلاث نقاط — 20 ثانية تمنع خطأ يكلّف أيام ${refTag([67])}.</p>
+        ${C.map((c, i) => `<button onclick="gateToggle(${i})" class="block w-full text-right rounded-xl border p-2 text-[11px] font-bold ${G.ok[i] ? "border-emerald-400 bg-emerald-500/15 text-emerald-100" : "border-white/15 bg-[#161f30] text-slate-200"}">${G.ok[i] ? "☑️" : "⬜"} ${escHtml(c)}</button>`).join("")}
+        <div class="grid grid-cols-2 gap-2"><button onclick="gateGo()" class="py-2.5 rounded-xl font-black text-xs ${n === 3 ? "bg-emerald-500 text-slate-950" : "bg-slate-700 text-slate-400"}">✅ نفّذ (${n}/3)</button><button onclick="gateCancel()" class="py-2.5 rounded-xl bg-rose-500/25 text-rose-100 font-black text-xs">↩️ تراجعت</button></div>
+      </div></div>`;
+    }
+
+    // ---------- 2. مصحح مغالطة التخطيط (الرؤية الخارجية من سجلك أنت) ----------
+    const PLAN_PRIOR = 1.5; // تقريب لنتائج Buehler et al. 1994: الإنجاز الفعلي ≈ 1.5–1.6 ضعف التقدير
+    function planningFactor() {
+      const r = state.focus.tasks.filter(t => t.done && t.actual > 0 && t.h > 0).map(t => t.actual / t.h);
+      return r.length >= 3 ? { f: Math.round(median(r) * 100) / 100, n: r.length, src: "سجلك الشخصي" } : { f: PLAN_PRIOR, n: r.length, src: "متوسط الدراسات (حتى تكمل 3 مهام بأوقاتها الفعلية)" };
+    }
+    function setActual(id, v) { const t = state.focus.tasks.find(x => x.id === id); if (t) { t.actual = Math.max(0, Number(v) || 0); logAudit("PLAN_ACTUAL", "وقتي", `${t.n.slice(0, 30)}: قدّرت ${t.h} وأخذت ${t.actual}`); renderAll(); } }
+    const _foc13 = focusOcHtml;
+    window.focusOcHtml = function () {
+      const H = Number(state.focusH || 0); if (!(H > 0)) return _foc13();
+      const P = planningFactor(), real = Math.round(H * P.f * 10) / 10;
+      state.focusH = real; let html; try { html = _foc13(); } finally { state.focusH = H; }
+      return `<div class="rounded-xl border border-purple-400/50 bg-purple-500/10 p-2 text-[11px] text-purple-100 mb-1">📐 تقديرك ${H} س ← <b>الواقعي ${real} س</b> (×${P.f} من ${P.src}) — والتكلفة تحت محسوبة على الواقعي.</div>` + html;
+    };
+    function planningCard() {
+      const P = planningFactor(), miss = state.focus.tasks.filter(t => t.done && !(t.actual > 0));
+      return `<div class="rounded-2xl border border-purple-400/40 bg-[#111827] p-2.5 space-y-1.5"><div class="flex justify-between items-center"><b class="text-xs text-purple-200">📐 مصحح مغالطة التخطيط: معاملك الحالي ×${P.f} (${P.n} مهمة مقاسة)</b>${sciBtn("planning")}</div>
+        ${miss.length ? miss.map(t => `<div class="flex items-center justify-between gap-2 text-[11px]"><span class="text-slate-300">${escHtml(t.n)} (قدّرت ${t.h} س)</span><label class="text-slate-400">أخذت فعلاً <input type="number" min="0" step="0.5" onchange="setActual('${t.id}', this.value)" class="w-14 bg-[#161f30] border border-white/15 rounded-lg px-1 py-0.5 text-white"> س</label></div>`).join("") : '<div class="text-[10px] text-slate-500">لما تنهي مهمة (✅) سجّل وقتها الفعلي هنا — كل قياس يحسّن تقديرك القادم.</div>'}</div>`;
+    }
+    const _ri13 = renderInnovateTab;
+    window.renderInnovateTab = function () { _ri13(); if (state.invSub === "focus") { const p = document.getElementById("inv-panel-focus"); if (p) p.insertAdjacentHTML("beforeend", planningCard()); } };
+
+    // ---------- 3. الانحدار نحو المتوسط + قانون الأعداد الصغيرة ----------
+    function sampleLabel(n) { return n < 5 ? ["عينة صغيرة جداً", "إشارة للفحص، لا حكم ولا عقوبة", "text-amber-300"] : n < 20 ? ["عينة محدودة", "اتجاه أولي — راقب أسبوعاً آخر", "text-sky-300"] : ["عينة مقبولة", "يمكن البناء عليها مع الحذر", "text-emerald-300"]; }
+    function regressionCheck(now = Date.now()) {
+      const out = [];
+      Object.keys(FLOORS).forEach(fc => {
+        const v = state.followups.filter(f => STREAK_CATS.has(f.cat) && String(f.room_code)[0] === fc);
+        const c7 = v.filter(f => now - f.ts <= 7 * DAY).length, prev = v.filter(f => now - f.ts > 7 * DAY && now - f.ts <= 35 * DAY).length / 4;
+        if (c7 >= 2 * prev + 2) out.push({ fc, c7, prev, kind: "high" });
+        else if (prev >= 2 && c7 === 0) out.push({ fc, c7, prev, kind: "low" });
+      });
+      return out;
+    }
+    const _rsb13 = renderStreakBar;
+    window.renderStreakBar = function () {
+      _rsb13(); const R = regressionCheck(), el = document.querySelector("#floor-streak-bar > div"); if (!el || !R.length) return;
+      el.insertAdjacentHTML("beforeend", `<div class="rounded-xl border border-purple-400/50 bg-purple-500/10 p-1.5 text-[10px] text-purple-100">📉 ${R.map(x => `${FLOORS[x.fc].name}: ${x.kind === "high" ? `أسبوع شاذ (${x.c7} مقابل متوسط ${x.prev.toFixed(1)}) — غالباً يرجع للمتوسط لحاله، فلا تنسب التحسن القادم للتشديد` : `أسبوع نظيف استثنائي بعد متوسط ${x.prev.toFixed(1)} — لا تنسب الانتكاسة القادمة للتساهل`}`).join(" • ")} ${sciBtn("regression")}</div>`);
+    };
+    function hotFloorSample() {
+      const g = {}; state.repairs.filter(r => r.status === REP_OPEN).forEach(r => { const k = String(r.room_code)[0] + "|" + r.item; g[k] = (g[k] || 0) + 1; });
+      return Math.max(0, ...Object.values(g));
+    }
+
+    // ---------- 4. التأطير في رسالة مَقسوم (صادق في الحالتين) ----------
+    function maqShareText(frame) {
+      const m = state.maqsoom, left = m.capacity - m.seats.length, save = m.retailPrice - m.seatPrice, base = APP_HOST ? `https://${APP_HOST}/?maq=1` : "";
+      const head = frame === "loss" ? `⏳ لا تخسر ${save} ريال: إذا فاتتك السلة تدفع ${m.retailPrice} بدل ${m.seatPrice}` : `🎁 وفّر ${save} ريال: أصلي بـ ${m.seatPrice} بدل ${m.retailPrice}`;
+      return `🧴 ${m.title}\n${head}\nباقي ${left} ${left === 1 ? "مقعد" : "مقاعد"} — الدفع بعد اكتمال السلة فقط ✅${base ? "\nاحجز: " + base : ""}`;
+    }
+    window.maqShareUrl = function () { return "https://wa.me/?text=" + encodeURIComponent(maqShareText(state.maqFrame)); };
+    const _mo13 = renderMaqOps;
+    window.renderMaqOps = function () {
+      _mo13(); const el = document.querySelector("#maq-ops-box > div"); if (!el || state.maqsoom.closed || state.maqsoom.seats.length >= state.maqsoom.capacity) return;
+      el.insertAdjacentHTML("beforeend", `<div class="flex items-center gap-1 text-[10px]"><span class="text-slate-400">صياغة الرسالة:</span>${[["loss", "⏳ تجنّب الخسارة"], ["gain", "🎁 المكسب"]].map(([k, l]) => `<button onclick="state.maqFrame='${k}'; renderAll();" class="px-1.5 py-0.5 rounded-lg border font-black ${state.maqFrame === k ? "border-pink-300 bg-pink-500/25 text-white" : "border-white/15 text-slate-400"}">${l}</button>`).join("")}${sciBtn("framing")}</div>`);
+    };
+
+    // ---------- 5. التكلفة الغارقة عند قرار الإيقاف ----------
+    const _sv13 = renderStratValidate;
+    window.renderStratValidate = function () {
+      const html = _sv13(), X = state.strat.xyz, need = Math.ceil(X.x / 100 * X.y);
+      if (!(X.actual > 0 && X.actual < need * 0.5)) return html;
+      return card("🪨 قبل ما تكمل رغم النتيجة: فخ التكلفة الغارقة", "#fb7185", `<p class="text-[11px] text-slate-200">النتيجة ${X.actual} من ${need} مطلوب. الـ ${state.strat.feas.fixed} ريال والوقت اللي صرفته <b>راحت في الحالتين</b> — ما تدخل القرار. السؤال الوحيد: لو بديت اليوم من الصفر، هل تختار هذي الفكرة؟ ${refTag([78])}</p>`) + html;
+    };
+
+    // ---------- 6. اختبار الإتاحة: انطباعك مقابل بياناتك ----------
+    function actualTopFloor(now = Date.now()) {
+      const c = {}; Object.keys(FLOORS).forEach(fc => c[fc] = 0);
+      state.repairs.filter(r => now - r.ts <= 30 * DAY).forEach(r => c[String(r.room_code)[0]]++);
+      state.followups.filter(f => STREAK_CATS.has(f.cat) && now - f.ts <= 30 * DAY).forEach(f => c[String(f.room_code)[0]]++);
+      const top = Object.entries(c).sort((a, b) => b[1] - a[1])[0];
+      return { fc: top[0], n: top[1], all: c };
+    }
+
+    // ---------- 7. صفحة «العقلان» في المختبر ----------
+    const K_BIASES = [
+      ["النظام 1 والنظام 2", "السريع التلقائي مقابل البطيء المتأني. إطار تفسيري (كانيمان نفسه سماهما «شخصيتين» مجازيتين)", "القمرة للنظام 1، وبوابة التمهّل للنظام 2", "s1", [67], "rooms"],
+      ["ما تراه هو كل ما هناك (WYSIATI)", "العقل يبني قصة متماسكة مما أمامه وينسى ما لا يراه", "السؤال الثاني في بوابة التمهّل", "s2", [67], "s2fi"],
+      ["الإتاحة", "نحكم على التكرار بسهولة تذكّر الأمثلة، لا بالعدد الفعلي", "اختبار الإتاحة تحت + باريتو من البيانات", "s2", [68], "review"],
+      ["قانون الأعداد الصغيرة", "العينات الصغيرة تعطي نتائج متطرفة بالصدفة", "ملصق حجم العينة على تنبيه البؤرة", "s2", [69], "review"],
+      ["الانحدار نحو المتوسط", "بعد أسبوع شاذ يأتي غالباً أسبوع عادي، بلا سبب", "كاشف الأسبوع الشاذ في سلسلة الأدوار", "s2", [67], "rooms"],
+      ["مغالطة التخطيط والرؤية الخارجية", "نقلل الوقت والتكلفة؛ العلاج: معدل المشاريع المشابهة لا تفاؤلك", "مصحح التخطيط في «وقتي»", "s2", [72, 73], "s4fo"],
+      ["النفور من الخسارة", "ألم الخسارة أقوى من لذة مكسب مساوٍ (حجم الأثر محل نقاش علمي)", "رسالة مَقسوم «لا تخسر» + سلسلة الدور", "s1", [70], "maq"],
+      ["التأطير", "نفس الحقيقة بصياغتين تغيّر القرار", "اختيار صياغة رسالة واتساب", "s1", [71], "maq"],
+      ["الارتكاز", "الرقم الأول يشد التقدير نحوه", "سعر التجزئة الحقيقي مشطوباً", "s1", [54], "maq"],
+      ["الذات المجرِّبة والمتذكِّرة", "نتذكر الذروة والنهاية ونهمل المدة", "بطاقة الشكر في بوابة الساكن", "s1", [66, 76], "portal"],
+      ["أثر الهالة", "انطباع واحد يلوّن تقييم كل شي", "المستخلص يقيّم كل بلاغ برقمه لا بانطباعك عن المقاول", "s2", [77], "s3ct"],
+      ["التكلفة الغارقة", "نكمل لأننا صرفنا، لا لأن الاستمرار أفضل", "تنبيه عند قرار «أوقف» + بوابة إلغاء السلة", "s2", [78], "s1va"],
+      ["الصيغة البسيطة تغلب الحدس", "قواعد بسيطة ثابتة تتفوق غالباً على حكم الخبير", "كل القواعد الحتمية والاختبارات الآلية", "s2", [74, 79], "verify"]
+    ];
+    function renderKahneman() {
+      const A = actualTopFloor(), g = state.availGuess, pf = planningFactor();
+      return card("🧠 العقلان: كيف تستخدم المنظومة «التفكير السريع والبطيء»", "#c084fc", `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] leading-relaxed">
+            <div class="rounded-xl border border-emerald-400/40 bg-emerald-500/10 p-2"><b class="text-emerald-200">⚡ النظام 1 (السريع) — نخدمه في الميدان</b><div class="text-slate-200">أزرار كبيرة، ألوان ثابتة المعنى، الشبكة المتبخرة، 3 أزرار للساكن. الهدف «سهولة معرفية»: لا تفكير حيث لا يلزم ${refTag([82])}.</div></div>
+            <div class="rounded-xl border border-purple-400/40 bg-purple-500/10 p-2"><b class="text-purple-200">🐢 النظام 2 (البطيء) — نوقظه عمداً</b><div class="text-slate-200">تغيير السعر، إغلاق السلة، إلغاؤها: تمر على «بوابة التمهّل» بثلاثة أسئلة من بياناتك. القرارات الصغيرة سريعة، والمكلفة بطيئة.</div></div>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5">${stat("بوابات تمهّل اجتزتها", state.auditLog.filter(a => a.action === "SYSTEM2_GATE_PASS").length, "text-emerald-300")}${stat("قرارات تراجعت عنها", state.auditLog.filter(a => a.action === "SYSTEM2_GATE_CANCEL").length, "text-amber-300", "التراجع نجاح لا فشل")}${stat("معامل تخطيطك", "×" + pf.f, "text-purple-300", pf.n + " مهمة مقاسة")}</div>`)
+        + card("🎯 اختبار الإتاحة: انطباعك أم بياناتك؟", "#f472b6", `
+          <p class="text-[11px] text-slate-300">بدون ما تفتح أي شاشة: أي دور برأيك عنده أكثر أعطال ومخالفات في آخر 30 يوم؟ ${refTag([68])}</p>
+          <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5">${Object.entries(FLOORS).map(([fc, F]) => `<button onclick="state.availGuess='${fc}'; logAudit('AVAILABILITY_TEST','${F.name}', '${fc}' === actualTopFloor().fc ? 'تخمين صحيح' : 'تخمين مخالف للبيانات'); renderAll();" class="py-2 rounded-xl border font-black text-xs ${g === fc ? (fc === A.fc ? "border-emerald-400 bg-emerald-500/20 text-white" : "border-rose-400 bg-rose-500/20 text-white") : "border-white/15 bg-[#161f30] text-slate-300"}">${F.short}</button>`).join("")}</div>
+          ${g ? `<div class="text-[11px] ${g === A.fc ? "text-emerald-300" : "text-rose-300"} font-black">${g === A.fc ? "✅ انطباعك طابق البيانات" : `❌ البيانات تقول ${FLOORS[A.fc].name} (${A.n}) — وتخمينك ${FLOORS[g].name} (${A.all[g]}). غالباً تذكرت حادثة واضحة أو قريبة.`}</div><div class="text-[10px] text-slate-500">التوزيع: ${Object.entries(A.all).map(([fc, n]) => FLOORS[fc].short + " " + n).join(" • ")}</div>` : ""}`)
+        + card("📚 13 فكرة من الكتاب — وأين تعمل في منظومتك", "#a78bfa", K_BIASES.map(([n, d, w, sys, refs, k]) => `<div class="rounded-xl bg-[#161f30] p-2 text-[11px] flex justify-between items-center gap-2"><div><b class="text-white">${sys === "s1" ? "⚡" : "🐢"} ${n}</b> ${refTag(refs)}<div class="text-slate-300">${d}</div><div class="text-emerald-300">📍 ${w}</div></div><button onclick="goView('${k}')" class="shrink-0 px-2 py-0.5 rounded-lg border border-white/15 text-[10px] text-slate-200">↗</button></div>`).join(""))
+        + card("🚫 أفكار من الكتاب استبعدناها عمداً (فشلت في إعادة الإنتاج)", "#fb7185", `
+          <div class="rounded-xl bg-[#161f30] p-2 text-[11px]"><b class="text-white">التهيئة السلوكية (Priming)</b><div class="text-slate-300">مثل «قراءة كلمات عن الشيخوخة تبطّئ المشي». محاولات الإعادة فشلت، وكانيمان نفسه اعترف لاحقاً أنه بالغ في الاعتماد عليها ${refTag([81])}. لذلك لا نبني أي ميزة عليها.</div></div>
+          <div class="rounded-xl bg-[#161f30] p-2 text-[11px]"><b class="text-white">استنزاف الأنا (Ego Depletion)</b><div class="text-slate-300">فكرة أن قوة الإرادة «تنفد» كالبطارية. تجربة إعادة كبيرة في 23 مختبراً وجدت أثراً قريباً من الصفر ${refTag([80])}. لذلك لا نبني منطق «أنت تعبان فلا تقرر».</div></div>
+          <p class="text-[10px] text-slate-500">القاعدة العلمية في المنظومة: الفكرة تدخل الكود فقط إذا صمدت أمام إعادة الإنتاج، وتُذكر حدودها بجانبها. والفيديو المرسل ملخص بودكاست للكتاب؛ الاعتماد هنا على الكتاب والأبحاث الأصلية.</p>`);
+    }
+    const _rl13 = renderLabTab;
+    window.renderLabTab = function () { if (state.labSub === "kahneman") { const el = document.getElementById("lab-body"); if (el) el.innerHTML = renderKahneman(); return; } return _rl13(); };
+    const _ra13 = renderAll;
+    window.renderAll = function () {
+      _ra13();
+      if (state.activeTab === "review") { const pb = document.getElementById("predictive-banner-area"), n = hotFloorSample(); if (pb && pb.innerHTML.trim() && n > 0) { const L = sampleLabel(n); pb.insertAdjacentHTML("beforeend", `<div class="mt-1 text-[10px] ${L[2]} font-black">📏 حجم العينة n=${n}: ${L[0]} — ${L[1]} ${sciBtn("smallsample")}</div>`); } }
+      if (state.gate) renderGate();
+    };
+
+    // ---------- 8. الدليل العلمي لمفاهيم كانيمان ----------
+    Object.assign(SCIENCE, {
+      system2: { t: "🐢 بوابة التمهّل (النظام 2)", rule: "القرار الصغير يتخذه العقل السريع؛ القرار المكلف أو الصعب التراجع عنه يمر على أسئلة إلزامية من البيانات.", live: () => `اجتزت ${state.auditLog.filter(a => a.action === "SYSTEM2_GATE_PASS").length} بوابة • تراجعت ${state.auditLog.filter(a => a.action === "SYSTEM2_GATE_CANCEL").length} مرة`, refs: [67, 74], q: ["متى نستدعي العقل البطيء عمداً؟", ["في القرارات المكلفة أو الصعبة التراجع", "في كل ضغطة زر في الجولة"], 0] },
+      planning: { t: "📐 مغالطة التخطيط", rule: "اضرب تقديرك في معامل تأخرك التاريخي (الرؤية الخارجية) بدل الوثوق بالسيناريو المتفائل.", live: () => { const P = planningFactor(); return `معاملك ×${P.f} من ${P.src} (${P.n} مهمة)`; }, refs: [72, 73], q: ["أفضل علاج لمغالطة التخطيط:", ["معدل إنجاز المهام المشابهة السابقة", "التفكير بتفاصيل خطتك أكثر"], 0] },
+      regression: { t: "📉 الانحدار نحو المتوسط", rule: "بعد أسبوع شاذ (سيئ أو ممتاز) يأتي غالباً أسبوع عادي بدون أي سبب؛ لا تنسبه للعقوبة أو المكافأة.", live: () => { const R = regressionCheck(); return R.length ? R.map(x => FLOORS[x.fc].name + (x.kind === "high" ? " أسبوع شاذ مرتفع" : " أسبوع نظيف استثنائي")).join(" • ") : "لا أسابيع شاذة حالياً"; }, refs: [67], q: ["دور سجل 6 مخالفات هذا الأسبوع ومتوسطه 1. الأسبوع الجاي غالباً:", ["أقل بدون أي تدخل، لأن الشاذ يرجع للمتوسط", "أعلى لأن المخالفات تتراكم"], 0] },
+      smallsample: { t: "📏 قانون الأعداد الصغيرة", rule: "عطلان في دور = إشارة تستحق فحصاً، لا دليلاً على مشكلة دائمة. كلما صغرت العينة زادت النتائج المتطرفة بالصدفة.", live: () => { const n = hotFloorSample(); return n ? `أكبر تجمّع أعطال مفتوحة: n=${n} (${sampleLabel(n)[0]})` : "لا تجمّعات حالياً"; }, refs: [69], q: ["لماذا تظهر النتائج المتطرفة أكثر في العينات الصغيرة؟", ["لأن الصدفة تؤثر أكثر حين يقل العدد", "لأن العينات الصغيرة أدق"], 0] },
+      framing: { t: "🖼️ التأطير والنفور من الخسارة", rule: "نفس الحقيقة بصياغة «لا تخسر» غالباً أقوى من «وفّر» — بشرط أن تكون الأرقام حقيقية حرفياً.", live: () => `الصياغة الحالية: ${state.maqFrame === "loss" ? "تجنّب الخسارة" : "المكسب"} • الفرق الحقيقي ${state.maqsoom.retailPrice - state.maqsoom.seatPrice} ريال`, refs: [70, 71], q: ["متى يصير التأطير تلاعباً؟", ["إذا كانت الأرقام أو الندرة غير حقيقية", "إذا اخترت صياغة الخسارة أصلاً"], 0] }
+    });
+
+    // ---------- 9. الربط: البوابات + المراجع والبطاقات والمفاهيم والاختبارات ----------
+    ["applySeatPrice", "closeMaqBasket", "resetMaqBasket"].forEach(gateWrap);
+    const _tests13 = runSelfTests;
+    window.runSelfTests = function () { window.__gateBypass = true; try { _tests13(); } finally { window.__gateBypass = false; } };
+    REFS.push(
+      { id: 67, a: "Kahneman, D. (2011)", t: "Thinking, Fast and Slow", v: "Farrar, Straus and Giroux", ev: "book", uses: "النظامان، WYSIATI، الانحدار للمتوسط، بوابة التمهّل", note: "كتاب جامع لأبحاث عقود؛ بعض فصوله (التهيئة، استنزاف الأنا) لم تصمد أمام إعادة الإنتاج." },
+      { id: 68, a: "Tversky, A., & Kahneman, D. (1973)", t: "Availability: A Heuristic for Judging Frequency and Probability", v: "Cognitive Psychology, 5(2), 207–232", ev: "peer", uses: "اختبار الإتاحة", note: "من الأبحاث المؤسسة لعلم الانحيازات." },
+      { id: 69, a: "Tversky, A., & Kahneman, D. (1971)", t: "Belief in the Law of Small Numbers", v: "Psychological Bulletin, 76(2), 105–110", ev: "peer", uses: "ملصق حجم العينة", note: "حتى الباحثون المدربون يثقون بالعينات الصغيرة أكثر مما يجب." },
+      { id: 70, a: "Kahneman, D., & Tversky, A. (1979)", t: "Prospect Theory: An Analysis of Decision under Risk", v: "Econometrica, 47(2), 263–291", ev: "peer", uses: "النفور من الخسارة ورسالة «لا تخسر»", note: "حجم النفور من الخسارة يختلف حسب السياق وهو محل نقاش حديث." },
+      { id: 71, a: "Tversky, A., & Kahneman, D. (1981)", t: "The Framing of Decisions and the Psychology of Choice", v: "Science, 211(4481), 453–458", ev: "peer", uses: "صياغة رسالة واتساب", note: "مسألة «المرض الآسيوي» الشهيرة." },
+      { id: 72, a: "Buehler, R., Griffin, D., & Ross, M. (1994)", t: "Exploring the \"Planning Fallacy\": Why People Underestimate Their Task Completion Times", v: "Journal of Personality and Social Psychology, 67(3), 366–381", ev: "peer", uses: "معامل التصحيح الافتراضي ×1.5", note: "طلاب قدّروا إنهاء أطروحاتهم بنحو 34 يوماً وأنهوها فعلياً بنحو 56." },
+      { id: 73, a: "Lovallo, D., & Kahneman, D. (2003)", t: "Delusions of Success: How Optimism Undermines Executives' Decisions", v: "Harvard Business Review, 81(7), 56–63", ev: "media", uses: "الرؤية الخارجية (فئة المرجع)", note: "عرض تطبيقي للتنبؤ بفئة المرجع." },
+      { id: 74, a: "Dawes, R. M. (1979)", t: "The Robust Beauty of Improper Linear Models in Decision Making", v: "American Psychologist, 34(7), 571–582", ev: "peer", uses: "القواعد الحتمية بدل الحدس", note: "حتى الصيغ البسيطة بأوزان متساوية تنافس أحكام الخبراء." },
+      { id: 75, a: "Kahneman, D., Knetsch, J. L., & Thaler, R. H. (1990)", t: "Experimental Tests of the Endowment Effect and the Coase Theorem", v: "Journal of Political Economy, 98(6), 1325–1348", ev: "peer", uses: "أثر الملكية: «مقعدك» المحجوز", note: "تجارب الأكواب الشهيرة." },
+      { id: 76, a: "Redelmeier, D. A., & Kahneman, D. (1996)", t: "Patients' Memories of Painful Medical Treatments: Real-Time and Retrospective Evaluations of Two Minimally Invasive Procedures", v: "Pain, 66(1), 3–8", ev: "peer", uses: "الذات المتذكرة وإهمال المدة", note: "تقييم المرضى ارتبط بالذروة والنهاية لا بطول الإجراء." },
+      { id: 77, a: "Nisbett, R. E., & Wilson, T. D. (1977)", t: "The Halo Effect: Evidence for Unconscious Alteration of Judgments", v: "Journal of Personality and Social Psychology, 35(4), 250–256", ev: "peer", uses: "تقييم المقاول بلاغاً بلاغاً", note: "المشاركون لم يدركوا أن انطباعهم العام غيّر تقييماتهم." },
+      { id: 78, a: "Arkes, H. R., & Blumer, C. (1985)", t: "The Psychology of Sunk Cost", v: "Organizational Behavior and Human Decision Processes, 35(1), 124–140", ev: "peer", uses: "تنبيه التكلفة الغارقة", note: "تجارب ميدانية ومخبرية." },
+      { id: 79, a: "Kahneman, D., Sibony, O., & Sunstein, C. R. (2021)", t: "Noise: A Flaw in Human Judgment", v: "Little, Brown Spark", ev: "book", uses: "«نظافة القرار»: قواعد ثابتة تقلل التباين بين الأحكام", note: "الكتاب اللاحق لكانيمان." },
+      { id: 80, a: "Hagger, M. S., Chatzisarantis, N. L. D., et al. (2016)", t: "A Multilab Preregistered Replication of the Ego-Depletion Effect", v: "Perspectives on Psychological Science, 11(4), 546–573", ev: "peer", uses: "سبب استبعاد استنزاف الأنا", note: "23 مختبراً وأكثر من 2000 مشارك؛ الأثر قريب من الصفر." },
+      { id: 81, a: "Doyen, S., Klein, O., Pichon, C.-L., & Cleeremans, A. (2012)", t: "Behavioral Priming: It's All in the Mind, but Whose Mind?", v: "PLoS ONE, 7(1), e29081", ev: "peer", uses: "سبب استبعاد التهيئة السلوكية", note: "فشلت إعادة تجربة «المشي ببطء» الشهيرة." },
+      { id: 82, a: "Reber, R., & Schwarz, N. (1999)", t: "Effects of Perceptual Fluency on Judgments of Truth", v: "Consciousness and Cognition, 8(3), 338–342", ev: "peer", uses: "السهولة المعرفية: نصوص واضحة وتباين عالٍ", note: "الجمل الأسهل قراءةً حُكم عليها بأنها أصدق — سلاح ذو حدين." }
+    );
+    CARDS.push(
+      { id: "c58", f: "النظام 1 والنظام 2؟", b: "السريع التلقائي والبطيء المتأني. نخدم الأول في الميدان ونوقظ الثاني للقرارات المكلفة." },
+      { id: "c59", f: "WYSIATI؟", b: "«ما تراه هو كل ما هناك»: العقل يبني قصة مما أمامه وينسى الناقص — فاسأل: وش ما أشوفه؟" },
+      { id: "c60", f: "الانحدار نحو المتوسط؟", b: "بعد أسبوع شاذ يأتي غالباً أسبوع عادي بلا سبب — لا تنسب التحسن للعقوبة." },
+      { id: "c61", f: "قانون الأعداد الصغيرة؟", b: "العينة الصغيرة تعطي نتائج متطرفة بالصدفة؛ عطلان = إشارة للفحص لا حكم." },
+      { id: "c62", f: "علاج مغالطة التخطيط؟", b: "الرؤية الخارجية: اضرب تقديرك في معامل تأخرك التاريخي." },
+      { id: "c63", f: "النفور من الخسارة؟", b: "الخسارة تؤلم أكثر من متعة مكسب مساوٍ — «لا تخسر 22» أقوى من «وفّر 22» بشرط الصدق." },
+      { id: "c64", f: "التكلفة الغارقة؟", b: "ما صرفته راح في الحالتين؛ القرار يُبنى على المستقبل فقط." },
+      { id: "c65", f: "أثر الهالة؟", b: "انطباع واحد يلوّن كل التقييم — قيّم كل بلاغ برقمه." },
+      { id: "c66", f: "ليش استبعدنا التهيئة واستنزاف الأنا؟", b: "فشلتا في إعادة الإنتاج الواسعة؛ المنظومة لا تبني على نتائج لم تصمد." },
+      { id: "c67", f: "متى نستخدم بوابة التمهّل؟", b: "تغيير السعر، إغلاق السلة، إلغاؤها: قرارات مكلفة أو صعبة التراجع." }
+    );
+    CONCEPT_LAYERS.push({ n: "11. العقلان: التفكير السريع والبطيء (v13)", c: "#c084fc", items: [
+      ["بوابة التمهّل (النظام 2)", "3 أسئلة إلزامية قبل القرار المكلف", "gateWrap() / gateGo()", "k2", "t_gate"],
+      ["مغالطة التخطيط", "تقديرك × معاملك التاريخي", "planningFactor()", "s4fo", "t_planning"],
+      ["قانون الأعداد الصغيرة", "ملصق حجم العينة", "sampleLabel()", "review", "t_smallsample"],
+      ["الانحدار نحو المتوسط", "كاشف الأسبوع الشاذ", "regressionCheck()", "rooms", "t_regression"],
+      ["التأطير الصادق", "صياغتان لنفس الأرقام", "maqShareText()", "maq", "t_framing"],
+      ["الإتاحة", "انطباعك مقابل بياناتك", "actualTopFloor()", "k2", "t_availability"]] });
+    SELF_TESTS.push(
+      ["t_gate", "بوابة التمهّل", "تغيير السعر لا يُنفَّذ قبل الأسئلة الثلاثة ويُنفَّذ بعدها • فتح سلة جديدة بعد الإغلاق لا يحتاج بوابة", () => {
+        const m = state.maqsoom; m.seats = []; m.seatPrice = 44; window.__gateBypass = false;
+        try {
+          applySeatPrice(50); const held = m.seatPrice === 44 && state.gate && state.gate.name === "applySeatPrice";
+          gateGo(); const stillHeld = m.seatPrice === 44;
+          state.gate.ok = [true, true, true]; gateGo();
+          m.closed = true; resetMaqBasket(); const freeReset = state.gate === null && m.closed === false;
+          return held && stillHeld && m.seatPrice === 50 && freeReset;
+        } finally { window.__gateBypass = true; state.gate = null; }
+      }],
+      ["t_planning", "مغالطة التخطيط", "أقل من 3 مهام مقاسة ← ×1.5 • مهام قدّرتها 2 وأخذت 3 و4 و2 ← الوسيط ×1.5 • 2 و2 و6 ← ×2", () => {
+        state.focus = { weekly: 30, commits: [], tasks: [{ id: "p1", n: "a", h: 2, done: true, actual: 3 }] };
+        const a = planningFactor().f === 1.5;
+        state.focus.tasks = [{ id: "p1", h: 2, done: true, actual: 3 }, { id: "p2", h: 2, done: true, actual: 4 }, { id: "p3", h: 2, done: true, actual: 2 }];
+        const b = planningFactor().f === 1.5 && planningFactor().src === "سجلك الشخصي";
+        state.focus.tasks = [{ id: "p1", h: 2, done: true, actual: 2 }, { id: "p2", h: 2, done: true, actual: 4 }, { id: "p3", h: 2, done: true, actual: 6 }];
+        return a && b && planningFactor().f === 2;
+      }],
+      ["t_smallsample", "قانون الأعداد الصغيرة", "n=2 ← صغيرة جداً • n=10 ← محدودة • n=30 ← مقبولة", () => sampleLabel(2)[0] === "عينة صغيرة جداً" && sampleLabel(10)[0] === "عينة محدودة" && sampleLabel(30)[0] === "عينة مقبولة"],
+      ["t_regression", "الانحدار نحو المتوسط", "دور بـ 5 مخالفات هذا الأسبوع ومتوسط سابق 0.5 ← أسبوع شاذ مرتفع • دور بلا شذوذ لا يُنبَّه", () => {
+        const now = Date.now(), mk = (rc, d) => ({ id: uid("f"), room_code: rc, loc: rc, cat: "سحب سخان", ts: now - d * DAY, state: ST_CHECK });
+        state.followups = [mk("401", 1), mk("402", 2), mk("403", 3), mk("404", 4), mk("405", 5), mk("406", 10), mk("407", 20), mk("501", 2)];
+        const R = regressionCheck(now);
+        return R.length === 1 && R[0].fc === "4" && R[0].kind === "high" && R[0].c7 === 5;
+      }],
+      ["t_framing", "التأطير الصادق", "الصياغتان تحملان نفس الأرقام الحقيقية (السعر والتجزئة والفرق)، وصياغة الخسارة فقط فيها «لا تخسر»", () => {
+        const m = state.maqsoom; m.seatPrice = 44; m.retailPrice = 66; m.seats = [];
+        const L = maqShareText("loss"), G = maqShareText("gain");
+        return [L, G].every(t => t.includes("44") && t.includes("66") && t.includes("22")) && L.includes("لا تخسر") && !G.includes("لا تخسر");
+      }],
+      ["t_availability", "اختبار الإتاحة", "الدور صاحب أكثر أعطال ومخالفات في 30 يوماً يُحسب من البيانات لا من الانطباع", () => {
+        const now = Date.now(); state.repairs = [{ id: "a1", room_code: "501", ts: now - DAY, status: REP_OPEN, item: "المكيف" }, { id: "a2", room_code: "502", ts: now - 2 * DAY, status: REP_FIXED, item: "المكيف" }, { id: "a3", room_code: "101", ts: now - 40 * DAY, status: REP_OPEN, item: "المكيف" }];
+        state.followups = [{ id: "v1", room_code: "103", cat: "سحب سخان", ts: now - DAY, state: ST_CHECK }];
+        const A = actualTopFloor(now); return A.fc === "5" && A.n === 2 && A.all["1"] === 1;
       }]
     );
 
