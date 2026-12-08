@@ -1,4 +1,5 @@
 import hmac
+import re
 import time
 
 import streamlit as st
@@ -89,50 +90,81 @@ ss.setdefault("adm_lock", 0.0)
 ss.setdefault("role", "")
 AR_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
 
-with st.expander("🔐 دخول الإدارة (التحقق على الخادم — لوحة مَقسوم)", expanded=False):
-    if ss.adm_ok:
-        st.success("✅ أنت داخل كمسؤول. لوحة مَقسوم مفتوحة في التبويب 3.")
-        if st.button("🚪 تسجيل خروج"):
-            ss.adm_ok = False
-            st.rerun()
-    elif ss.role:
-        st.success(f"✅ دخلت بدور: {ss.role}")
-        if st.button("🚪 تسجيل خروج", key="role_out"):
-            ss.role = ""
-            st.rerun()
-    else:
-        wait = int(ss.adm_lock - time.time())
-        if wait > 0:
-            st.error(f"🔒 مقفل مؤقتاً بعد 3 محاولات خاطئة. حاول بعد {wait} ثانية.")
+
+# الإصدار 12: روابط ملصقات NFC (?room=304 و ?basket=1 و ?verify=1 و ?maq=1).
+# كل قيمة تُفحص بتعبير صارم قبل حقنها في الصفحة، فلا يمكن تمرير نص أو كود عبر الرابط.
+def _qp(key):
+    try:
+        val = st.query_params.get(key, "")
+    except Exception:
+        val = ""
+    if isinstance(val, list):
+        val = val[0] if val else ""
+    return str(val).strip()
+
+
+ROOM = _qp("room").translate(AR_DIGITS)
+ROOM = ROOM if re.fullmatch(r"[1-6][0-9]{2}", ROOM) else ""
+if _qp("maq") == "1":
+    START_VIEW = "maq"
+elif _qp("basket") == "1":
+    START_VIEW = "basket"
+elif _qp("verify") == "1":
+    START_VIEW = "verify"
+else:
+    START_VIEW = ""
+try:
+    _host = str(st.context.headers.get("Host", ""))
+except Exception:
+    _host = ""
+APP_HOST = _host if re.fullmatch(r"[A-Za-z0-9.\-]{1,200}(:[0-9]{1,5})?", _host) else ""
+RESIDENT_LINK = bool(ROOM) and not ss.adm_ok and not ss.role
+
+if not RESIDENT_LINK:
+    with st.expander("🔐 دخول الإدارة (التحقق على الخادم — لوحة مَقسوم)", expanded=False):
+        if ss.adm_ok:
+            st.success("✅ أنت داخل كمسؤول. لوحة مَقسوم مفتوحة في التبويب 3.")
+            if st.button("🚪 تسجيل خروج"):
+                ss.adm_ok = False
+                st.rerun()
+        elif ss.role:
+            st.success(f"✅ دخلت بدور: {ss.role}")
+            if st.button("🚪 تسجيل خروج", key="role_out"):
+                ss.role = ""
+                st.rerun()
         else:
-            with st.form("admin_login", clear_on_submit=True):
-                pin_in = st.text_input("رمز الإدارة", type="password")
-                sent = st.form_submit_button("🔓 دخول")
-            if sent:
-                given = pin_in.strip().translate(AR_DIGITS).encode("utf-8")
-                role_hit = ""
-                for role, pin in ROLE_PINS.items():
-                    if hmac.compare_digest(given, pin.encode("utf-8")):
-                        role_hit = role
-                if hmac.compare_digest(given, ADMIN_PIN.encode("utf-8")):
-                    ss.adm_ok = True
-                    ss.role = ""
-                    ss.adm_fails = 0
-                    st.rerun()
-                elif role_hit:
-                    ss.role = role_hit
-                    ss.adm_fails = 0
-                    st.rerun()
-                else:
-                    ss.adm_fails += 1
-                    if ss.adm_fails >= 3:
-                        ss.adm_lock = time.time() + 60
+            wait = int(ss.adm_lock - time.time())
+            if wait > 0:
+                st.error(f"🔒 مقفل مؤقتاً بعد 3 محاولات خاطئة. حاول بعد {wait} ثانية.")
+            else:
+                with st.form("admin_login", clear_on_submit=True):
+                    pin_in = st.text_input("رمز الإدارة", type="password")
+                    sent = st.form_submit_button("🔓 دخول")
+                if sent:
+                    given = pin_in.strip().translate(AR_DIGITS).encode("utf-8")
+                    role_hit = ""
+                    for role, pin in ROLE_PINS.items():
+                        if hmac.compare_digest(given, pin.encode("utf-8")):
+                            role_hit = role
+                    if hmac.compare_digest(given, ADMIN_PIN.encode("utf-8")):
+                        ss.adm_ok = True
+                        ss.role = ""
                         ss.adm_fails = 0
-                        st.error("🔒 3 محاولات خاطئة: قفل 60 ثانية.")
+                        st.rerun()
+                    elif role_hit:
+                        ss.role = role_hit
+                        ss.adm_fails = 0
+                        st.rerun()
                     else:
-                        st.error(f"❌ رمز خاطئ ({ss.adm_fails}/3)")
-        if not PIN_FROM_SECRETS:
-            st.warning("⚠️ الرمز الافتراضي القديم مفعّل. عرّف MAQSOOM_PIN في Secrets (8 خانات أو أكثر).")
+                        ss.adm_fails += 1
+                        if ss.adm_fails >= 3:
+                            ss.adm_lock = time.time() + 60
+                            ss.adm_fails = 0
+                            st.error("🔒 3 محاولات خاطئة: قفل 60 ثانية.")
+                        else:
+                            st.error(f"❌ رمز خاطئ ({ss.adm_fails}/3)")
+            if not PIN_FROM_SECRETS:
+                st.warning("⚠️ الرمز الافتراضي القديم مفعّل. عرّف MAQSOOM_PIN في Secrets (8 خانات أو أكثر).")
 
 HTML_APP = r"""<!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -170,7 +202,7 @@ HTML_APP = r"""<!DOCTYPE html>
     <header class="bg-[#111827] border border-sky-500/30 rounded-2xl p-3 mb-2 shadow-xl">
       <div class="flex flex-wrap justify-between items-center gap-2 text-xs sm:text-sm font-black">
         <div class="flex items-center gap-2 flex-wrap">
-          <span class="text-base sm:text-lg text-white">🌐 منظومة فارس العصيمي 2026 <span class="text-[10px] bg-sky-500/20 border border-sky-400/50 text-sky-200 px-1.5 rounded-md align-middle">v11</span></span>
+          <span class="text-base sm:text-lg text-white">🌐 منظومة فارس العصيمي 2026 <span class="text-[10px] bg-sky-500/20 border border-sky-400/50 text-sky-200 px-1.5 rounded-md align-middle">v12</span></span>
           <span id="kpi-save-badge" class="bg-slate-700/40 text-slate-300 border border-slate-500/40 px-2 py-0.5 rounded-lg">💾 —</span>
           <span id="kpi-coverage-badge" class="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-lg">التغطية: 0%</span>
           <span id="kpi-maq-badge" class="bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 px-2 py-0.5 rounded-lg">🧴 مَقسوم: 0/4</span>
@@ -191,7 +223,9 @@ HTML_APP = r"""<!DOCTYPE html>
 
     <!-- شريط التبويبات الستة المترابطة -->
     <div id="role-banner"></div>
-    <nav class="grid grid-cols-3 sm:grid-cols-10 gap-1.5 mb-3">
+    <!-- v12: شريط الأوضاع الثلاثة (يبني نفسه حسب الدور) — الشريط القديم مخفي ويبقى للتوافق -->
+    <div id="mode-nav" class="mb-3"></div>
+    <nav id="legacy-nav" class="hidden grid grid-cols-3 sm:grid-cols-10 gap-1.5 mb-3">
       <button onclick="switchTab('rooms')" id="nav-rooms" class="nav-btn py-2 px-1 rounded-xl font-black text-xs transition-all border border-white/10 bg-[#111827] text-slate-200">
         🏢 1. سكن 3
       </button>
@@ -222,6 +256,8 @@ HTML_APP = r"""<!DOCTYPE html>
       <button onclick="switchTab('strat')" id="nav-strat" class="nav-btn py-2 px-1 rounded-xl font-black text-xs transition-all border border-amber-300/60 bg-[#111827] text-amber-100">
         🚀 10. الريادة
       </button>
+      <button onclick="switchTab('portal')" id="nav-portal" class="nav-btn py-2 px-1 rounded-xl font-black text-xs border border-white/10 bg-[#111827] text-slate-200">🙋 بوابة الساكن</button>
+      <button onclick="switchTab('lab')" id="nav-lab" class="nav-btn py-2 px-1 rounded-xl font-black text-xs border border-white/10 bg-[#111827] text-slate-200">🔬 المختبر</button>
     </nav>
 
     <div id="toast-area"></div>
@@ -231,6 +267,7 @@ HTML_APP = r"""<!DOCTYPE html>
     <!-- ===================================================================== -->
     <section id="tab-rooms" class="tab-panel space-y-2.5">
       <div id="floor-streak-bar"></div>
+      <div id="sci-chips-rooms"></div>
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
         <!-- العمود الأيمن: التحكم السريع والشبكة -->
         <div class="lg:col-span-7 space-y-2.5">
@@ -329,7 +366,9 @@ HTML_APP = r"""<!DOCTYPE html>
     <!-- ===================================================================== -->
     <section id="tab-review" class="tab-panel hidden space-y-3">
       <div id="predictive-banner-area"></div>
+      <div id="sci-chips-review"></div>
       <div id="tech-box"></div>
+      <div id="cx-review-box"></div>
       <div id="contract-box"></div>
       <div id="asset-box"></div>
       <div id="review-content-area" class="space-y-3"></div>
@@ -364,6 +403,7 @@ HTML_APP = r"""<!DOCTYPE html>
         <!-- واجهة الجمهور -->
         <div class="lg:col-span-6 space-y-2.5">
           <div id="maq-supplier-box"></div>
+          <div id="maq-ops-box"></div>
           <div id="maq-deal-card"></div>
           <div class="bg-sky-500/10 border border-sky-400/40 rounded-xl p-2 text-center text-[11px] font-black text-sky-200">
             🛡️ حجز محمي بقفل ذري • تنظيف XSS للأسماء • تحرير آلي بعد 15 دقيقة • خصوصية للأرقام
@@ -678,6 +718,18 @@ HTML_APP = r"""<!DOCTYPE html>
       <div id="strat-body" class="space-y-3"></div>
     </section>
 
+    <!-- v12: بوابة الساكن (?room=304) — 3 أزرار فقط بلا تسجيل دخول -->
+    <section id="tab-portal" class="tab-panel hidden space-y-3">
+      <div id="portal-body" class="space-y-3"></div>
+    </section>
+
+    <!-- v12: المختبر المعرفي — المراحل السبع، القاموس، مخطط الخدمة -->
+    <section id="tab-lab" class="tab-panel hidden space-y-3">
+      <div id="lab-body" class="space-y-3"></div>
+    </section>
+
+    <!-- v12: نافذة الدليل العلمي السياقي -->
+    <div id="sci-modal" class="hidden"></div>
   </div>
 
   <script>
@@ -760,15 +812,15 @@ HTML_APP = r"""<!DOCTYPE html>
         title: "باقة العطور الفاخرة (عرض 2+2)",
         capacity: 4,
         bundleCost: 132,
-        seatPrice: 33,
+        seatPrice: 44,
         retailPrice: 66,
         closed: false,
         adminUnlocked: false,
         pinFails: 0,
         seats: [
-          { id: "s1", name: "خالد العتيبي", phone4: "4412", delivery: "📦 RedBox", amount: 33, paid: true, reservedAt: nowMs - 600000 },
-          { id: "s2", name: "سعد الغامدي", phone4: "8821", delivery: "🤝 مباشر (جدة)", amount: 33, paid: true, reservedAt: nowMs - 400000 },
-          { id: "s3", name: "أبو داحم", phone4: "3390", delivery: "📦 RedBox", amount: 33, paid: false, reservedAt: nowMs - 120000 }
+          { id: "s1", name: "خالد العتيبي", phone4: "4412", delivery: "📦 RedBox", amount: 44, paid: true, reservedAt: nowMs - 600000 },
+          { id: "s2", name: "سعد الغامدي", phone4: "8821", delivery: "🤝 مباشر (جدة)", amount: 44, paid: true, reservedAt: nowMs - 400000 },
+          { id: "s3", name: "أبو داحم", phone4: "3390", delivery: "📦 RedBox", amount: 44, paid: false, reservedAt: nowMs - 120000 }
         ]
       },
       seciLessons: [
@@ -1467,7 +1519,7 @@ HTML_APP = r"""<!DOCTYPE html>
             • <b>قرار حارس السيولة:</b> ${canOrder ? '<span class="text-emerald-400 font-black">✅ جاهز للطلب من المورد (132 ريال مكتملة)</span>' : '<span class="text-rose-300 font-black">⛔ ممنوع الشراء قبل اكتمال 4/4 كاش!</span>'}
           </div>
           <div class="space-y-1.5">
-            ${pend.map(s => `<div class="flex justify-between items-center bg-[#161f30] rounded-xl px-2.5 py-1.5 text-xs"><span>⏳ ${escHtml(s.name)} (${s.phone4}) - ${s.amount} ريال</span><button onclick="confirmMaqPay('${s.id}')" class="bg-emerald-500 text-slate-950 font-black px-2.5 py-1 rounded-lg text-[11px]">✅ تأكيد الدفع</button></div>`).join("")}
+            ${pend.map(s => `<div class="flex justify-between items-center bg-[#161f30] rounded-xl px-2.5 py-1.5 text-xs"><span>⏳ ${escHtml(s.name)} (****${escHtml(s.phone4)}) - ${s.amount} ريال</span><button onclick="confirmMaqPay('${s.id}')" class="bg-emerald-500 text-slate-950 font-black px-2.5 py-1 rounded-lg text-[11px]">✅ تأكيد الدفع</button></div>`).join("")}
           </div>
           <div class="grid grid-cols-2 gap-2 pt-1">
             ${canOrder && !m.closed ? `<button onclick="closeMaqBasket()" class="py-2 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">🔐 إغلاق السلة واعتماد الطلب</button>` : `<button disabled class="py-2 rounded-xl bg-slate-800 text-slate-500 font-black text-xs">🔐 الإغلاق (يتطلب 4/4 كاش)</button>`}
@@ -4244,8 +4296,8 @@ HTML_APP = r"""<!DOCTYPE html>
       return `سعادة ${C.manager} المحترم\nالسلام عليكم ورحمة الله\nالموضوع: البلاغات المتجاوزة لمهلة ${C.slaH} ساعة وأثرها على مستخلص ${C.contractor} — ${month}\nنوع العقد: ${C.type === "fixed" ? "سعر ثابت (بند حسم عن التأخير)" : "قطع وزمن (ساعات + مواد)"}\n\nعدد البلاغات المتجاوزة: ${x.rows.length}\n${lines.join("\n") || "لا يوجد"}\n\n${C.type === "fixed" ? `إجمالي الحسم قبل السقف: ${x.raw} ريال\nسقف الحسم (${C.capPct}% من ${C.monthly} ريال): ${x.capV} ريال\nالحسم المستحق: ${x.due} ريال${x.capped ? " (بلغ السقف)" : ""}` : `ساعات غير مستحقة الدفع (إصلاحات متكررة ضمن الضمان): ${x.warr.length} × ${C.tmHours} س × ${C.tmRate} ريال = ${x.tmSaved} ريال`}\n\nإصلاحات مشمولة بالضمان (تكرر العطل خلال ${C.warrantyDays} يوماً من إصلاحه): ${x.warr.map(r => r.asset || r.loc).join("، ") || "لا يوجد"} — لا تُحتسب لها أي تكلفة.\n\nالمرفقات: سجل التدقيق من المنظومة.\nمقدّمه: فارس العصيمي — مشرف سكن جامعة 3\n\n(⚠️ الأرقام حسب البنود المُدخلة في المنظومة؛ المرجع النهائي نص العقد الموقّع.)`;
     }
     function setContract(k, v) { if (!can("contract_edit")) { showToast("🔒 تعديل بنود العقد للمالك فقط", "err"); return; } state.contract[k] = ["type", "manager", "contractor"].includes(k) ? v : Number(v); renderAll(); }
-    function renderContractBox() {
-      const el = document.getElementById("contract-box"); if (!el) return;
+    function renderContractBox(targetId) {
+      const el = document.getElementById(targetId || "contract-box"); if (!el) return;
       if (!can("reports")) { el.innerHTML = ""; return; }
       const C = state.contract, x = contractCalc();
       const inp = (k, l, w = "w-20") => `<label class="text-[11px] text-slate-300">${l} <input value="${escHtml(String(C[k]))}" onchange="setContract('${k}', this.value)" class="${w} bg-[#161f30] border border-white/15 rounded-lg px-1.5 py-1 text-white text-xs"></label>`;
@@ -4525,7 +4577,7 @@ create policy "audit_read_mgmt" on audit_log for select using (my_role() in ('ow
         porter: [4, 4, 3, 4, 3],
         tows: {
           S: "منظومة رقمية مجانية التشغيل\nبيع مسبق (صفر مخزون)\nثقة السكان بالمشرف",
-          W: "اعتماد كامل على شخص واحد\nهامش مَقسوم صفر\nالبيانات في جهاز واحد",
+          W: "اعتماد كامل على شخص واحد\nهامش مَقسوم رفيع\nالبيانات في جهاز واحد",
           O: "تعميم المنظومة على مباني الجامعة\nعروض الجملة 2+2 من الموردين\nدعم منشآت غير المالي",
           T: "تغيّر أسعار الموردين\nأنظمة حماية البيانات PDPL\nتعثر مقاول الصيانة"
         },
@@ -4973,6 +5025,426 @@ create policy "audit_read_mgmt" on audit_log for select using (my_role() in ('ow
       }]
     );
 
+
+    // =========================================================================
+    // 18. (v12) الهيكلة الموحدة: 3 أوضاع عمل بدل 10 تبويبات
+    //     ⚡ قمرة التشغيل الميداني • 🧭 غرفة القيادة الريادية (4 محطات) • 🔬 المختبر المعرفي
+    //     + علوم تجربة العميل (CX) + الدليل العلمي السياقي + بوابة الساكن (?room=304)
+    //     الأوضاع «عدسات» فوق اللوحات الموجودة: لا حذف لأي ميزة ولا تغيير في الحفظ (faris_os_v5).
+    // =========================================================================
+    const PORTAL_ROOM = "__ROOM__";   // يتحقق منه الخادم (3 أرقام فقط) قبل الحقن
+    const START_VIEW = "__START__";   // maq | basket | verify | ""
+    const APP_HOST = "__APP_HOST__";  // اسم النطاق فقط (منظّف في الخادم) لبناء رابط مشاركة السلة
+    Object.assign(state, {
+      mode: "ops", modeView: "rooms", cmdStation: 1, labSub: "phases", portalRoom: "", portalStep: "", portalPeak: null, sciOpen: "", sciAns: null, bpSel: "visibility",
+      sciXp: 0, sciDone: {}
+    });
+    state.strat.nsm = { proj: "sakan", entryMs: [] };
+    state.strat.fin.ret = 0;   // الافتراضي: بيع مسبق بلا مرتجعات ← السعر العادل 44 ريالاً لباقة 132
+    ROLE_LBL.resident = "🙋 الساكن";
+    ROLE_PERMS.resident = [];
+    ROLE_TABS.resident = ["portal"];
+    ["manager", "assistant", "tech", "guest"].forEach(r => ROLE_TABS[r].push("lab"));
+    ROLE_TABS.assistant.push("portal");
+
+    // ---------- 1. خريطة الأوضاع والمحطات ----------
+    const MODES = {
+      ops: { l: "⚡ قمرة التشغيل الميداني", s: "سريع وصامت", c: "#34d399", views: [
+        { k: "rooms", l: "🏢 الجولة", tab: "rooms" }, { k: "review", l: "🔍 المراجعة والبلاغات", tab: "review" },
+        { k: "portal", l: "🙋 بوابة الساكن", tab: "portal" }, { k: "maq", l: "🧴 متجر مَقسوم", tab: "maqsoom" }] },
+      cmd: { l: "🧭 غرفة القيادة الريادية", s: "4 محطات متسلسلة", c: "#f59e0b", stations: [
+        { n: "البوصلة والتحقق", views: [{ k: "s1ns", l: "0️⃣ مقياس النجاح والقيد", tab: "strat", sub: "northstar" }, { k: "s1id", l: "🪪 الهوية وOKRs", tab: "strat", sub: "identity" }, { k: "s1va", l: "🧪 التحقق والجدوى", tab: "strat", sub: "validate" }, { k: "s1co", l: "🧭 البوصلة والقيم", tab: "strat", sub: "compass" }] },
+        { n: "الهندسة المالية", views: [{ k: "s2fi", l: "💰 المحرك المالي", tab: "strat", sub: "finance" }, { k: "s2gr", l: "🔁 حلقة النمو", tab: "strat", sub: "growth" }] },
+        { n: "الحصن والحوكمة", views: [{ k: "s3cm", l: "🏰 القوى السبع وبورتر", tab: "strat", sub: "compete" }, { k: "s3pf", l: "🧩 TOWS وما قبل الوفاة", tab: "strat", sub: "portfolio" }, { k: "s3gv", l: "🏛️ الحوكمة والقانون", tab: "strat", sub: "govern" }, { k: "s3ct", l: "💼 العقود والمستخلص", tab: "strat", sub: "contract" }] },
+        { n: "التنفيذ والمخاطر", views: [{ k: "s4kb", l: "📋 كانبان وWIP", tab: "innovate", sub: "pm" }, { k: "s4rc", l: "👥 RACI وأصحاب المصلحة", tab: "pm", sub: "stake" }, { k: "s4fm", l: "🛡️ FMEA وأولوية AP", tab: "security" }, { k: "s4fo", l: "⏳ الأولويات والاستعجال", tab: "innovate", sub: "focus" }] }] },
+      lab: { l: "🔬 المختبر المعرفي والدراسات", s: "العمق والمراجع", c: "#38bdf8", views: [
+        { k: "phases", l: "🪜 المراحل السبع", tab: "lab", sub: "phases" }, { k: "gloss", l: "📖 قاموس 2026", tab: "lab", sub: "glossary" }, { k: "bp", l: "🗺️ مخطط الخدمة", tab: "lab", sub: "blueprint" },
+        { k: "refs", l: "📑 بنك الدراسات", tab: "academy", sub: "refs" }, { k: "concepts", l: "🧬 نظام المفاهيم", tab: "academy", sub: "concepts" }, { k: "cards", l: "🃏 بطاقات لايتنر", tab: "academy", sub: "cards" },
+        { k: "xray", l: "🩻 أشعة X", tab: "academy", sub: "xray" }, { k: "labs", l: "🔭 مختبر الاستيعاب", tab: "academy", sub: "labs" }, { k: "verify", l: "🧪 الاختبارات الآلية", tab: "academy", sub: "verify" },
+        { k: "turn", l: "🚑 محاكي الإنقاذ", tab: "pm", sub: "turn" }, { k: "academy", l: "🎓 الأكاديمية كاملة", tab: "academy", sub: "path" }, { k: "pmfull", l: "📐 إدارة المشروع", tab: "pm", sub: "constraints" },
+        { k: "inv", l: "💡 الابتكار والمقرر", tab: "innovate", sub: "map" }, { k: "mind", l: "🧠 الخريطة الذهنية", tab: "mindmap" }, { k: "l15", l: "⏱️ تعلّم في 15 دقيقة", tab: "learn15" }] }
+    };
+    const allViews = () => [...MODES.ops.views.map(v => ({ ...v, mode: "ops" })), ...MODES.cmd.stations.flatMap((s, i) => s.views.map(v => ({ ...v, mode: "cmd", st: i + 1 }))), ...MODES.lab.views.map(v => ({ ...v, mode: "lab" }))];
+    const modeViews = m => m === "cmd" ? MODES.cmd.stations.flatMap(s => s.views) : MODES[m].views;
+    const viewOk = v => tabAllowed(v.tab);
+    function applySub(v) {
+      if (!v.sub) return;
+      if (v.tab === "strat") state.stratSub = v.sub; else if (v.tab === "innovate") state.invSub = v.sub;
+      else if (v.tab === "pm") state.pmSub = v.sub; else if (v.tab === "academy") state.academySub = v.sub; else if (v.tab === "lab") state.labSub = v.sub;
+    }
+    function goView(key) {
+      const v = allViews().find(x => x.k === key); if (!v || !viewOk(v)) { showToast("🔒 غير متاح لدورك", "err"); return; }
+      state.mode = v.mode; state.modeView = v.k; if (v.st) state.cmdStation = v.st; applySub(v); switchTab(v.tab);
+    }
+    function goMode(m) { const v = (m === "cmd" ? MODES.cmd.stations[state.cmdStation - 1].views : MODES[m].views).find(viewOk) || modeViews(m).find(viewOk); if (v) goView(v.k); }
+    function goStation(n) { if (n < 1 || n > 4) return; state.cmdStation = n; const v = MODES.cmd.stations[n - 1].views.find(viewOk); if (v) goView(v.k); }
+    function subOf(tab) { return { strat: state.stratSub, innovate: state.invSub, pm: state.pmSub, academy: state.academySub, lab: state.labSub }[tab]; }
+    function syncMode() {
+      const cur = allViews().find(v => v.k === state.modeView);
+      if (cur && cur.tab === state.activeTab && (!cur.sub || cur.sub === subOf(cur.tab))) return;
+      const hit = allViews().filter(v => v.tab === state.activeTab);
+      const best = hit.find(v => v.mode === state.mode && (!v.sub || v.sub === subOf(v.tab))) || hit.find(v => !v.sub || v.sub === subOf(v.tab)) || hit.find(v => v.mode === state.mode) || hit[0];
+      if (best) { state.mode = best.mode; state.modeView = best.k; if (best.st) state.cmdStation = best.st; }
+    }
+    function renderModeNav() {
+      const el = document.getElementById("mode-nav"); if (!el) return;
+      if (effRole() === "resident") { el.innerHTML = ""; return; }
+      const modes = Object.keys(MODES).filter(m => modeViews(m).some(viewOk));
+      const top = `<div class="grid gap-1.5" style="grid-template-columns:repeat(${modes.length},minmax(0,1fr))">${modes.map(m => { const M = MODES[m], on = state.mode === m; return `<button onclick="goMode('${m}')" class="rounded-2xl border-2 px-2 py-2 text-right transition-all" style="border-color:${on ? M.c : "rgba(255,255,255,.1)"};background:${on ? M.c + "26" : "#111827"}"><div class="font-black text-xs sm:text-sm ${on ? "text-white" : "text-slate-300"}">${M.l}</div><div class="text-[10px] text-slate-400">${M.s}</div></button>`; }).join("")}</div>`;
+      let sub = "";
+      if (state.mode === "cmd") {
+        const S = MODES.cmd.stations, st = state.cmdStation;
+        sub = `<div class="flex items-center gap-1 mt-1.5"><button onclick="goStation(${st - 1})" class="px-2 py-1 rounded-lg border border-white/15 text-xs ${st === 1 ? "opacity-30" : ""}">→</button>${S.map((s, i) => `<button onclick="goStation(${i + 1})" class="flex-1 rounded-lg px-1 py-1 text-[10px] sm:text-[11px] font-black border ${st === i + 1 ? "border-amber-300 bg-amber-500/30 text-white" : i + 1 < st ? "border-emerald-400/40 text-emerald-200" : "border-white/10 text-slate-400"}">${i + 1}. ${s.n}</button>`).join("")}<button onclick="goStation(${st + 1})" class="px-2 py-1 rounded-lg border border-white/15 text-xs ${st === 4 ? "opacity-30" : ""}">←</button></div>
+          <div class="flex flex-wrap gap-1 mt-1">${S[st - 1].views.filter(viewOk).map(v => pill(v)).join("")}</div>`;
+      } else sub = `<div class="flex flex-wrap gap-1 mt-1.5">${MODES[state.mode].views.filter(viewOk).map(v => pill(v)).join("")}</div>`;
+      el.innerHTML = top + sub;
+    }
+    const pill = v => `<button onclick="goView('${v.k}')" class="px-2 py-1 rounded-lg border text-[11px] font-black ${state.modeView === v.k ? "border-sky-300 bg-sky-500/25 text-white" : "border-white/10 bg-[#111827] text-slate-300"}">${v.l}</button>`;
+
+    // ---------- 2. الشفافية التشغيلية (Buell & Norton 2011) ----------
+    const TR_STAGES = ["تم الاستلام", "وُجّه للفني", "جاري الإصلاح", "بانتظار تأكيدك"];
+    function transparencyStages(r) {
+      const v = r.status === REP_VERIFY || r.status === REP_FIXED;
+      const s3 = v || !!r.startedAt, s2 = s3 || !!r.assignedAt;
+      return [[TR_STAGES[0], true, r.ts], [TR_STAGES[1], s2, r.assignedAt], [TR_STAGES[2], s3, r.startedAt], [TR_STAGES[3], v, r.verifyAt]].map(([l, done, at]) => ({ l, done, at: at || 0 }));
+    }
+    function trBar(r) {
+      const S = transparencyStages(r), cur = S.filter(s => s.done).length;
+      return `<div class="flex gap-1">${S.map((s, i) => `<div class="flex-1 text-center"><div class="h-1.5 rounded-full ${s.done ? (i === cur - 1 ? "bg-sky-400 animate-pulse" : "bg-emerald-400") : "bg-slate-700"}"></div><div class="text-[9px] mt-0.5 ${s.done ? "text-slate-100 font-black" : "text-slate-500"}">${i + 1}. ${s.l}</div></div>`).join("")}</div>`;
+    }
+    function trAct(rid, step) {
+      const r = state.repairs.find(x => x.id === rid); if (!r) return;
+      if (step === "assign") { if (!can("field")) { showToast("🔒 التوجيه للمشرف", "err"); return; } r.assignedAt = Date.now(); logAudit("REPAIR_ASSIGNED", r.loc, `وُجّه للفني: ${r.item}`); }
+      if (step === "start") { if (!can("tech_fix")) { showToast("🔒 للفني والمشرف", "err"); return; } r.assignedAt = r.assignedAt || Date.now(); r.startedAt = Date.now(); logAudit("REPAIR_STARTED", r.loc, `بدأ الإصلاح: ${r.item}`); }
+      renderAll();
+    }
+    const _rm12 = recordMaint;
+    window.recordMaint = function (item, targetRoom = "") {
+      const n = state.repairs.length; _rm12(item, targetRoom);
+      if (state.repairs.length > n) { const r = state.repairs[state.repairs.length - 1]; r.byResident = !!window.__residentCtx; if (!r.byResident) r.assignedAt = r.ts; }
+    };
+    const _stv12 = sendToVerify;
+    window.sendToVerify = function (rid) { const r = state.repairs.find(x => x.id === rid); if (r && can("tech_fix")) { r.verifyAt = Date.now(); r.startedAt = r.startedAt || r.verifyAt; r.assignedAt = r.assignedAt || r.verifyAt; } return _stv12(rid); };
+
+    // ---------- 3. مفارقة استعادة الخدمة (McCollough & Bharadwaj 1992) ----------
+    function serviceRecovery() {
+      const sla = state.contract.slaH * 3600000;
+      const failed = state.repairs.filter(r => r.repeat > 1 || (r.fixedAt ? r.fixedAt - r.ts > sla : Date.now() - r.ts > sla));
+      const rec = failed.filter(r => r.status === REP_FIXED), pend = failed.filter(r => r.status !== REP_FIXED);
+      return { failed: failed.length, rec: rec.length, pend: pend.length, rate: failed.length ? Math.round(rec.length / failed.length * 100) : null };
+    }
+    function renderCxReview() {
+      const el = document.getElementById("cx-review-box"); if (!el) return;
+      const R = serviceRecovery(), open = state.repairs.filter(r => r.status === REP_OPEN || r.status === REP_VERIFY);
+      el.innerHTML = `
+        <div class="bg-[#111827] border border-sky-500/40 rounded-2xl p-3 space-y-2">
+          <div class="flex justify-between items-center"><h3 class="font-black text-sm text-sky-300">👁️ الشفافية التشغيلية: وش يشوف الساكن الآن (${open.length})</h3>${sciBtn("transparency")}</div>
+          ${open.map(r => `<div class="rounded-xl border border-white/10 bg-[#161f30] p-2 space-y-1.5"><div class="flex justify-between items-center gap-2 text-xs"><b class="text-white">${escHtml(r.loc)} • ${MAINT_EMOJI[r.item] || ""} ${escHtml(r.item)}${r.byResident ? ' <span class="text-[10px] text-amber-300">من الساكن</span>' : ""}</b><span class="flex gap-1 shrink-0">${!r.assignedAt && r.status === REP_OPEN ? `<button onclick="trAct('${r.id}','assign')" class="px-2 py-0.5 rounded-lg bg-sky-500 text-slate-950 font-black text-[10px]">📤 وجّه للفني</button>` : ""}${!r.startedAt && r.status === REP_OPEN ? `<button onclick="trAct('${r.id}','start')" class="px-2 py-0.5 rounded-lg bg-amber-500 text-slate-950 font-black text-[10px]">🔧 بدأ</button>` : ""}${r.status === REP_OPEN ? `<button onclick="sendToVerify('${r.id}')" class="px-2 py-0.5 rounded-lg bg-emerald-500 text-slate-950 font-black text-[10px]">✅ للتأكيد</button>` : ""}</span></div>${trBar(r)}</div>`).join("") || '<div class="text-xs text-emerald-300 text-center">لا بلاغات مفتوحة</div>'}
+          <div class="grid grid-cols-3 gap-1.5">${stat("بلاغات تعثّرت (تأخر/إعادة فتح)", R.failed, "text-amber-300")}${stat("استُعيدت بتأكيد الساكن 👍", R.rec, "text-emerald-300")}${stat("مؤشر استعادة الخدمة", R.rate === null ? "—" : R.rate + "%", R.rate >= 80 ? "text-emerald-300" : "text-rose-300", R.pend + " ما زالت معلقة")}</div>
+          <p class="text-[10px] text-slate-500">${refTag([62])} الاستعادة الممتازة بعد التعثر قد ترفع الرضا فوق مستوى «ما صار شي» — لكن التحليل التجميعي يبيّن أن أثرها على الولاء ضعيف، فالهدف منع التعثر لا افتعاله.</p>
+        </div>`;
+    }
+
+    // ---------- 4. بوابة الساكن (?room=304) + الذروة والنهاية ----------
+    const portalRoomNow = () => effRole() === "resident" ? PORTAL_ROOM : (state.portalRoom || PORTAL_ROOM || state.selRoom);
+    function asResident(fn) { const b = window.__rbacBypass; window.__rbacBypass = true; window.__residentCtx = true; try { return fn(); } finally { window.__rbacBypass = b; window.__residentCtx = false; } }
+    function portalReport(item) {
+      const rm = portalRoomNow(); if (!isValidRoom(rm)) { showToast("⚠️ رقم غرفة غير صالح", "warn"); return; }
+      const n = state.repairs.length; asResident(() => recordMaint(item, rm));
+      state.portalStep = ""; state.portalPeak = state.repairs.length > n ? { k: "report", item } : { k: "dup", item }; renderAll();
+    }
+    function portalHeater(confirmed) {
+      const rm = portalRoomNow(); if (!isValidRoom(rm)) return;
+      if (!confirmed) { state.portalStep = "heater"; renderAll(); return; }
+      // حماية: الساكن لا يستطيع مسح مخالفة سجلها المشرف — تأكيده يُسجَّل «ادعاءً» يراجعه المشرف
+      const viol = state.followups.find(x => x.room_code === rm && x.state !== ST_COOKING && x.state !== ST_CLEAN && REPLACEABLE_STATES.has(x.state));
+      let claim = false;
+      asResident(() => {
+        let f = state.followups.find(x => x.room_code === rm && x.state === ST_COOKING);
+        if (!f && viol) { claim = true; logAudit("RESIDENT_HEATER_CLAIM", viol.loc, "الساكن يؤكد تسليم السخان — يراجعه المشرف (لا يُمسح أي سجل)", `الساكن (?room=${rm})`); return; }
+        if (!f) { recordDaily("تنزيل سخان", "سخان (ينزّله في السبت)", rm); f = state.followups.find(x => x.room_code === rm && x.state === ST_COOKING); }
+        if (f) markHeaterInBasket(f.id, `الساكن (?room=${rm}&basket=1)`);
+      });
+      state.portalStep = ""; state.portalPeak = { k: claim ? "claim" : "heater" }; renderAll();
+    }
+    function portalVerify(rid, ok) { residentVerifyAction(rid, ok); state.portalPeak = ok ? { k: "fixed" } : { k: "reopen" }; renderAll(); }
+    function peakCard() {
+      const P = state.portalPeak; if (!P) return "";
+      const rm = portalRoomNow(), fc = String(rm)[0], d = floorStreak(fc), nxt = [7, 14, 30].find(x => x > d), F = FLOORS[fc] || { name: "" };
+      const T = { heater: ["🌟 بطل! تعاونك موثّق", `حطيت السخان بنفسك بدون أي مخالفة — هذا يحفظ لك ولدورك سجل نظيف.`], fixed: ["💚 شكراً لتأكيدك!", "تأكيدك هو اللي يقفل البلاغ رسمياً — صوتك هو معيار الجودة هنا."], report: ["✅ وصل بلاغك", "سجلنا العطل، وغرفتك محمية بدرع العدالة: ما تنكتب عليها أي مخالفة لين ينصلح."], dup: ["ℹ️ بلاغك موجود مسبقاً", "العطل هذا مسجل ويتابع — تقدر تشوف مرحلته تحت."], reopen: ["🔁 فتحنا البلاغ من جديد", "آسفين إن الإصلاح ما كان كامل — رجع البلاغ للفني بأولوية."], claim: ["🙏 وصل تأكيدك", "شكراً لتعاونك! المشرف بيطّلع على السبت ويحدّث حالة غرفتك."] }[P.k];
+      return `<div class="rounded-2xl border-2 border-emerald-400 bg-gradient-to-br from-emerald-900/60 to-[#0b1220] p-3 space-y-1.5 text-center"><div class="text-lg font-black text-emerald-200">${T[0]}</div><div class="text-xs text-emerald-50">${T[1]}</div>${["heater", "fixed"].includes(P.k) ? `<div class="rounded-xl bg-black/30 p-2"><div class="text-[11px] text-slate-300">🔥 سلسلة ${F.name} بدون مخالفة</div><div class="text-2xl font-black text-white">${d} يوم</div><div class="w-full bg-slate-800 rounded-full h-1.5"><div class="bg-orange-400 h-1.5 rounded-full" style="width:${Math.min(100, Math.round(d / 30 * 100))}%"></div></div><div class="text-[10px] text-orange-200 mt-0.5">${nxt ? `باقي ${nxt - d} يوم للشارة التالية — أنت جزء منها 💪` : "🏆 دوركم وصل الذهبية"}</div></div>` : ""}<button onclick="state.portalPeak=null; renderAll();" class="text-[11px] text-slate-300 underline">تمام</button><div class="text-[9px] text-slate-500">${refTag([66, 64])}</div></div>`;
+    }
+    function renderPortal() {
+      const el = document.getElementById("portal-body"); if (!el) return;
+      const rm = portalRoomNow(), valid = isValidRoom(rm), isRes = effRole() === "resident";
+      const mine = state.repairs.filter(r => r.room_code === rm && (r.status === REP_OPEN || r.status === REP_VERIFY));
+      const toVerify = mine.filter(r => r.status === REP_VERIFY);
+      el.innerHTML = `
+        ${isRes ? "" : `<div class="bg-[#111827] border border-white/10 rounded-2xl p-2 flex flex-wrap gap-2 items-center text-[11px] text-slate-300">🧪 محاكاة مسح ملصق NFC لغرفة: <input value="${escHtml(state.portalRoom || "")}" placeholder="${escHtml(PORTAL_ROOM || state.selRoom)}" maxlength="3" onchange="state.portalRoom=normalizeDigits(this.value).replace(/\\D/g,'').slice(0,3); state.portalPeak=null; renderAll();" class="w-16 bg-[#161f30] border border-white/15 rounded-lg px-1.5 py-1 text-white text-center font-black"><span class="text-slate-500">الرابط الحقيقي للملصق: <b dir="ltr">?room=${escHtml(rm)}</b></span>${sciBtn("heater")}</div>`}
+        <div class="bg-[#111827] border-2 border-emerald-400/50 rounded-3xl p-4 space-y-3 max-w-md mx-auto">
+          <div class="text-center"><div class="text-[11px] text-slate-400">هلا فيك يا راعي غرفة</div><div class="text-4xl font-black text-white">${valid ? escHtml(rm) : "؟"}</div><div class="text-[11px] text-slate-400">${valid ? FLOORS[rm[0]].name + " • " + FLOORS[rm[0]].urdu : "امسح الملصق اللي على باب غرفتك"}</div></div>
+          ${peakCard()}
+          ${valid ? `
+          ${state.portalStep === "report" ? `<div class="grid grid-cols-1 gap-2">${Object.keys(MAINT_EMOJI).map(it => `<button onclick="portalReport('${it}')" class="py-3 rounded-2xl bg-[#161f30] border border-white/15 text-white font-black text-sm">${MAINT_EMOJI[it]} ${escHtml(it)}</button>`).join("")}<button onclick="state.portalStep=''; renderAll();" class="text-[11px] text-slate-400">رجوع</button></div>`
+            : state.portalStep === "heater" ? `<div class="rounded-2xl border border-amber-400 bg-amber-500/10 p-3 text-center space-y-2"><div class="text-sm font-black text-amber-100">تأكيد: حطيت سخانك في سبت المُسلّم الآن؟</div><div class="grid grid-cols-2 gap-2"><button onclick="portalHeater(true)" class="py-3 rounded-2xl bg-emerald-500 text-slate-950 font-black">✅ إيه حطيته</button><button onclick="state.portalStep=''; renderAll();" class="py-3 rounded-2xl bg-slate-700 text-white font-black">❌ لا</button></div></div>`
+            : `<div class="grid grid-cols-1 gap-2">
+                <button onclick="state.portalStep='report'; state.portalPeak=null; renderAll();" class="py-4 rounded-2xl bg-sky-500 text-slate-950 font-black text-base">🛠️ أبلّغ عن عطل</button>
+                <button onclick="portalHeater(false)" class="py-4 rounded-2xl bg-amber-500 text-slate-950 font-black text-base">🔥 حطيت السخان بالسبت</button>
+                <button onclick="document.getElementById('pv-list') && document.getElementById('pv-list').scrollIntoView({behavior:'smooth'})" class="py-4 rounded-2xl ${toVerify.length ? "bg-emerald-500 text-slate-950" : "bg-slate-700 text-slate-300"} font-black text-base">👍 أأكد الإصلاح ${toVerify.length ? "(" + toVerify.length + ")" : ""}</button></div>`}
+          ${mine.length ? `<div id="pv-list" class="space-y-2">${mine.map(r => `<div class="rounded-2xl border border-white/10 bg-[#161f30] p-2.5 space-y-2"><div class="text-xs font-black text-white">${MAINT_EMOJI[r.item] || ""} ${escHtml(r.item)} <span class="text-slate-500 font-bold">• ${escHtml(MAINT_URDU[r.item] || "")}</span></div>${trBar(r)}${r.status === REP_VERIFY ? `<div class="grid grid-cols-2 gap-1.5"><button onclick="portalVerify('${r.id}', true)" class="py-2 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">👍 ضبط 100%</button><button onclick="portalVerify('${r.id}', false)" class="py-2 rounded-xl bg-rose-500/30 text-rose-100 font-black text-xs">👎 لسا خربان</button></div>` : ""}</div>`).join("")}</div>` : ""}` : ""}
+          <div class="text-[9px] text-slate-500 text-center">🔐 لا نحفظ اسمك ولا جوالك — رقم الغرفة فقط.</div>
+        </div>
+        ${isRes ? "" : `<p class="text-[10px] text-slate-500 text-center">⚠️ البيانات الآن داخل جهاز كل شخص؛ لكي يرى المشرف بلاغ الساكن من جواله الخاص يجب تفعيل المزامنة السحابية (الابتكار ← الأدوار والسحابة).</p>`}`;
+    }
+
+    // ---------- 5. مَقسوم في القمرة: هدف 3/4 + السعر المعتمد + مشاركة واتساب ----------
+    const _ap12 = applySeatPrice;
+    window.applySeatPrice = function (P) { const b = state.maqsoom.seatPrice; _ap12(P); if (state.maqsoom.seatPrice === P && b !== P) { state.maqsoom.priceApprovedAt = Date.now(); renderAll(); } };
+    function maqShareUrl() {
+      const m = state.maqsoom, left = m.capacity - m.seats.length, base = APP_HOST ? `https://${APP_HOST}/?maq=1` : "";
+      const txt = `🧴 ${m.title}\nأصلي بـ ${m.seatPrice} ريال بدل ${m.retailPrice} 🔥\nباقي ${left} ${left === 1 ? "مقعد" : "مقاعد"} ويكتمل الخصم — الدفع بعد اكتمال السلة فقط ✅${base ? "\nاحجز: " + base : ""}`;
+      return "https://wa.me/?text=" + encodeURIComponent(txt);
+    }
+    function renderMaqOps() {
+      const el = document.getElementById("maq-ops-box"); if (!el) return;
+      const m = state.maqsoom, n = m.seats.length, left = m.capacity - n, sp = suggestPrice(), approved = m.seatPrice === sp || !!m.priceApprovedAt;
+      el.innerHTML = `
+        <div class="bg-[#111827] border border-pink-400/50 rounded-2xl p-2.5 space-y-2">
+          <div class="flex justify-between items-center text-xs"><b class="text-pink-200">🎯 ${n}/${m.capacity} مقاعد — ${left > 0 ? `باقي ${left} ويكتمل الخصم` : "اكتملت السلة 🎉"}</b>${sciBtn("liquidity")}</div>
+          <div class="flex gap-1">${Array.from({ length: m.capacity }, (_, i) => `<div class="flex-1 h-3 rounded-full ${i < n ? (m.seats[i] && m.seats[i].paid ? "bg-emerald-400" : "bg-amber-400") : "bg-slate-700"}"></div>`).join("")}</div>
+          <div class="flex justify-between items-center text-[11px]"><span class="text-slate-300">السعر: <b class="text-emerald-300 text-sm">${m.seatPrice} ريال</b> <s class="text-slate-500">${m.retailPrice}</s></span><span class="${approved ? "text-emerald-300" : "text-amber-300"} font-black">${approved ? "✅ معتمد من غرفة القيادة" : `⚠️ غير معتمد (العادل ${isFinite(sp) ? sp : "؟"})`}</span></div>
+          ${m.seats.length ? `<div class="flex flex-wrap gap-1">${m.seats.map(s => `<span class="text-[10px] rounded-lg px-1.5 py-0.5 ${s.paid ? "bg-emerald-500/20 text-emerald-200" : "bg-amber-500/20 text-amber-200"}">${s.paid ? "✅" : "⏳"} ${escHtml(s.name.split(" ")[0])} • <span dir="ltr">****${escHtml(s.phone4)}</span></span>`).join("")}</div>` : ""}
+          ${left > 0 && !m.closed ? `<a href="${maqShareUrl()}" target="_blank" rel="noopener" onclick="logAudit('MAQ_SHARE','مَقسوم','مشاركة رابط السلة')" class="block text-center py-2 rounded-xl bg-[#25D366] text-slate-950 font-black text-xs">📲 شارك السلة في واتساب (كل مشاركة = فرصة لإكمال ${left})</a>` : ""}
+          <div class="text-[9px] text-slate-500">${refTag([28, 53])} تأثير قرب الهدف + حلقة النمو. ${APP_HOST ? "" : "الرابط يُضاف تلقائياً عند التشغيل على Streamlit."}</div>
+        </div>`;
+    }
+
+    // ---------- 6. المرحلة 0: مقياس النجاح الواحد والقيد الحاكم ----------
+    const median = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), h = Math.floor(s.length / 2); return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; };
+    function nsmValues() {
+      const fx = state.repairs.filter(r => r.status === REP_FIXED && r.fixedAt), ok48 = fx.filter(r => r.fixedAt - r.ts <= state.contract.slaH * 3600000).length;
+      const wk = state.maqStats.closes.filter(c => Date.now() - c.ts <= 7 * DAY).length, med = median(state.strat.nsm.entryMs);
+      return { sakan: fx.length ? Math.round(ok48 / fx.length * 100) : null, sakanN: fx.length, maq: wk, med };
+    }
+    function renderNorthStar() {
+      const N = state.strat.nsm, V = nsmValues();
+      const cons = [["⏱️ زمن الإملاء السريع (الوسيط) أقل من 5 ثوانٍ", V.med === null ? null : V.med < 5000, V.med === null ? "قِس: اكتب أمراً في الجولة" : (V.med / 1000).toFixed(1) + " ث"], ["💸 تكلفة تقنية شهرية = 0 ريال", true, "Streamlit مجاني"], ["🔐 لا نحفظ من الساكن إلا رقم غرفته وآخر 4 أرقام للمشتري", state.maqsoom.seats.every(s => /^\d{4}$/.test(s.phone4)), "يفحصه النظام"], ["🧍 لا يتوقف التشغيل إذا غاب المشرف", SERVER_ROLE !== "owner" || !!state.rolePreview ? true : null, "فعّل أدوار الفريق"]];
+      return card("0️⃣ المرحلة صفر: رقم واحد يحكم كل قرار + القيود اللي ما نكسرها", "#f59e0b", `
+        <p class="text-[11px] text-slate-300 leading-relaxed">قبل أي ميزة: وش الرقم الواحد اللي إذا تحسّن فكل شي تحسّن؟ (North Star Metric). وأي ميزة تخالف قيداً حاكماً تُرفض مهما كانت جميلة.</p>
+        <div class="grid grid-cols-2 gap-1.5">${[["sakan", "🏢 السكن", "% بلاغات أُغلقت بتأكيد الساكن خلال 48 ساعة", V.sakan === null ? "—" : V.sakan + "%", V.sakanN + " بلاغ مغلق"], ["maq", "🧴 مَقسوم", "سلال مغلقة ومدفوعة هذا الأسبوع", V.maq, "من السجل الفعلي"]].map(([k, n, d, v, s]) => `<button onclick="state.strat.nsm.proj='${k}'; renderAll();" class="text-right rounded-2xl border-2 p-2 ${N.proj === k ? "border-amber-300 bg-amber-500/15" : "border-white/10 bg-[#161f30]"}"><div class="text-xs font-black text-white">${n}</div><div class="text-[10px] text-slate-400">${d}</div><div class="text-2xl font-black text-amber-200">${v}</div><div class="text-[9px] text-slate-500">${s}</div></button>`).join("")}</div>
+        <div class="text-xs font-black text-slate-200">🚧 القيود الحاكمة (فحص حي):</div>
+        ${cons.map(([n, ok, note]) => `<div class="flex justify-between items-center rounded-xl bg-[#161f30] p-1.5 text-[11px]"><span class="text-slate-200">${ok === null ? "⏳" : ok ? "✅" : "❌"} ${n}</span><span class="text-slate-500">${note}</span></div>`).join("")}
+        <p class="text-[10px] text-slate-500">زمن الإملاء يُقاس آلياً من أول حرف تكتبه في خانة الإملاء حتى تنفيذ الأمر (آخر 20 قياساً).</p>`);
+    }
+
+    // ---------- 7. تأثير الاستعجال المجرد (Zhu et al. 2018) ----------
+    function urgencyCheck() {
+      const F = state.focus, h = F.tasks.filter(t => !t.done && t.u && !t.i).reduce((a, t) => a + t.h, 0), pct = F.weekly > 0 ? h / F.weekly * 100 : 0;
+      return { h, pct: Math.round(pct), alert: pct > 25 };
+    }
+    function urgencyCard() {
+      const U = urgencyCheck();
+      return `<div class="rounded-2xl border-2 ${U.alert ? "border-rose-400 bg-rose-500/10" : "border-emerald-400/40 bg-emerald-500/5"} p-2.5 space-y-1"><div class="flex justify-between items-center"><b class="text-xs ${U.alert ? "text-rose-200" : "text-emerald-200"}">${U.alert ? "🚨 فخ الاستعجال المجرد" : "✅ وقتك محمي من الاستعجال"}: ${U.h} ساعة «عاجل غير مهم» = ${U.pct}% من أسبوعك (الحد 25%)</b>${sciBtn("priority")}</div><div class="w-full bg-slate-800 rounded-full h-1.5"><div class="h-1.5 rounded-full ${U.alert ? "bg-rose-400" : "bg-emerald-400"}" style="width:${Math.min(100, U.pct * 2)}%"></div></div>${U.alert ? `<div class="text-[11px] text-rose-100">فوّض هذي المهام للمشرف المساعد أو الفني — الدماغ يختار العاجل حتى لو كان أقل قيمة ${refTag([32])}.</div>` : ""}</div>`;
+    }
+
+    // ---------- 8. الدليل العلمي السياقي (Modal) ----------
+    const SCIENCE = {
+      shield: { t: "🛡️ درع العدالة (Poka-Yoke)", rule: "لا تُسجَّل مخالفة على غرفة فيها عطل مفتوح — الخطأ يُمنع من المصدر بدل اكتشافه بعدين.", live: () => { const prot = new Set(state.repairs.filter(r => r.status === REP_OPEN).map(r => r.room_code)).size; return `${prot} غرفة محمية الآن • ${state.auditLog.filter(a => a.action === "SHIELD_BLOCKED").length} مخالفة ظالمة مُنعت في السجل`; }, refs: [65, 18], q: ["Poka-Yoke يعني:", ["منع الخطأ من الحدوث بتصميم العملية", "معاقبة من يخطئ بعد وقوع الخطأ"], 0] },
+      heater: { t: "📥 سبت المُسلّم", rule: "أعطِ الساكن طريقاً كريماً ليصحح بنفسه بدل الأمر والعقوبة؛ المشاركة الذاتية ترفع قيمة النظام عنده.", live: () => `${state.followups.filter(f => f.state === ST_BASKET).length} سخان سُلّم طوعاً • ${state.followups.filter(f => f.state === ST_COOKING).length} بانتظار السبت`, refs: [63, 64], q: ["ليش نتجنب الأوامر الحادة مع الساكن؟", ["لأنها تولّد «مقاومة نفسية» تدفعه للعناد", "لأنها تأخذ وقتاً أطول في الكتابة"], 0] },
+      vanish: { t: "✨ الشبكة المتبخرة", rule: "الغرفة اللي انتهت تختفي من الشاشة؛ عينك ما تشوف إلا المتبقي فيقل الحمل المعرفي والسهو.", live: () => { const k = computeKpis(); return `فُحصت ${k.checkedCount}/90 غرفة (${k.cov}%) • المتبقي على الشاشة ${90 - k.checkedCount}`; }, refs: [14], q: ["الشبكة المتبخرة تقلل:", ["الحمل المعرفي واحتمال تكرار الفحص", "عدد الغرف في المبنى"], 0] },
+      transparency: { t: "👁️ الشفافية التشغيلية", rule: "إظهار مراحل العمل للعميل (استلام ← توجيه ← إصلاح ← تأكيد) يرفع قيمة الخدمة المدركة ويقلل التكرار والقلق.", live: () => { const o = state.repairs.filter(r => r.status === REP_OPEN || r.status === REP_VERIFY); const c = [0, 0, 0, 0]; o.forEach(r => c[transparencyStages(r).filter(s => s.done).length - 1]++); return `${o.length} بلاغ مفتوح: ${TR_STAGES.map((s, i) => s + " " + c[i]).join(" • ")}`; }, refs: [60, 61], q: ["حسب Buell & Norton، إظهار الجهد المبذول للعميل:", ["يرفع القيمة المدركة حتى لو طال الانتظار قليلاً", "يقلل الثقة لأنه يكشف التفاصيل"], 0] },
+      pareto: { t: "📊 باريتو الوقائي", rule: "عطلان أو أكثر من نفس النوع في نفس الدور = بؤرة؛ عالج السبب الجذري للدور قبل الغرفة الثالثة.", live: () => { const p = getPredictiveAlert(); return p ? `🚨 ${p.title}` : "لا توجد بؤرة حالياً ✅"; }, refs: [65], q: ["متى نتحرك وقائياً على مستوى الدور؟", ["عند تكرار العطل نفسه مرتين أو أكثر في نفس الدور", "بعد ما تتعطل كل غرف الدور"], 0] },
+      liquidity: { t: "💧 حارس السيولة", rule: "لا شراء من المورد قبل أن يغطي الكاش المحصّل التزامك كاملاً (نسبة السيولة ≥ 1) — الحجز غير المدفوع ورق لا كاش.", live: () => { const m = state.maqsoom, p = m.seats.filter(s => s.paid).reduce((a, s) => a + s.amount, 0); return `محصّل ${p} من ${m.bundleCost} ريال (نسبة ${(p / m.bundleCost).toFixed(2)}) • معلّق ${m.seats.filter(s => !s.paid).reduce((a, s) => a + s.amount, 0)} ريال`; }, refs: [50, 41], q: ["دورة التحويل النقدي السالبة تعني:", ["تحصّل من العميل قبل ما تدفع للمورد", "تدفع للمورد قبل ما تبيع"], 0] },
+      priority: { t: "⏳ مصفوفة الأولويات", rule: "صنّف كل مهمة: عاجل × مهم. «العاجل غير المهم» يُفوَّض، وإذا تجاوز 25% من أسبوعك فأنت في فخ الاستعجال.", live: () => { const U = urgencyCheck(); return `${U.h} ساعة عاجلة غير مهمة = ${U.pct}% من ${state.focus.weekly} ساعة${U.alert ? " 🚨" : ""}`; }, refs: [32, 30], q: ["تأثير الاستعجال المجرد يعني أن الناس:", ["يختارون المهمة العاجلة حتى لو كان عائدها أقل", "يؤجلون كل المهام العاجلة"], 0] },
+      streak: { t: "🔥 سلسلة التزام الدور", rule: "اعرض السلوك الجيد الشائع (أيام بلا مخالفة) لا السيئ، وعلى مستوى الدور لا الفرد — بلا تشهير.", live: () => { const r = Object.keys(FLOORS).map(fc => [FLOORS[fc].name, floorStreak(fc)]).sort((a, b) => b[1] - a[1])[0]; return `المتصدر: ${r[0]} ${r[1]} يوم`; }, refs: [25, 26, 28], q: ["ليش ما نقول «أغلب الطلاب يخالفون»؟", ["لأنها تطبّع المخالفة وقد تزيدها", "لأنها رسالة طويلة"], 0] }
+    };
+    const sciBtn = k => `<button onclick="openScienceModal('${k}')" class="shrink-0 px-1.5 py-0.5 rounded-lg border border-sky-400/50 bg-sky-500/10 text-sky-200 text-[10px] font-black">🔬 الدليل العلمي</button>`;
+    function openScienceModal(key) { if (!SCIENCE[key]) return; state.sciOpen = key; state.sciAns = null; renderScienceModal(); }
+    function closeScienceModal() { state.sciOpen = ""; renderScienceModal(); }
+    function sciAnswer(i) {
+      const k = state.sciOpen, S = SCIENCE[k]; if (!S || state.sciAns !== null) return;
+      state.sciAns = i;
+      if (i === S.q[2] && !state.sciDone[k]) { state.sciDone[k] = true; state.sciXp = (state.sciXp || 0) + 15; logAudit("SCI_RECALL", S.t, "+15 XP استرجاع نشط"); showToast("🧠 +15 XP — استرجاع صحيح"); }
+      renderScienceModal(); renderAll();
+    }
+    function renderScienceModal() {
+      const el = document.getElementById("sci-modal"); if (!el) return;
+      const S = SCIENCE[state.sciOpen]; if (!S) { el.classList.add("hidden"); el.innerHTML = ""; return; }
+      const refs = S.refs.map(id => REFS.find(r => r.id === id)).filter(Boolean), a = state.sciAns;
+      el.classList.remove("hidden");
+      el.innerHTML = `<div class="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-2" onclick="if(event.target===this) closeScienceModal()"><div class="w-full max-w-lg bg-[#0f172a] border border-sky-400/50 rounded-3xl p-4 space-y-2.5 max-h-[90vh] overflow-y-auto custom-scroll">
+        <div class="flex justify-between items-center"><h3 class="font-black text-sm text-sky-200">🔬 ${S.t}</h3><button onclick="closeScienceModal()" class="text-slate-400 text-lg">✖</button></div>
+        <div class="rounded-xl bg-[#161f30] p-2"><div class="text-[10px] text-slate-400">1. القاعدة العملية</div><div class="text-xs font-black text-white">${S.rule}</div></div>
+        <div class="rounded-xl bg-[#161f30] p-2"><div class="text-[10px] text-slate-400">2. عندك الآن (أرقام حية)</div><div class="text-xs font-black text-emerald-200">${escHtml(S.live())}</div></div>
+        <div class="rounded-xl bg-[#161f30] p-2 space-y-1"><div class="text-[10px] text-slate-400">3. الدليل العلمي</div>${refs.map(r => `<div class="text-[11px] text-slate-200">${evTag(r.ev)} ${escHtml(r.a)} — <i>${escHtml(r.t)}</i>. ${escHtml(r.v)}<div class="text-[10px] text-slate-500">${escHtml(r.note || "")}</div></div>`).join("")}</div>
+        <div class="rounded-xl bg-[#161f30] p-2 space-y-1.5"><div class="text-[10px] text-slate-400">4. استرجاع نشط ${state.sciDone[state.sciOpen] ? "(✅ أخذت الـ XP)" : "(+15 XP)"}</div><div class="text-xs font-black text-white">${S.q[0]}</div>${S.q[1].map((o, i) => `<button onclick="sciAnswer(${i})" class="block w-full text-right rounded-lg border px-2 py-1.5 text-[11px] ${a === null ? "border-white/15 text-slate-200" : i === S.q[2] ? "border-emerald-400 bg-emerald-500/15 text-emerald-100" : a === i ? "border-rose-400 bg-rose-500/15 text-rose-100" : "border-white/10 text-slate-500"}">${o}</button>`).join("")}${a !== null ? `<div class="text-[11px] font-black ${a === S.q[2] ? "text-emerald-300" : "text-rose-300"}">${a === S.q[2] ? "✅ صح" : "❌ لا — الجواب الصحيح بالأخضر"}</div>` : ""}</div>
+      </div></div>`;
+    }
+    const _kpi12 = computeKpis;
+    window.computeKpis = function () { const k = _kpi12(); k.xp += state.sciXp || 0; return k; };
+
+    // ---------- 9. المختبر: المراحل السبع + القاموس + مخطط الخدمة ----------
+    const PHASES = [
+      ["0", "مقياس النجاح الواحد والقيد الحاكم", "حدد الرقم الحاكم والقيود قبل أي ميزة", "North Star + Constraints", "s1ns"],
+      ["1", "الملاحظة والتعاطف", "ارسم رحلة الساكن والمشتري: وش يشوف؟ وش يقلقه؟ (مخطط الخدمة + JTBD)", "Service Blueprint • JTBD", "bp"],
+      ["2", "الفرضية القابلة للقياس", "«على الأقل X% من Y سيفعلون Z»", "XYZ • Strategy-as-Hypothesis", "s1va"],
+      ["3", "التجربة المصغرة بالسلوك الفعلي", "اختبر على دور واحد أو سلة واحدة قبل التعميم — الريال والفعل لا الرأي", "Pretotyping • Skin in the Game", "s1va"],
+      ["4", "القياس الحتمي", "معادلات مختبرة: الهامش، التعادل، SLA، التغطية", "Unit Economics • KPIs", "s2fi"],
+      ["5", "الحماية والحوكمة", "حوّل كل قيمة لقاعدة لا تُكسر، وقلّل البيانات، ووزّع الصلاحيات", "Deterministic Guardrails • PDPL • RBAC", "s3gv"],
+      ["6", "الحلقة المغلقة والتوسع", "لا يُغلق شي إلا بتأكيد صاحبه، والتعلم يرجع للمرحلة 0", "Closed-Loop Quality • OKRs", "verify"]
+    ];
+    const GLOSSARY = [
+      ["Zero-Friction CX", "تجربة بلا احتكاك", "كل خطوة زائدة يدفعها المستخدم من صبره؛ الهدف أقل عدد ضغطات ممكن.", "بوابة الساكن: مسح الملصق ← 3 أزرار بلا تسجيل دخول", "portal"],
+      ["Skin in the Game", "الالتزام الفعلي", "قِس ما يدفعه الناس أو يفعلونه، لا ما يقولونه.", "مَقسوم: لا شراء قبل 4/4 مدفوعة", "maq"],
+      ["Deterministic Guardrails", "القواعد الحتمية", "قاعدة برمجية لا يمكن تجاوزها مهما كان المزاج أو الضغط.", "درع العدالة • بوابة المورد • حارس السيولة", "verify"],
+      ["Service Blueprint", "مخطط الخدمة", "خريطة تفصل ما يراه العميل عما يحدث في الكواليس بخط الرؤية.", "مخطط الساكن ↔ الفني", "bp"],
+      ["Closed-Loop Quality", "الجودة بالحلقة المغلقة", "العمل لا يُغلق عند من نفّذه بل عند من استفاد منه.", "?verify=1: الساكن يغلق البلاغ", "review"],
+      ["Unit Economics", "اقتصاديات الوحدة", "ربح أو خسارة الوحدة الواحدة (المقعد) بعد كل التكاليف المتغيرة.", "المحرك المالي: هامش المساهمة/مقعد", "s2fi"],
+      ["Negative Cash Conversion Cycle", "دورة التحويل النقدي السالبة", "تحصّل قبل أن تدفع؛ رأس المال العامل المطلوب = صفر.", "قفل 4/4 مدفوعة قبل الشراء", "s2fi"],
+      ["Data Minimization", "تقليل البيانات", "لا تجمع إلا ما يلزم للغرض المعلن.", "آخر 4 أرقام فقط • رقم الغرفة فقط في البوابة", "s3gv"],
+      ["Operational Transparency", "الشفافية التشغيلية", "إظهار مراحل العمل للعميل يرفع القيمة المدركة.", "شريط المراحل الأربع", "portal"],
+      ["Peak-End Rule", "قاعدة الذروة والنهاية", "يتذكر الناس التجربة بأشد لحظاتها وبنهايتها، لا بمتوسطها.", "بطاقة الشكر الخضراء بعد التسليم أو التأكيد", "portal"],
+      ["Poka-Yoke", "منع الخطأ من المصدر", "صمّم العملية بحيث يستحيل الخطأ بدل مراقبته.", "درع العدالة", "rooms"],
+      ["Service Recovery Paradox", "مفارقة استعادة الخدمة", "الاستعادة الممتازة بعد التعثر قد ترفع الرضا — لكن لا تبني عليها.", "مؤشر الاستعادة في المراجعة", "review"],
+      ["Mere Urgency Effect", "تأثير الاستعجال المجرد", "الميل لاختيار العاجل ولو كان أقل قيمة.", "تنبيه 25% في المحطة 4", "s4fo"],
+      ["North Star Metric", "مقياس النجاح الواحد", "رقم واحد يعكس القيمة الحقيقية للمستفيد ويحكم القرارات.", "المرحلة 0", "s1ns"]
+    ];
+    const BP = {
+      lanes: [["evidence", "الدليل المادي", "#a78bfa"], ["customer", "أفعال الساكن", "#34d399"], ["front", "الواجهة (يراها الساكن)", "#38bdf8"], ["back", "الكواليس (الفني والمشرف)", "#f59e0b"], ["support", "العمليات الداعمة (النظام)", "#94a3b8"]],
+      steps: [
+        ["ملصق NFC على الباب", "يمسح الملصق", "صفحة غرفته ?room=", "—", "التحقق من رقم الغرفة"],
+        ["—", "يختار «أبلّغ عن عطل»", "«وصل بلاغك» + درع العدالة", "يظهر البلاغ في المراجعة", "recordMaint + سجل التدقيق + رقم الأصل"],
+        ["—", "يتابع المرحلة", "شريط المراحل الأربع", "📤 توجيه + سطر أوردو للفني", "عداد SLA 48 ساعة"],
+        ["الجهاز المُصلح", "ينتظر", "«جاري الإصلاح»", "🔧 الفني يصلح", "سجل الضمان والاستبدال"],
+        ["—", "👍 يؤكد أو 👎 يرفض", "بطاقة الشكر + سلسلة الدور", "إغلاق أو إعادة فتح بأولوية", "حسميات المقاول + مؤشر الاستعادة"]
+      ],
+      info: {
+        visibility: ["خط الرؤية (Line of Visibility)", "كل ما فوقه يراه الساكن، وكل ما تحته كواليس. خطأ التصميم الشائع: إخفاء المراحل كلها تحت الخط فيظن الساكن أن لا أحد يعمل — فيكرر البلاغ.", () => `${state.repairs.filter(r => r.status === REP_OPEN || r.status === REP_VERIFY).length} بلاغ مفتوح ظاهرة مراحله للساكن الآن`],
+        interaction: ["خط التفاعل", "الحد بين أفعال الساكن وما تقدمه الواجهة. كل عبور له = احتكاك محتمل؛ لذلك 3 أزرار فقط.", () => `${state.auditLog.filter(a => /الساكن/.test(a.actor || "")).length} تفاعل للساكن في السجل`],
+        internal: ["خط التفاعل الداخلي", "الحد بين الكواليس البشرية والنظام. هنا تعيش القواعد الحتمية (SLA، الضمان، الحسميات).", () => `${contractCalc().rows.length} بلاغ متجاوز للمهلة هذا الشهر`]
+      }
+    };
+    function renderBlueprint() {
+      const W = 760, colW = 130, x0 = 120, laneH = 62, y0 = 10, info = BP.info[state.bpSel] || BP.info.visibility;
+      const lineY = { interaction: y0 + laneH * 2, visibility: y0 + laneH * 3, internal: y0 + laneH * 4 };
+      const lane = BP.lanes.map(([k, n, c], i) => `<rect x="0" y="${y0 + i * laneH}" width="${W}" height="${laneH}" fill="${c}10"/><text x="${W - 6}" y="${y0 + i * laneH + laneH / 2 + 4}" text-anchor="end" font-size="11" font-weight="800" fill="${c}">${n}</text>`).join("");
+      const cells = BP.steps.map((st, j) => st.map((t, i) => t === "—" ? "" : `<g><rect x="${x0 + (4 - j) * colW - colW + 8}" y="${y0 + i * laneH + 8}" width="${colW - 14}" height="${laneH - 16}" rx="9" fill="#0b1220" stroke="${BP.lanes[i][2]}" stroke-opacity=".7"/><foreignObject x="${x0 + (4 - j) * colW - colW + 10}" y="${y0 + i * laneH + 10}" width="${colW - 18}" height="${laneH - 20}"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:9.5px;color:#e2e8f0;text-align:center;line-height:1.25;direction:rtl;font-family:Cairo,sans-serif">${t}</div></foreignObject></g>`).join("")).join("");
+      const lines = Object.entries(lineY).map(([k, y]) => `<g style="cursor:pointer" onclick="state.bpSel='${k}'; renderAll();"><line x1="0" x2="${W - 130}" y1="${y}" y2="${y}" stroke="${state.bpSel === k ? "#facc15" : "#f43f5e"}" stroke-width="${state.bpSel === k ? 3 : 2}" stroke-dasharray="7 5"/><rect x="0" y="${y - 9}" width="${W - 130}" height="18" fill="transparent"/><text x="6" y="${y - 3}" font-size="10" font-weight="900" fill="${state.bpSel === k ? "#facc15" : "#fda4af"}">${BP.info[k][0]}</text></g>`).join("");
+      return card("🗺️ مخطط الخدمة: رحلة بلاغ العطل من الملصق إلى الإغلاق", "#38bdf8", `
+        <p class="text-[11px] text-slate-300">اضغط على أي خط أحمر متقطع لتشرح دوره. الرحلة من اليمين لليسار ${refTag([61])}.</p>
+        <div class="overflow-x-auto custom-scroll"><svg viewBox="0 0 ${W} ${y0 * 2 + laneH * 5}" class="w-full min-w-[640px]" role="img" aria-label="مخطط الخدمة">${lane}${cells}${lines}</svg></div>
+        <div class="rounded-xl border border-yellow-400/50 bg-yellow-500/10 p-2 text-[11px]"><b class="text-yellow-200">${info[0]}</b><div class="text-slate-200">${info[1]}</div><div class="text-emerald-300 font-black mt-0.5">📍 الآن: ${escHtml(info[2]())}</div></div>`);
+    }
+    function renderLabTab() {
+      const el = document.getElementById("lab-body"); if (!el) return;
+      const jump = k => `<button onclick="goView('${k}')" class="shrink-0 px-2 py-0.5 rounded-lg border border-white/15 text-[10px] text-slate-200">↗ افتح</button>`;
+      if (state.labSub === "glossary") el.innerHTML = card("📖 قاموس مصطلحات 2026 — كل مصطلح مربوط بمكانه في منظومتك", "#a78bfa", GLOSSARY.map(([en, ar, d, w, k]) => `<div class="rounded-xl bg-[#161f30] p-2 text-[11px] flex justify-between gap-2"><div><b class="text-white">${ar}</b> <span dir="ltr" class="text-purple-300">${en}</span><div class="text-slate-300">${d}</div><div class="text-emerald-300">📍 ${w}</div></div>${jump(k)}</div>`).join(""));
+      else if (state.labSub === "blueprint") el.innerHTML = renderBlueprint();
+      else el.innerHTML = card("🪜 المراحل السبع: من الرقم الحاكم إلى الحلقة المغلقة (مرتبة — كل مرحلة تعتمد على اللي قبلها)", "#f59e0b", PHASES.map(([n, t, d, tag, k]) => `<div class="rounded-xl bg-[#161f30] p-2 text-[11px] flex justify-between items-center gap-2"><div class="flex gap-2"><span class="w-7 h-7 shrink-0 rounded-full bg-amber-500 text-slate-950 font-black flex items-center justify-center">${n}</span><div><b class="text-white">${t}</b><div class="text-slate-300">${d}</div><div class="text-[10px] text-amber-300" dir="ltr">${tag}</div></div></div>${jump(k)}</div>`).join("") + `<p class="text-[10px] text-slate-500">المرحلة 6 ترجع للمرحلة 0: كل ما تعلمته يعدّل الرقم الحاكم أو القيود.</p>`);
+    }
+
+    // ---------- 10. الربط مع العرض ----------
+    const _ctr12 = renderContractBox;
+    window.renderContractBox = function (target) { if (target) { const main = document.getElementById("contract-box"); if (main) main.innerHTML = ""; } return _ctr12(target); };
+    const _strat12 = renderStratTab;
+    window.renderStratTab = function () {
+      if (state.stratSub === "northstar" || state.stratSub === "contract") {
+        const bar = document.getElementById("strat-sub-bar"), body = document.getElementById("strat-body"); if (bar) bar.innerHTML = "";
+        if (body) { if (state.stratSub === "northstar") body.innerHTML = renderNorthStar(); else { body.innerHTML = '<div id="contract-box-cmd"></div><div id="asset-box-cmd"></div>'; renderContractBox("contract-box-cmd"); } }
+        return;
+      }
+      return _strat12();
+    };
+    const _ri12 = renderInnovateTab;
+    window.renderInnovateTab = function () { _ri12(); if (state.invSub === "focus") { const p = document.getElementById("inv-panel-focus"); if (p) p.insertAdjacentHTML("afterbegin", urgencyCard()); } };
+    const _rs12 = renderSupplierBox;
+    window.renderSupplierBox = function () { _rs12(); renderMaqOps(); };
+    const _rsb12 = renderStreakBar;
+    window.renderStreakBar = function () { _rsb12(); const h = document.querySelector("#floor-streak-bar b"); if (h && !h.parentElement.querySelector(".sci-in")) h.insertAdjacentHTML("afterend", `<span class="sci-in">${sciBtn("streak")}</span>`); };
+    function renderSciChips(id, keys) { const el = document.getElementById(id); if (el) el.innerHTML = `<div class="flex flex-wrap gap-1 items-center text-[10px] text-slate-500">🔬 ${keys.map(k => `<button onclick="openScienceModal('${k}')" class="px-1.5 py-0.5 rounded-lg border border-sky-400/40 text-sky-200 font-black">${SCIENCE[k].t}</button>`).join("")}</div>`; }
+    const _renderAll11 = renderAll;
+    window.renderAll = function () {
+      _renderAll11();
+      syncMode(); renderModeNav();
+      const inCmd = state.mode === "cmd", ops = state.mode === "ops", hd = document.querySelector("header");
+      if (hd) hd.classList.toggle("hidden", effRole() === "resident");
+      ["strat-sub-bar", "inv-sub-bar", "pm-sub-bar"].forEach(id => { const e = document.getElementById(id); if (e) e.classList.toggle("hidden", inCmd); });
+      const rb = document.getElementById("ripple-banner"); if (rb) rb.classList.toggle("hidden", ops);
+      if (state.activeTab === "rooms") renderSciChips("sci-chips-rooms", ["shield", "vanish", "heater"]);
+      if (state.activeTab === "review") { renderCxReview(); renderSciChips("sci-chips-review", ["transparency", "pareto", "shield"]); }
+      if (state.activeTab === "portal") renderPortal();
+      if (state.activeTab === "lab") renderLabTab();
+      if (state.activeTab === "strat" && state.stratSub === "finance") { const h = document.querySelector("#strat-body h3"); if (h && !h.querySelector(".sci-in")) h.insertAdjacentHTML("beforeend", ` <span class="sci-in">${sciBtn("liquidity")}</span>`); }
+      if (state.sciOpen) renderScienceModal();
+    };
+    const _qc12 = executeQuickCmd;
+    window.executeQuickCmd = function (...a) {
+      const t0 = window.__qcStart; window.__qcStart = null; const r = _qc12.apply(this, a);
+      if (t0) { const N = state.strat.nsm; N.entryMs.push(Math.round(performance.now() - t0)); if (N.entryMs.length > 20) N.entryMs.shift(); }
+      return r;
+    };
+    (() => { const q = document.getElementById("quick-cmd-input"); if (q) q.addEventListener("input", () => { if (!window.__qcStart && q.value) window.__qcStart = performance.now(); if (!q.value) window.__qcStart = null; }); })();
+    window.__v12Boot = function () {
+      if (effRole() === "resident") { state.mode = "ops"; state.modeView = "portal"; if (START_VIEW === "basket") state.portalStep = "heater"; switchTab("portal"); return; }
+      if (START_VIEW === "maq" && tabAllowed("maqsoom")) { goView("maq"); return; }
+      if (PORTAL_ROOM && tabAllowed("portal")) { state.portalRoom = PORTAL_ROOM; if (START_VIEW === "basket") state.portalStep = "heater"; goView("portal"); return; }
+      const v = allViews().find(x => x.tab === state.activeTab && tabAllowed(x.tab)); if (v) { state.mode = v.mode; state.modeView = v.k; }
+      renderAll();
+    };
+
+    // ---------- 11. المراجع والبطاقات والمفاهيم والاختبارات ----------
+    REFS.push(
+      { id: 60, a: "Buell, R. W., & Norton, M. I. (2011)", t: "The Labor Illusion: How Operational Transparency Increases Perceived Value", v: "Management Science, 57(9), 1564–1579", ev: "peer", uses: "شريط المراحل الأربع في بوابة الساكن", note: "تجارب على مواقع خدمات إلكترونية؛ إظهار الجهد رفع القيمة المدركة حتى مع انتظار أطول." },
+      { id: 61, a: "Shostack, G. L. (1984)", t: "Designing Services That Deliver", v: "Harvard Business Review, 62(1), 133–139", ev: "media", uses: "مخطط الخدمة وخط الرؤية", note: "المقال المؤسِّس لمخطط الخدمة (Service Blueprint)." },
+      { id: 62, a: "McCollough, M. A., & Bharadwaj, S. G. (1992)", t: "The Recovery Paradox: An Examination of Customer Satisfaction in Relation to Disconfirmation, Service Quality, and Attribution Based Theories", v: "AMA Marketing Theory and Applications (Conference Proceedings)", ev: "conf", uses: "مؤشر استعادة الخدمة", note: "تحليل تجميعي لاحق (de Matos et al., 2007, Journal of Service Research) وجد الأثر على الرضا لا على الولاء وإعادة الشراء." },
+      { id: 63, a: "Brehm, J. W. (1966)", t: "A Theory of Psychological Reactance", v: "Academic Press", ev: "book", uses: "صياغة رسائل الساكن بلا أوامر حادة", note: "الشعور بتقييد الحرية يولّد دافعاً لاستعادتها بالعناد." },
+      { id: 64, a: "Norton, M. I., Mochon, D., & Ariely, D. (2012)", t: "The IKEA Effect: When Labor Leads to Love", v: "Journal of Consumer Psychology, 22(3), 453–460", ev: "peer", uses: "مشاركة الساكن الذاتية (البلاغ، تسليم السخان، التأكيد)", note: "الأثر يظهر عند إكمال المهمة بنجاح؛ المهمة المحبطة لا ترفع القيمة." },
+      { id: 65, a: "Shingo, S. (1986)", t: "Zero Quality Control: Source Inspection and the Poka-Yoke System", v: "Productivity Press", ev: "book", uses: "درع العدالة وباريتو الوقائي", note: "منع الخطأ من المصدر بدل التفتيش اللاحق؛ أصل من نظام إنتاج تويوتا." },
+      { id: 66, a: "Kahneman, D., Fredrickson, B. L., Schreiber, C. A., & Redelmeier, D. A. (1993)", t: "When More Pain Is Preferred to Less: Adding a Better End", v: "Psychological Science, 4(6), 401–405", ev: "peer", uses: "بطاقة الذروة والنهاية بعد التسليم أو التأكيد", note: "تجربة مخبرية (الماء البارد)؛ تعميمها على الخدمات استنتاج مدعوم بدراسات لاحقة." }
+    );
+    CARDS.push(
+      { id: "c51", f: "الشفافية التشغيلية؟", b: "إظهار مراحل العمل للعميل يرفع القيمة المدركة ويقلل تكرار البلاغ (Buell & Norton 2011)." },
+      { id: "c52", f: "خط الرؤية في مخطط الخدمة؟", b: "يفصل ما يراه العميل عن الكواليس؛ إخفاء كل شي تحته يوهم العميل أن لا أحد يعمل." },
+      { id: "c53", f: "قاعدة الذروة والنهاية؟", b: "التجربة تُتذكر بأقوى لحظاتها ونهايتها؛ لذلك نختم بلطف وشكر." },
+      { id: "c54", f: "مفارقة استعادة الخدمة؟", b: "الاستعادة الممتازة قد ترفع الرضا بعد التعثر، لكن أثرها على الولاء ضعيف — لا تتعمد التعثر." },
+      { id: "c55", f: "Poka-Yoke؟", b: "تصميم يمنع الخطأ من المصدر — مثل درع العدالة الذي يمنع المخالفة عند وجود عطل." },
+      { id: "c56", f: "أثر إيكيا؟", b: "الناس تقدّر أكثر ما شاركت في صنعه بنجاح — ساكن يبلّغ ويؤكد بنفسه يثق بالنظام أكثر." },
+      { id: "c57", f: "متى ينبهك فخ الاستعجال؟", b: "إذا تجاوزت المهام العاجلة غير المهمة 25% من وقتك الأسبوعي ← فوّض." }
+    );
+    CONCEPT_LAYERS.push({ n: "10. علوم تجربة العميل CX (v12)", c: "#38bdf8", items: [
+      ["الشفافية التشغيلية", "مراحل البلاغ الأربع ظاهرة للساكن", "transparencyStages()", "portal", "t_transparency"],
+      ["منع الخطأ من المصدر", "لا مخالفة مع عطل مفتوح", "getShieldReasons()", "rooms", "t_pokayoke"],
+      ["قاعدة الذروة والنهاية", "ختام دافئ بعد كل فعل للساكن", "peakCard()", "portal", ""],
+      ["مخطط الخدمة وخط الرؤية", "ما يراه الساكن مقابل الكواليس", "renderBlueprint()", "bp", ""],
+      ["مفارقة استعادة الخدمة", "نسبة التعثر المستعاد بتأكيد إيجابي", "serviceRecovery()", "review", ""],
+      ["تأثير الاستعجال المجرد", "تنبيه تجاوز 25%", "urgencyCheck()", "s4fo", "t_urgency"]] });
+    const _cgo12 = conceptGo;
+    window.conceptGo = function (dest) { const v = allViews().find(x => x.k === dest); if (v && !["review", "rooms", "maqsoom"].includes(dest)) { goView(dest); return; } return _cgo12(dest); };
+    SELF_TESTS.push(
+      ["t_transparency", "الشفافية التشغيلية", "أي بلاغ مفتوح يولّد 4 مراحل بالترتيب، والمرحلة الأولى منجزة دائماً، وبلاغ الساكن لا يُعتبر موجّهاً قبل التوجيه", () => {
+        state.repairs = [];
+        asResident(() => recordMaint("المكيف", "315")); const r = state.repairs[state.repairs.length - 1], s = transparencyStages(r);
+        const a = s.length === 4 && s.map(x => x.l).join("|") === TR_STAGES.join("|") && s[0].done && !s[1].done;
+        trAct(r.id, "assign"); const b = transparencyStages(r)[1].done && !transparencyStages(r)[2].done;
+        sendToVerify(r.id); const c = transparencyStages(r).every(x => x.done);
+        return a && b && c;
+      }],
+      ["t_pokayoke", "منع الخطأ من المصدر", "غرفة فيها عطل مفتوح: «سحب سخان» يُمنع تلقائياً • والساكن لا يقدر يمسح مخالفة مسجلة بزر «حطيت السخان» (تُسجَّل ادعاءً للمراجعة)", () => {
+        state.followups = []; state.repairs = [{ id: "pk1", room_code: "316", loc: formatRoom("316"), item: "المكيف", ts: Date.now(), status: REP_OPEN, repeat: 1 }];
+        recordDaily("سحب سخان", "سحب سخان", "316");
+        const blocked = state.followups.length === 0 && /درع العدالة/.test(state.shieldBlockMsg);
+        state.repairs = []; recordDaily("سحب سخان", "سحب سخان", "317"); state.portalRoom = "317";
+        const v = state.followups.find(f => f.room_code === "317"); portalHeater(true);
+        const kept = state.followups.some(f => f.id === v.id && f.cat === "سحب سخان") && state.portalPeak.k === "claim";
+        return blocked && kept;
+      }],
+      ["t_urgency", "تأثير الاستعجال المجرد", "30 ساعة أسبوعياً: 8 ساعات عاجلة غير مهمة (27%) ← تنبيه • 7 ساعات (23%) ← لا تنبيه • المهم العاجل لا يُحسب", () => {
+        state.focus = { weekly: 30, commits: [], tasks: [{ id: "u1", n: "a", h: 8, u: true, i: false, done: false }, { id: "u2", n: "b", h: 10, u: true, i: true, done: false }] };
+        const a = urgencyCheck(); state.focus.tasks[0].h = 7; const b = urgencyCheck();
+        return a.alert === true && a.h === 8 && b.alert === false;
+      }]
+    );
+
     // =========================================================================
     // 10. التنقل والتحديث الشامل ومؤقت مَقسوم الحي
     // =========================================================================
@@ -5112,21 +5584,35 @@ create policy "audit_read_mgmt" on audit_log for select using (my_role() in ('ow
 
     const restored = loadState();
     switchTab(tabAllowed("rooms") ? "rooms" : (ROLE_TABS[effRole()] || ["rooms"])[0]);
+    window.__v12Boot();
     if (restored) showToast("💾 تم استرجاع بياناتك المحفوظة من آخر زيارة");
   </script>
 </body>
 </html>
 """
 
-if ss.adm_ok or not RBAC_ON:
+if ss.adm_ok:
     CURRENT_ROLE = "owner"
 elif ss.role in ("manager", "assistant", "tech"):
     CURRENT_ROLE = ss.role
+elif ROOM:
+    CURRENT_ROLE = "resident"  # من مسح ملصق الغرفة: بوابة الساكن فقط
+elif not RBAC_ON:
+    CURRENT_ROLE = "owner"
 else:
     CURRENT_ROLE = "guest"
 
-components.html(
-    HTML_APP.replace("__ADMIN_OK__", "true" if ss.adm_ok else "false").replace("__ROLE__", CURRENT_ROLE),
-    height=1000,
-    scrolling=True,
+PAGE = (
+    HTML_APP.replace("__ADMIN_OK__", "true" if ss.adm_ok else "false")
+    .replace("__ROLE__", CURRENT_ROLE)
+    .replace("__ROOM__", ROOM)
+    .replace("__START__", START_VIEW)
+    .replace("__APP_HOST__", APP_HOST)
 )
+
+# الإصدار 12: Streamlit الحديث استبدل components.html بـ st.iframe (القديمة ستُحذف).
+# الصفحة محتوانا نحن، وكل قيمة من الرابط فُحصت بتعبير صارم قبل الحقن، لذا التضمين آمن.
+if hasattr(st, "iframe"):
+    st.iframe(PAGE, height=1000)
+else:
+    components.html(PAGE, height=1000, scrolling=True)
