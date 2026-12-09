@@ -759,7 +759,9 @@ class Store:
 
 @st.cache_resource(show_spinner=False)
 def get_store() -> Store:
-    return Store(default_data_path())
+    store = Store(default_data_path())
+    active_pins(store)        # إن لم يُضبط OWNER_PIN يُولَّد الرمز المؤقت ويُطبع في سجل الخادم فور أول تحميل (لا عند أول محاولة دخول)
+    return store
 
 
 # =============================================================================
