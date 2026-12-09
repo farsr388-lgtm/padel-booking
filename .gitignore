@@ -1,0 +1,9 @@
+# بيانات التشغيل وسجل التدقيق (تُنشأ وقت التشغيل — لا تُرفع للمستودع)
+sakan_u3_os*.json
+sakan_u3_os*.jsonl
+sakan_u3_os.json.corrupt-*
+.sakan_write_probe
+# أسرار Streamlit (رموز الدخول)
+.streamlit/secrets.toml
+__pycache__/
+*.pyc
