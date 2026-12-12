@@ -6,8 +6,8 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 # ==============================================================================
-# سكن جامعة 3 — النسخة الميدانية بالتنقل الذكي بعد التسجيل (v18.2)
-# تنقل تلقائي حسب اتجاه الممر • بيد واحدة • حفظ تلقائي • تقارير واتساب فورية
+# سكن جامعة 3 — النسخة الميدانية بالتنقل الذكي ونظام الإنذار والتكرار (v18.3)
+# إنذار أول ثم قيد مخالفة عند التكرار • تنقل ذكي • بيد واحدة • تقارير واتساب
 # ==============================================================================
 
 
@@ -190,14 +190,14 @@ HTML_APP = r"""<!DOCTYPE html>
             🧭 تنقل تلقائي: شغال
           </button>
           <span id="top-stats-pill" class="text-[10px] font-black text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded-lg">
-            0/90 • أعطال: 0
+            0/90 • ⚠️ 0 • 🚨 0
           </span>
         </div>
       </div>
       <div id="floor-bar" class="grid grid-cols-6 gap-1"></div>
     </div>
 
-    <!-- 2. تنبيه السخانات غير المسلّمة في هذا الدور فقط -->
+    <!-- 2. تنبيه السخانات والإنذارات في هذا الدور فقط -->
     <div id="floor-heater-strip"></div>
 
     <!-- 3. شريط أرقام غرف الدور المتبقية -->
@@ -215,7 +215,7 @@ HTML_APP = r"""<!DOCTYPE html>
     <!-- 4. بطاقة الغرفة الحالية -->
     <div id="center-room-stage"></div>
 
-    <!-- 5. أزرار التسجيل السريع في متناول الإبهام (جميعها تنتقل ذكياً بعد التسجيل) -->
+    <!-- 5. أزرار التسجيل السريع في متناول الإبهام -->
     <div id="thumb-controls" class="space-y-1.5"></div>
 
   </div>
@@ -233,19 +233,22 @@ HTML_APP = r"""<!DOCTYPE html>
       </button>
     </div>
 
-    <pre id="wa-text-box" class="bg-[#0b1120] border border-white/15 rounded-2xl p-3 text-xs text-slate-100 whitespace-pre-wrap font-sans leading-relaxed max-h-[52vh] overflow-y-auto"></pre>
+    <pre id="wa-text-box" class="bg-[#0b1120] border border-white/15 rounded-2xl p-3 text-xs text-slate-100 whitespace-pre-wrap font-sans leading-relaxed max-h-[50vh] overflow-y-auto"></pre>
 
     <div class="space-y-1.5">
       <a id="btn-direct-wa" href="#" target="_blank"
          class="block w-full py-3 rounded-2xl bg-[#25D366] text-slate-950 font-black text-sm text-center no-underline shadow-lg">
         📲 إرسال عبر واتساب مباشرة
       </a>
-      <div class="grid grid-cols-2 gap-1.5">
-        <button onclick="copyReportText()" class="py-2.5 rounded-2xl bg-slate-800 border border-white/15 text-white font-black text-xs">
+      <div class="grid grid-cols-3 gap-1.5">
+        <button onclick="copyReportText()" class="py-2.5 rounded-2xl bg-slate-800 border border-white/15 text-white font-black text-[11px]">
           📋 نسخ النص
         </button>
-        <button onclick="startNewCycle()" class="py-2.5 rounded-2xl bg-amber-500/20 border border-amber-400/50 text-amber-200 font-black text-xs">
-          🔄 بدء دورة 5 أيام جديدة
+        <button onclick="startNewCycle()" class="py-2.5 rounded-2xl bg-amber-500/20 border border-amber-400/50 text-amber-200 font-black text-[11px]">
+          🔄 دورة 5 أيام
+        </button>
+        <button onclick="clearAllWarnings()" class="py-2.5 rounded-2xl bg-rose-500/20 border border-rose-400/50 text-rose-200 font-black text-[11px]">
+          🧹 تصفير الإنذارات
         </button>
       </div>
     </div>
@@ -291,7 +294,7 @@ HTML_APP = r"""<!DOCTYPE html>
 
     const INIT_ROOM = "__ROOM__";
     const INIT_ACTION = "__ACTION__";
-    const STORE_KEY = "sakan_u3_smartnav_v18_2";
+    const STORE_KEY = "sakan_u3_smartnav_v18_3";
 
     function createDefaultData() {
       const rooms = {};
@@ -301,7 +304,8 @@ HTML_APP = r"""<!DOCTYPE html>
           rooms[code] = {
             code,
             floor: f.code,
-            status: "clean", // clean | heater | basket | locked | violation
+            status: "clean", // clean | heater | basket | locked | warning | violation
+            warnings: 0,     // 0 = سجل نظيف، 1 = إنذار أول، >= 2 = قيد مخالفة (تكرار)
             fault: null,     // { type: 'ac'|'pl'|'el', createdTs }
             checkedTs: 0
           };
@@ -310,8 +314,8 @@ HTML_APP = r"""<!DOCTYPE html>
       return {
         floor: "3",
         room: "301",
-        walkDir: 1,       // 1 = تصاعدي في الممر، -1 = تنازلي في الممر
-        autoNext: true,   // التنقل الذكي التلقائي بعد كل تسجيل
+        walkDir: 1,
+        autoNext: true,
         reportMode: "operator",
         rooms
       };
@@ -323,12 +327,17 @@ HTML_APP = r"""<!DOCTYPE html>
 
     function loadApp() {
       try {
-        const raw = localStorage.getItem(STORE_KEY);
+        const raw = localStorage.getItem(STORE_KEY) || localStorage.getItem("sakan_u3_smartnav_v18_2");
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed && parsed.rooms && parsed.rooms["301"]) {
             if (typeof parsed.walkDir !== "number") parsed.walkDir = 1;
             if (typeof parsed.autoNext !== "boolean") parsed.autoNext = true;
+            Object.values(parsed.rooms).forEach(r => {
+              if (typeof r.warnings !== "number") {
+                r.warnings = r.status === "violation" ? 2 : 0;
+              }
+            });
             return parsed;
           }
         }
@@ -345,7 +354,7 @@ HTML_APP = r"""<!DOCTYPE html>
     function toast(text) {
       const el = document.getElementById("toast-msg");
       el.innerHTML = `<div class="bg-slate-900/95 border border-emerald-400 text-emerald-200 px-3.5 py-1.5 rounded-full text-xs font-black shadow-2xl whitespace-nowrap">${text}</div>`;
-      setTimeout(() => { if (el) el.innerHTML = ""; }, 1600);
+      setTimeout(() => { if (el) el.innerHTML = ""; }, 1800);
     }
 
     function isHidden5Days(rm) {
@@ -375,7 +384,6 @@ HTML_APP = r"""<!DOCTYPE html>
       return null;
     }
 
-    // محرك التنقل الذكي حسب اتجاه مشيك في الممر
     function jumpSmart(floorCode, fromCode) {
       const remaining = getFloorRooms(floorCode).filter(r => !isHidden5Days(r) && r.code !== fromCode);
       if (!remaining.length) {
@@ -391,7 +399,6 @@ HTML_APP = r"""<!DOCTYPE html>
       const curNum = parseInt(fromCode, 10);
       const dir = app.walkDir || 1;
 
-      // 1. ابحث أولاً عن أقرب غرفة غير مفحوصة أمامك في نفس اتجاه مشيك
       const ahead = remaining.filter(r => {
         const n = parseInt(r.code, 10);
         return dir === 1 ? n > curNum : n < curNum;
@@ -401,7 +408,6 @@ HTML_APP = r"""<!DOCTYPE html>
         ahead.sort((a, b) => Math.abs(parseInt(a.code, 10) - curNum) - Math.abs(parseInt(b.code, 10) - curNum));
         app.room = ahead[0].code;
       } else {
-        // 2. إذا وصلت لنهاية الممر وبقيت غرفة خلفك، اعكس الاتجاه والتقط الأقرب
         app.walkDir = dir * -1;
         remaining.sort((a, b) => Math.abs(parseInt(a.code, 10) - curNum) - Math.abs(parseInt(b.code, 10) - curNum));
         app.room = remaining[0].code;
@@ -411,7 +417,7 @@ HTML_APP = r"""<!DOCTYPE html>
     function toggleAutoNext() {
       app.autoNext = !app.autoNext;
       saveApp();
-      renderInspector();
+      renderInspector(false);
       toast(app.autoNext ? "🧭 تم تفعيل التنقل التلقائي بعد التسجيل" : "⏸️ تم إيقاف التنقل التلقائي (لتعدد الملاحظات)");
     }
 
@@ -430,10 +436,11 @@ HTML_APP = r"""<!DOCTYPE html>
       const recordedCode = rm.code;
 
       if (action === "clean") {
+        // اعتماد النظافة مع الاحتفاظ بسجل الإنذارات السابقة لكشف التكرار مستقبلاً
         rm.status = "clean";
         rm.fault = null;
         rm.checkedTs = Date.now();
-        toast(`🌟 ${recordedCode} نظيفة`);
+        toast(rm.warnings > 0 ? `🌟 ${recordedCode} نظيفة (سجلها: ${rm.warnings} إنذار)` : `🌟 ${recordedCode} نظيفة`);
       } else if (action === "locked") {
         rm.status = "locked";
         rm.checkedTs = Date.now();
@@ -442,14 +449,23 @@ HTML_APP = r"""<!DOCTYPE html>
         rm.status = rm.status === "heater" ? "basket" : "heater";
         rm.checkedTs = Date.now();
         toast(rm.status === "heater" ? `🍳 سُجّل سخان في ${recordedCode}` : `📥 سُلّم سخان ${recordedCode} بالسبت`);
-      } else if (action === "violation") {
+      } else if (action === "warn_or_violate") {
+        // درع العدالة يمنع الإنذار أو المخالفة إذا كان هناك عطل صيانة مفتوح
         if (rm.fault) {
           toast(`🛡️ درع العدالة: لا مخالفة لوجود عطل مفتوح`);
           return;
         }
-        rm.status = "violation";
-        rm.checkedTs = Date.now();
-        toast(`🚨 مخالفة على ${recordedCode}`);
+        if (rm.warnings === 0) {
+          rm.warnings = 1;
+          rm.status = "warning";
+          rm.checkedTs = Date.now();
+          toast(`⚠️ إنذار أول على ${recordedCode} (التكرار = مخالفة)`);
+        } else {
+          rm.warnings += 1;
+          rm.status = "violation";
+          rm.checkedTs = Date.now();
+          toast(`🚨 قُيّدت مخالفة على ${recordedCode} (تكرار للمرة ${rm.warnings})`);
+        }
       } else if (action.startsWith("fault:")) {
         const fType = action.split(":")[1];
         if (rm.fault && rm.fault.type === fType) {
@@ -463,7 +479,7 @@ HTML_APP = r"""<!DOCTYPE html>
       }
 
       saveApp();
-      renderInspector(true); // عرض التأكيد البصري على البطاقة فوراً
+      renderInspector(true);
 
       if (app.autoNext) {
         navTimer = setTimeout(() => {
@@ -472,6 +488,20 @@ HTML_APP = r"""<!DOCTYPE html>
           renderInspector(false);
         }, 320);
       }
+    }
+
+    function resetRoomWarnings(code) {
+      const rm = app.rooms[code];
+      if (!rm) return;
+      undoSnapshot = JSON.stringify(app);
+      document.getElementById("btn-undo").classList.remove("hidden");
+      rm.warnings = 0;
+      if (rm.status === "warning" || rm.status === "violation") {
+        rm.status = "clean";
+      }
+      saveApp();
+      renderInspector(false);
+      toast(`🧹 تم تصفير سجل إنذارات غرفة ${code}`);
     }
 
     function undoLastAction() {
@@ -533,8 +563,9 @@ HTML_APP = r"""<!DOCTYPE html>
     function renderInspector(justRecorded = false) {
       const allRooms = Object.values(app.rooms);
       const doneAll = allRooms.filter(isHidden5Days).length;
-      const faultsAll = allRooms.filter(r => r.fault).length;
-      document.getElementById("top-stats-pill").textContent = `${doneAll}/90 • أعطال: ${faultsAll}`;
+      const warnAll = allRooms.filter(r => r.warnings === 1 && r.status !== "violation").length;
+      const violAll = allRooms.filter(r => r.status === "violation").length;
+      document.getElementById("top-stats-pill").textContent = `${doneAll}/90 • ⚠️${warnAll} • 🚨${violAll}`;
 
       const autoBtn = document.getElementById("btn-autonext");
       if (app.autoNext) {
@@ -556,13 +587,16 @@ HTML_APP = r"""<!DOCTYPE html>
       const fl = FLOORS.find(x => x.code === app.floor);
       const floorRooms = getFloorRooms(app.floor);
 
-      const floorHeaters = floorRooms.filter(r => r.status === "heater" || r.status === "violation").map(r => r.code);
-      document.getElementById("floor-heater-strip").innerHTML = floorHeaters.length
-        ? `<div class="bg-amber-500/15 border border-amber-400/50 rounded-xl px-3 py-1 text-xs font-black text-amber-200 flex justify-between">
-            <span>🔥 سخانات غير مسلّمة (${fl.name}):</span>
-            <span>${floorHeaters.join(" ، ")}</span>
-           </div>`
-        : "";
+      const floorHeaters = floorRooms.filter(r => r.status === "heater").map(r => r.code);
+      const floorViolations = floorRooms.filter(r => r.status === "violation").map(r => `${r.code}(×${r.warnings})`);
+      const alertsHtml = [];
+      if (floorHeaters.length) {
+        alertsHtml.push(`<div class="bg-amber-500/15 border border-amber-400/50 rounded-xl px-3 py-1 text-xs font-black text-amber-200 flex justify-between"><span>🔥 سخانات (${fl.name}):</span><span>${floorHeaters.join(" ، ")}</span></div>`);
+      }
+      if (floorViolations.length) {
+        alertsHtml.push(`<div class="bg-rose-500/15 border border-rose-400/50 rounded-xl px-3 py-1 text-xs font-black text-rose-200 flex justify-between"><span>🚨 مخالفات تكرار (${fl.name}):</span><span>${floorViolations.join(" ، ")}</span></div>`);
+      }
+      document.getElementById("floor-heater-strip").innerHTML = alertsHtml.join("");
 
       const remaining = floorRooms.filter(r => !isHidden5Days(r));
       document.getElementById("floor-remaining-lbl").textContent = `${fl.name} • المتبقي: ${remaining.length} من ${fl.count}`;
@@ -572,11 +606,25 @@ HTML_APP = r"""<!DOCTYPE html>
         ? remaining.map(r => {
             const sel = r.code === app.room;
             let bg = "bg-[#161f30] text-slate-200 border-white/10";
-            if (r.fault) bg = "bg-sky-500/25 text-sky-200 border-sky-400/50";
-            else if (r.status === "heater" || r.status === "violation") bg = "bg-amber-500/25 text-amber-200 border-amber-400/50";
-            else if (r.status === "locked") bg = "bg-emerald-950/50 text-emerald-300 border-emerald-500/40";
+            let prefix = "";
+            if (r.status === "violation") {
+              bg = "bg-rose-500/25 text-rose-200 border-rose-400/60";
+              prefix = "🚨";
+            } else if (r.warnings >= 1) {
+              bg = "bg-orange-500/25 text-orange-200 border-orange-400/60";
+              prefix = "⚠️";
+            } else if (r.fault) {
+              bg = "bg-sky-500/25 text-sky-200 border-sky-400/50";
+              prefix = "🛠️";
+            } else if (r.status === "heater") {
+              bg = "bg-amber-500/25 text-amber-200 border-amber-400/50";
+              prefix = "🍳";
+            } else if (r.status === "locked") {
+              bg = "bg-emerald-950/50 text-emerald-300 border-emerald-500/40";
+              prefix = "🔒";
+            }
             const ring = sel ? "ring-2 ring-emerald-400 bg-emerald-500/25 text-white" : "";
-            return `<button onclick="selectRoomChip('${r.code}')" class="${bg} ${ring} border rounded-xl px-2.5 py-1 text-xs font-black shrink-0">${r.code}</button>`;
+            return `<button onclick="selectRoomChip('${r.code}')" class="${bg} ${ring} border rounded-xl px-2.5 py-1 text-xs font-black shrink-0">${prefix}${r.code}</button>`;
           }).join("")
         : `<span class="text-xs font-black text-emerald-300 px-2">✅ تم فحص جميع غرف ${fl.name}</span>`;
 
@@ -587,14 +635,18 @@ HTML_APP = r"""<!DOCTYPE html>
       if (rm.fault) {
         const fm = FAULT_META[rm.fault.type];
         statusBadge = `<span class="bg-sky-500/20 border border-sky-400 text-sky-200 px-3 py-0.5 rounded-full text-xs font-black">${fm.emoji} بلاغ ${fm.label} مسجّل (🛡️ محمية)</span>`;
+      } else if (rm.status === "violation") {
+        statusBadge = `<span class="bg-rose-500/25 border border-rose-400 text-rose-200 px-3 py-0.5 rounded-full text-xs font-black">🚨 مخالفة مقيدة (تكرار للمرة ${rm.warnings})</span>`;
+      } else if (rm.status === "warning") {
+        statusBadge = `<span class="bg-orange-500/25 border border-orange-400 text-orange-200 px-3 py-0.5 rounded-full text-xs font-black">⚠️ إنذار أول (المرة القادمة مخالفة)</span>`;
       } else if (rm.status === "heater") {
         statusBadge = `<span class="bg-amber-500/20 border border-amber-400 text-amber-200 px-3 py-0.5 rounded-full text-xs font-black">🍳 سخان غير مسلّم</span>`;
       } else if (rm.status === "basket") {
         statusBadge = `<span class="bg-teal-500/20 border border-teal-400 text-teal-200 px-3 py-0.5 rounded-full text-xs font-black">📥 سُلّم السخان بالسبت</span>`;
       } else if (rm.status === "locked") {
         statusBadge = `<span class="bg-emerald-500/20 border border-emerald-400 text-emerald-200 px-3 py-0.5 rounded-full text-xs font-black">🔒 غرفة مقفلة (مُنجزة)</span>`;
-      } else if (rm.status === "violation") {
-        statusBadge = `<span class="bg-rose-500/20 border border-rose-400 text-rose-200 px-3 py-0.5 rounded-full text-xs font-black">🚨 مخالفة مسجّلة</span>`;
+      } else if (rm.warnings >= 1) {
+        statusBadge = `<span class="bg-orange-500/15 border border-orange-400/50 text-orange-200 px-3 py-0.5 rounded-full text-xs font-black">🌟 نظيفة (⚠️ عليها ${rm.warnings} إنذار سابق)</span>`;
       }
 
       const cardFlash = justRecorded ? "border-emerald-400 bg-emerald-950/30 scale-[0.99]" : "border-white/15 bg-[#0d1424]";
@@ -604,6 +656,13 @@ HTML_APP = r"""<!DOCTYPE html>
           <div class="text-[11px] font-bold text-slate-400">${fl.name}</div>
           <div class="text-5xl font-black text-white leading-none py-0.5">${rm.code}</div>
           <div>${statusBadge}</div>
+          ${rm.warnings > 0 ? `
+            <div class="pt-0.5">
+              <button onclick="resetRoomWarnings('${rm.code}')" class="text-[10px] text-slate-400 underline font-bold">
+                مسح سجل الإنذار (${rm.warnings})
+              </button>
+            </div>
+          ` : ""}
           ${nextFloor ? `
             <div class="pt-1.5">
               <button onclick="selectFloor('${nextFloor.code}')" class="px-4 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">
@@ -613,6 +672,15 @@ HTML_APP = r"""<!DOCTYPE html>
           ` : ""}
         </div>
       `;
+
+      // الزر الذكي المتدرج: إنذار في المرة الأولى، ومخالفة عند التكرار في المرة الثانية
+      const isRepeat = rm.warnings >= 1;
+      const warnBtnClass = isRepeat
+        ? "col-span-4 py-3.5 rounded-2xl bg-rose-500/25 border border-rose-400 text-rose-200 font-black text-xs"
+        : "col-span-4 py-3.5 rounded-2xl bg-orange-500/25 border border-orange-400 text-orange-200 font-black text-xs";
+      const warnBtnLabel = isRepeat
+        ? `🚨 مخالفة تكرار ➔`
+        : `⚠️ إنذار (1) ➔`;
 
       document.getElementById("thumb-controls").innerHTML = `
         <div class="grid grid-cols-4 gap-1.5">
@@ -635,16 +703,15 @@ HTML_APP = r"""<!DOCTYPE html>
         </div>
 
         <div class="grid grid-cols-12 gap-1.5">
-          <button onclick="doRoomAction('violation')"
-                  class="col-span-3 py-3.5 rounded-2xl bg-rose-500/20 border border-rose-400/50 text-rose-200 font-black text-xs">
-            🚨 مخالفة
+          <button onclick="doRoomAction('warn_or_violate')" class="${warnBtnClass}">
+            ${warnBtnLabel}
           </button>
           <button onclick="doRoomAction('locked')"
                   class="col-span-4 py-3.5 rounded-2xl bg-emerald-950/60 border border-emerald-500/50 text-emerald-200 font-black text-xs">
             🔒 مقفلة ➔
           </button>
           <button onclick="doRoomAction('clean')"
-                  class="col-span-5 py-3.5 rounded-2xl bg-emerald-500 text-slate-950 font-black text-sm shadow-lg">
+                  class="col-span-4 py-3.5 rounded-2xl bg-emerald-500 text-slate-950 font-black text-sm shadow-lg">
             🌟 نظيفة ➔
           </button>
         </div>
@@ -693,9 +760,10 @@ HTML_APP = r"""<!DOCTYPE html>
         txt = lines.join("\n");
       } else {
         const cleanRooms = all.filter(r => r.status === "clean" && !r.fault).map(r => Number(r.code)).sort((a, b) => a - b);
-        const violations = all.filter(r => r.status === "violation").map(r => r.code);
+        const firstWarnings = all.filter(r => r.warnings === 1 && r.status !== "violation").map(r => r.code);
+        const repeatViolations = all.filter(r => r.status === "violation").map(r => `${r.code} (تكرار للمرة ${r.warnings})`);
         const heaters = all.filter(r => r.status === "heater").map(r => r.code);
-        const compliancePct = Math.round(((90 - violations.length) / 90) * 100);
+        const compliancePct = Math.round(((90 - repeatViolations.length) / 90) * 100);
 
         let lateCount = 0;
         let deduction = 0;
@@ -716,8 +784,9 @@ HTML_APP = r"""<!DOCTYPE html>
           `• نسبة انضباط الغرف: *${compliancePct}%* (${cleanRooms.length} / 90 غرفة منضبطة)`,
           `• الأعطال المفتوحة: *${faults.length}* (تجاوز +48 ساعة: *${lateCount}*)`,
           `• الحسم المستحق على المقاول: *${deduction} ريال*`,
+          `• إنذارات أولى (تنبيه): *${firstWarnings.length ? firstWarnings.join("، ") : "لا يوجد"}*`,
+          `• مخالفات مقيدة (تكرار): *${repeatViolations.length ? repeatViolations.join("، ") : "لا يوجد"}*`,
           `• سخانات قيد المتابعة: *${heaters.length ? heaters.join("، ") : "لا يوجد"}*`,
-          `• مخالفات مسجّلة: *${violations.length ? violations.join("، ") : "لا يوجد"}*`,
           "────────────────────",
           "مقدّمه: *فارس العصيمي*"
         ].join("\n");
@@ -737,7 +806,17 @@ HTML_APP = r"""<!DOCTYPE html>
       Object.values(app.rooms).forEach(r => { r.checkedTs = 0; });
       saveApp();
       openMainTab("inspector");
-      toast("🔄 بدأت دورة فحص جديدة (5 أيام)");
+      toast("🔄 بدأت دورة فحص جديدة (5 أيام) مع حفظ الإنذارات");
+    }
+
+    function clearAllWarnings() {
+      Object.values(app.rooms).forEach(r => {
+        r.warnings = 0;
+        if (r.status === "warning" || r.status === "violation") r.status = "clean";
+      });
+      saveApp();
+      renderReports();
+      toast("🧹 تم تصفير جميع الإنذارات والمخالفات");
     }
 
     function renderResidentMode(roomCode) {
