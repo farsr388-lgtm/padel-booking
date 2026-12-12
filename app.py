@@ -1,1913 +1,522 @@
-import hmac
+# -*- coding: utf-8 -*-
+"""
+عالم الأبطال الصغار × التوأم الحي  (v15)
+ملف واحد: انسخه كاملاً والصقه في app.py ثم شغّل:  streamlit run app.py
+
+- وضع الأطفال (افتراضي): 6 مغامرات تفاعلية، بدون دخول وبدون فلوس حقيقية وبدون بيانات شخصية.
+- وضع الكبار: خلف بوابة حسابية (توأم حي، مختبر، لقطة، ميدان، أدلة، حوكمة).
+- كل شيء يعمل في المتصفح؛ الحفظ في localStorage على جهاز المستخدم فقط.
+- روابط NFC:  ?room=304   (يُتحقق منها بنمط صارم قبل أي استعمال)
+"""
 import re
-import time
-
 import streamlit as st
-import streamlit.components.v1 as components
 
-# ==============================================================================
-# منظومة فارس العصيمي المتكاملة 2026 — الإصدار v14.1
-# التوأم الرقمي الحي + محرك المحاكاة الزمنية + منصة المزاد التنازلي (لقطة | LAQTA)
-# ==============================================================================
+st.set_page_config(page_title="عالم الأبطال الصغار × التوأم الحي", page_icon="🌈",
+                   layout="wide", initial_sidebar_state="collapsed")
 
-
-def _admin_pin():
-    try:
-        pin = str(st.secrets.get("MAQSOOM_PIN", "")).strip()
-    except Exception:
-        pin = ""
-    return (pin, True) if pin else ("9900", False)
-
-
-ADMIN_PIN, PIN_FROM_SECRETS = _admin_pin()
-
-
-def _role_pins():
-    out = {}
-    for role, key in (("manager", "MANAGER_PIN"), ("assistant", "ASSISTANT_PIN"), ("tech", "TECH_PIN")):
-        try:
-            v = str(st.secrets.get(key, "")).strip()
-        except Exception:
-            v = ""
-        if v:
-            out[role] = v
-    return out
-
-
-ROLE_PINS = _role_pins()
-RBAC_ON = bool(ROLE_PINS)
-
-st.set_page_config(
-    page_title="منظومة فارس العصيمي 2026 | التوأم الرقمي ولقطة v14.1",
-    page_icon="🌐",
-    layout="wide",
-    initial_sidebar_state="collapsed",
-)
-
-st.markdown(
-    """
+st.markdown("""
 <style>
-header[data-testid="stHeader"], #MainMenu, footer, div[data-testid="stToolbar"] {
-    display: none !important;
-}
-.stApp {
-    background-color: #050811 !important;
-}
-.block-container {
-    padding: 0 !important;
-    margin: 0 !important;
-    max-width: 100% !important;
-}
-iframe {
-    width: 100% !important;
-    min-height: 98vh !important;
-    border: none !important;
-    display: block !important;
-}
-div[data-testid="stExpander"] {
-    max-width: 1080px;
-    margin: 8px auto 0 auto;
-    background: #0f172a;
-    border: 1px solid rgba(56, 189, 248, 0.4);
-    border-radius: 14px;
-}
-div[data-testid="stExpander"] * { color: #e2e8f0; font-family: 'Cairo', sans-serif; }
-div[data-testid="stExpander"] input { background: #1e293b !important; color: #ffffff !important; }
-div[data-testid="stExpander"] button { background: #10b981 !important; color: #022c22 !important; font-weight: 900; border: 0; }
-div[data-testid="stExpander"] button * { color: #022c22 !important; }
-</style>
-""",
-    unsafe_allow_html=True,
-)
-
-# ---------------- بوابة الإدارة والصلاحيات على الخادم ----------------
-ss = st.session_state
-ss.setdefault("adm_ok", False)
-ss.setdefault("adm_fails", 0)
-ss.setdefault("adm_lock", 0.0)
-ss.setdefault("role", "")
-AR_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
+html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"]{background:#070b18 !important}
+header[data-testid="stHeader"], footer, [data-testid="stToolbar"], #MainMenu{display:none !important}
+.block-container{padding:0 !important;max-width:100% !important}
+iframe{border:0 !important;display:block}
+</style>""", unsafe_allow_html=True)
 
 
-def _qp(key):
+def _param(name: str) -> str:
     try:
-        val = st.query_params.get(key, "")
+        v = st.query_params.get(name, "")
     except Exception:
-        val = ""
-    if isinstance(val, list):
-        val = val[0] if val else ""
-    return str(val).strip()
+        return ""
+    if isinstance(v, list):
+        v = v[0] if v else ""
+    return str(v)
 
 
-ROOM = _qp("room").translate(AR_DIGITS)
-ROOM = ROOM if re.fullmatch(r"[1-6][0-9]{2}", ROOM) else ""
-if _qp("maq") == "1":
-    START_VIEW = "maq"
-elif _qp("laqta") == "1":
-    START_VIEW = "laqta"
-elif _qp("basket") == "1":
-    START_VIEW = "basket"
-elif _qp("verify") == "1":
-    START_VIEW = "verify"
-else:
-    START_VIEW = ""
+# قائمة بيضاء صارمة: لا يدخل في الصفحة إلا ما يطابق هذه الأنماط
+_room = _param("room").strip()
+ROOM = _room if re.fullmatch(r"[1-6][0-9]{2}", _room) else ""
+_start = _param("start").strip().lower()
+START = _start if _start in {"guard", "shop", "detect", "feel", "ask", "wait"} else "hub"
 
-try:
-    _host = str(st.context.headers.get("Host", ""))
-except Exception:
-    _host = ""
-APP_HOST = _host if re.fullmatch(r"[A-Za-z0-9.\-]{1,200}(:[0-9]{1,5})?", _host) else ""
-RESIDENT_LINK = bool(ROOM) and not ss.adm_ok and not ss.role
-
-if not RESIDENT_LINK:
-    with st.expander("🔐 بوابة الإدارة والصلاحيات (التحقق على الخادم)", expanded=False):
-        if ss.adm_ok:
-            st.success("✅ أنت داخل بصلاحية المالك الكاملة.")
-            if st.button("🚪 تسجيل خروج"):
-                ss.adm_ok = False
-                st.rerun()
-        elif ss.role:
-            st.success(f"✅ دخلت بدور: {ss.role}")
-            if st.button("🚪 تسجيل خروج", key="role_out"):
-                ss.role = ""
-                st.rerun()
-        else:
-            wait = int(ss.adm_lock - time.time())
-            if wait > 0:
-                st.error(f"🔒 مقفل مؤقتاً بعد 3 محاولات خاطئة. حاول بعد {wait} ثانية.")
-            else:
-                with st.form("admin_login", clear_on_submit=True):
-                    pin_in = st.text_input("رمز الإدارة أو الدور", type="password")
-                    sent = st.form_submit_button("🔓 دخول")
-                if sent:
-                    given = pin_in.strip().translate(AR_DIGITS).encode("utf-8")
-                    role_hit = ""
-                    for role, pin in ROLE_PINS.items():
-                        if hmac.compare_digest(given, pin.encode("utf-8")):
-                            role_hit = role
-                    if hmac.compare_digest(given, ADMIN_PIN.encode("utf-8")):
-                        ss.adm_ok = True
-                        ss.role = ""
-                        ss.adm_fails = 0
-                        st.rerun()
-                    elif role_hit:
-                        ss.role = role_hit
-                        ss.adm_fails = 0
-                        st.rerun()
-                    else:
-                        ss.adm_fails += 1
-                        if ss.adm_fails >= 3:
-                            ss.adm_lock = time.time() + 60
-                            ss.adm_fails = 0
-                            st.error("🔒 3 محاولات خاطئة: قفل 60 ثانية.")
-                        else:
-                            st.error(f"❌ رمز خاطئ ({ss.adm_fails}/3)")
-            if not PIN_FROM_SECRETS:
-                st.warning("⚠️ الرمز الافتراضي القديم مفعّل. عرّف MAQSOOM_PIN في Secrets.")
-
-HTML_APP = r"""<!DOCTYPE html>
+PAGE = r"""<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>منظومة فارس العصيمي 2026 | التوأم الرقمي ولقطة v14.1</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800;900&display=swap" rel="stylesheet">
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      font-family: 'Cairo', -apple-system, BlinkMacSystemFont, sans-serif;
-      background: radial-gradient(circle at 50% 0%, #0d162c 0%, #050811 65%);
-      color: #f8fafc;
-      margin: 0;
-      padding: 0;
-      overflow-x: hidden;
-    }
-    button:active { transform: scale(0.96); }
-    .glass-panel {
-      background: rgba(15, 23, 42, 0.85);
-      backdrop-filter: blur(12px);
-      border: 1px solid rgba(56, 189, 248, 0.22);
-    }
-    @keyframes pulseRing {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.45); }
-      50% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
-    }
-    .pulse-live { animation: pulseRing 2s infinite; }
-    @keyframes goldGlow {
-      0%, 100% { box-shadow: 0 0 18px rgba(245, 158, 11, 0.25); }
-      50% { box-shadow: 0 0 30px rgba(245, 158, 11, 0.55); }
-    }
-    .laqta-card {
-      background: radial-gradient(circle at top, #182238 0%, #0a0f1c 100%);
-      border: 2px solid rgba(245, 158, 11, 0.6);
-      animation: goldGlow 2.8s infinite;
-    }
-    #laqta-scratch-canvas {
-      border-radius: 14px;
-      touch-action: none;
-      cursor: pointer;
-    }
-    .custom-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
-    .custom-scroll::-webkit-scrollbar-track { background: #090d16; }
-    .custom-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 6px; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>عالم الأبطال الصغار × التوأم الحي — v15</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#f8fafc;--mut:#94a3b8;--card:rgba(15,23,42,.78);--line:rgba(255,255,255,.14);--gold:#fbbf24;--mint:#34d399;--sky:#38bdf8;--rose:#fb7185;--vio:#a78bfa}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{background:#1e1b4b}html,body{margin:0;padding:0}
+body{font-family:'Cairo','Segoe UI',Tahoma,sans-serif;color:var(--ink);min-height:100vh;overflow-x:hidden;background:#070b18;font-size:17px;line-height:1.6}
+body.kids{background:linear-gradient(180deg,#1e1b4b 0%,#312e81 40%,#5b21b6 75%,#9d174d 100%) fixed}
+body.adult{background:radial-gradient(circle at 50% -10%,#10213f 0%,#070b18 62%) fixed}
+.aurora{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0}
+.aurora i{position:absolute;border-radius:50%;filter:blur(70px);opacity:.35;animation:drift 18s ease-in-out infinite alternate}
+.aurora i:nth-child(1){width:380px;height:380px;background:#22d3ee;top:-80px;right:-60px}
+.aurora i:nth-child(2){width:420px;height:420px;background:#f472b6;bottom:-120px;left:-80px;animation-delay:-6s}
+.aurora i:nth-child(3){width:300px;height:300px;background:#facc15;top:40%;left:40%;opacity:.18;animation-delay:-11s}
+@keyframes drift{to{transform:translate(40px,-30px) scale(1.15)}}
+#app{position:relative;z-index:1;max-width:1040px;margin:0 auto;padding:10px 12px 90px}
+button{font-family:inherit;color:inherit;cursor:pointer;border:0}
+.btn{min-height:56px;padding:10px 18px;border-radius:20px;font-weight:900;font-size:1.05rem;background:rgba(255,255,255,.12);border:2px solid var(--line);transition:transform .08s,filter .15s}
+.btn:active{transform:scale(.95)}.btn:hover{filter:brightness(1.15)}
+.btn:focus-visible,[data-act]:focus-visible{outline:4px solid #fff;outline-offset:2px}
+.btn.go{background:linear-gradient(135deg,#10b981,#34d399);color:#022c22;border-color:#a7f3d0}
+.btn.sun{background:linear-gradient(135deg,#f59e0b,#fde047);color:#422006;border-color:#fef08a}
+.btn.rose{background:linear-gradient(135deg,#e11d48,#fb7185);color:#fff1f2;border-color:#fecdd3}
+.btn.sky{background:linear-gradient(135deg,#0284c7,#38bdf8);color:#04121f;border-color:#bae6fd}
+.btn.big{min-height:72px;font-size:1.25rem;border-radius:26px}
+.btn[disabled]{opacity:.4;cursor:not-allowed}
+.card{background:var(--card);backdrop-filter:blur(10px);border:1.5px solid var(--line);border-radius:26px;padding:14px 16px;margin:10px 0}
+.kids .card{background:rgba(23,20,70,.55);border-color:rgba(255,255,255,.35)}.kids .mut,.kids .tiny{color:#e0e7ff}.kids .btn:not(.go):not(.sun):not(.rose):not(.sky){background:rgba(23,20,70,.55)}.kids .btn.go,.kids .btn.sun,.kids .btn.rose,.kids .btn.sky{border-color:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.sp{justify-content:space-between}
+.grid{display:grid;gap:10px}.g2{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g4{grid-template-columns:repeat(4,minmax(0,1fr))}.g5{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media(max-width:640px){.g4,.g5{grid-template-columns:repeat(2,minmax(0,1fr))}.g3.keep3{grid-template-columns:repeat(3,minmax(0,1fr))}.g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+h1,h2,h3{margin:.2em 0;line-height:1.3}h2{font-size:1.35rem}h3{font-size:1.1rem}
+.mut{color:var(--mut);font-size:.82rem}.tiny{font-size:.72rem;color:var(--mut)}
+.pill{display:inline-block;padding:2px 11px;border-radius:99px;font-weight:800;font-size:.8rem;border:1.5px solid var(--line);background:rgba(255,255,255,.07)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 4px}
+.logo{font-weight:900;font-size:1.15rem}
+.stars{font-weight:900;color:var(--gold);font-size:1.15rem;background:rgba(0,0,0,.25);border-radius:99px;padding:3px 14px}
+.hubgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:640px){.hubgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.island{position:relative;border-radius:28px;padding:14px 8px 12px;text-align:center;min-height:150px;font-weight:900;border:3px solid rgba(255,255,255,.55);box-shadow:0 8px 0 rgba(0,0,0,.25);transition:transform .1s}
+.island:active{transform:translateY(5px);box-shadow:0 3px 0 rgba(0,0,0,.25)}
+.island .em{font-size:2.8rem;display:block;animation:bob 3s ease-in-out infinite}
+.island .nm{display:block;font-size:1.02rem;margin-top:2px;color:#fff}.island .st{display:block;font-size:1.1rem;margin-top:4px;letter-spacing:2px}
+@keyframes bob{50%{transform:translateY(-6px) rotate(3deg)}}
+.bubble{position:relative;background:#fff;color:#1e1b4b;border-radius:24px;padding:12px 16px;font-weight:800;font-size:1.05rem;box-shadow:0 6px 0 rgba(0,0,0,.18)}
+.bubble:before{content:"";position:absolute;right:-10px;top:26px;border:10px solid transparent;border-left-color:#fff;border-right:0;transform:rotate(0)}
+.say{background:#ede9fe;color:#4c1d95;border-radius:99px;padding:2px 10px;font-weight:900;font-size:.9rem;margin-inline-start:6px;min-height:32px}
+.bar{height:16px;background:rgba(0,0,0,.3);border-radius:99px;overflow:hidden}.bar>i{display:block;height:100%;background:linear-gradient(90deg,#fde047,#fb923c);border-radius:99px;transition:width .5s}
+.svgbox svg{width:100%;height:auto;display:block;border-radius:22px}
+.win{cursor:pointer;transition:filter .15s}.win:hover{filter:brightness(1.35)}
+@keyframes blink{50%{opacity:.35}}.blink{animation:blink 1s infinite}
+@keyframes floaty{50%{transform:translateY(-7px)}}.floaty{animation:floaty 4s ease-in-out infinite;transform-box:fill-box}
+@keyframes twinkle{50%{opacity:.2}}.twk{animation:twinkle 2.6s infinite}
+@keyframes cloud{from{transform:translateX(-80px)}to{transform:translateX(720px)}}.cld{animation:cloud 70s linear infinite}
+@keyframes pop{0%{transform:scale(.4);opacity:0}70%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}.pop{animation:pop .5s ease-out}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.tab{min-height:48px;padding:6px 12px;border-radius:16px;background:rgba(255,255,255,.07);border:1.5px solid var(--line);font-weight:900;font-size:.88rem}
+.tab.on{background:rgba(52,211,153,.22);border-color:var(--mint);color:#fff}
+input,select,textarea{font-family:inherit;font-size:1rem;background:#111a2e;color:#fff;border:1.5px solid var(--line);border-radius:14px;padding:10px 12px;min-height:48px;width:100%}
+.kids input{background:#fff;color:#1e1b4b}
+label{font-weight:800;font-size:.85rem;color:var(--mut);display:block;margin-bottom:3px}
+.mock{background:#fff;color:#1f2937;border-radius:18px;padding:12px;font-weight:700;border:3px dashed #a78bfa}
+.mock .b{display:inline-block;background:#16a34a;color:#fff;border-radius:10px;padding:6px 14px;font-weight:900;margin:3px}
+.mock .b.gray{background:#e5e7eb;color:#6b7280;font-size:.7rem}
+.opt{width:100%;text-align:right;min-height:64px;border-radius:20px;padding:10px 14px;font-weight:800;background:rgba(255,255,255,.14);border:2.5px solid rgba(255,255,255,.4);margin:5px 0}
+.opt.ok{background:#16a34a;border-color:#bbf7d0}.opt.no{background:#be123c;border-color:#fecdd3}
+#toast{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);z-index:50;max-width:94vw}
+#toast div{background:#0f172a;border:2px solid var(--gold);color:#fff;border-radius:18px;padding:10px 16px;font-weight:900;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.tbl{width:100%;border-collapse:collapse;font-size:.8rem}.tbl th{background:rgba(255,255,255,.08);padding:5px 7px;text-align:right}.tbl td{padding:5px 7px;border-top:1px solid var(--line);vertical-align:top}
+.feed{max-height:230px;overflow:auto;font-size:.76rem}.feed div{padding:5px 8px;border-bottom:1px solid var(--line)}
+.kpi{background:rgba(0,0,0,.28);border:1.5px solid var(--line);border-radius:16px;padding:6px;text-align:center}.kpi b{display:block;font-size:1.05rem}.kpi small{color:var(--mut);font-size:.66rem}
+canvas{max-width:100%}
+.ring{transform:rotate(-90deg)}
+.conf{position:fixed;inset:0;pointer-events:none;z-index:40;overflow:hidden}.conf i{position:absolute;top:-20px;font-style:normal;font-size:1.6rem;animation:fall 2.6s linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(540deg)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
 </head>
-<body class="min-h-screen pb-14">
-
-  <div id="app" class="max-w-[1080px] mx-auto px-3 pt-3 space-y-3">
-
-    <!-- =================================================================== -->
-    <!-- 1. الشريط العلوي: محرك الزمن والمؤشرات الحية                        -->
-    <!-- =================================================================== -->
-    <header class="glass-panel rounded-3xl p-3 shadow-2xl space-y-2.5">
-      <div class="flex flex-wrap justify-between items-center gap-2">
-        <div class="flex items-center gap-2 flex-wrap">
-          <span class="text-base sm:text-lg font-black text-white">🌐 التوأم الرقمي الحي <span class="text-[11px] bg-emerald-500/20 border border-emerald-400 text-emerald-200 px-2 py-0.5 rounded-full">v14.1</span></span>
-          <span id="sim-clock-badge" class="bg-sky-500/20 border border-sky-400/50 text-sky-200 px-2.5 py-0.5 rounded-xl text-xs font-black">📅 اليوم 1 • 08:00 ص</span>
-          <span class="bg-amber-500/20 border border-amber-400/50 text-amber-200 px-2.5 py-0.5 rounded-xl text-xs font-black">⚡ مدموج مع لقطة</span>
-        </div>
-
-        <!-- أزرار آلة الزمن -->
-        <div class="flex items-center gap-1.5 flex-wrap">
-          <button onclick="toggleSimPlay()" id="btn-sim-play" class="px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs pulse-live">
-            ▶️ تشغيل الزمن
-          </button>
-          <button onclick="cycleSimSpeed()" id="btn-sim-speed" class="px-2.5 py-1.5 rounded-xl bg-slate-800 border border-white/15 text-amber-300 font-black text-xs">
-            ⏩ 1x
-          </button>
-          <button onclick="stepSimHours(6)" class="px-2.5 py-1.5 rounded-xl bg-slate-800 border border-white/15 text-sky-200 font-black text-xs">
-            ⏭️ +6 ساعات
-          </button>
-          <button onclick="resetSimulation()" class="px-2.5 py-1.5 rounded-xl bg-rose-500/20 border border-rose-400/50 text-rose-200 font-black text-xs">
-            🔄 تصفير
-          </button>
-          <button onclick="toggleSound()" id="btn-sound" class="px-2.5 py-1.5 rounded-xl bg-slate-800 border border-white/15 text-slate-300 font-black text-xs" title="المؤثرات الصوتية">
-            🔊
-          </button>
-        </div>
-      </div>
-
-      <!-- شريط المؤشرات الحية الخمسة -->
-      <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5 text-center">
-        <div class="bg-[#090e1a] border border-emerald-500/30 rounded-xl p-1.5">
-          <div class="text-[10px] text-slate-400 font-bold">🏢 التزام السكان</div>
-          <div id="kpi-compliance" class="text-sm sm:text-base font-black text-emerald-300">92%</div>
-        </div>
-        <div class="bg-[#090e1a] border border-sky-500/30 rounded-xl p-1.5">
-          <div class="text-[10px] text-slate-400 font-bold">🛠️ أعطال مفتوحة / +48س</div>
-          <div id="kpi-repairs" class="text-sm sm:text-base font-black text-sky-300">2 / 0</div>
-        </div>
-        <div class="bg-[#090e1a] border border-amber-500/30 rounded-xl p-1.5">
-          <div class="text-[10px] text-slate-400 font-bold">💼 حسم المقاول المستحق</div>
-          <div id="kpi-deduction" class="text-sm sm:text-base font-black text-amber-300">0 ريال</div>
-        </div>
-        <div class="bg-[#090e1a] border border-pink-500/30 rounded-xl p-1.5">
-          <div class="text-[10px] text-slate-400 font-bold">💰 مَقسوم + التجزئة + لقطة</div>
-          <div id="kpi-commerce" class="text-sm sm:text-base font-black text-pink-300">+0 ريال</div>
-        </div>
-        <div class="col-span-2 sm:col-span-1 bg-[#090e1a] border border-purple-500/30 rounded-xl p-1.5">
-          <div class="text-[10px] text-slate-400 font-bold">🧠 رضا الذات المتذكرة</div>
-          <div id="kpi-peakend" class="text-sm sm:text-base font-black text-purple-300">88%</div>
-        </div>
-      </div>
-
-      <!-- شريط الأثر اللحظي -->
-      <div id="ripple-ticker" class="bg-[#070b14] border border-white/10 rounded-xl px-3 py-1.5 text-[11px] sm:text-xs font-bold text-slate-200 flex items-center gap-2">
-        <span class="text-amber-400 font-black shrink-0">⚡ نبض النظام:</span>
-        <span id="ripple-msg" class="truncate">شغّل الزمن أو افتح عدسة التجارة لتشغيل المزاد التنازلي وبطاقة امسح واربح!</span>
-      </div>
-    </header>
-
-    <!-- =================================================================== -->
-    <!-- 2. شريط التنقل بين العدسات الأربع                                   -->
-    <!-- =================================================================== -->
-    <nav class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-      <button onclick="setView('twin')" id="tab-btn-twin" class="view-tab py-2.5 px-2 rounded-2xl font-black text-xs sm:text-sm border-2 border-emerald-400 bg-emerald-500/20 text-white">
-        🏙️ 1. التوأم المعماري الحي
-      </button>
-      <button onclick="setView('lab')" id="tab-btn-lab" class="view-tab py-2.5 px-2 rounded-2xl font-black text-xs sm:text-sm border border-white/15 bg-[#0f172a] text-slate-300">
-        🎛️ 2. مختبر السياسات وكانيمان
-      </button>
-      <button onclick="setView('commerce')" id="tab-btn-commerce" class="view-tab py-2.5 px-2 rounded-2xl font-black text-xs sm:text-sm border border-white/15 bg-[#0f172a] text-slate-300">
-        💰 3. التجارة والمزاد (لقطة ⚡)
-      </button>
-      <button onclick="setView('ops')" id="tab-btn-ops" class="view-tab py-2.5 px-2 rounded-2xl font-black text-xs sm:text-sm border border-white/15 bg-[#0f172a] text-slate-300">
-        📲 4. الميدان وواتساب وبوابة NFC
-      </button>
-    </nav>
-
-    <div id="toast-box"></div>
-
-    <!-- =================================================================== -->
-    <!-- العدسة 1: التوأم المعماري الحي (90 غرفة + باريتو + درع العدالة)     -->
-    <!-- =================================================================== -->
-    <section id="view-twin" class="lens-view space-y-3">
-      <div class="glass-panel rounded-2xl p-2.5 space-y-2">
-        <div class="flex flex-wrap justify-between items-center gap-2">
-          <span class="text-xs font-black text-amber-300">⚡ حقن سيناريو مفاجئ في المحاكاة (اختبر صلابة منظومتك):</span>
-          <span class="text-[10px] text-slate-400">اضغط على أي غرفة في المبنى للتفاعل معها مباشرة</span>
-        </div>
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-          <button onclick="injectScenario('heatwave')" class="py-2 px-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/50 text-rose-200 font-black text-xs">
-            🌡️ موجة حر (أعطال تكييف)
-          </button>
-          <button onclick="injectScenario('plumbing_hotspot')" class="py-2 px-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/50 text-sky-200 font-black text-xs">
-            💧 بؤرة صوبر في الدور 2
-          </button>
-          <button onclick="injectScenario('cooking_wave')" class="py-2 px-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-200 font-black text-xs">
-            🍳 موجة طبخ مسائية (6 غرف)
-          </button>
-          <button onclick="injectScenario('payday_boom')" class="py-2 px-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/50 text-emerald-200 font-black text-xs">
-            💸 موسم الرواتب (26–30)
-          </button>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
-        <div class="lg:col-span-8 glass-panel rounded-2xl p-3 space-y-2">
-          <div class="flex flex-wrap justify-between items-center gap-2 text-xs font-black">
-            <span class="text-sky-300">🏢 المجسم المعماري الحي — سكن جامعة 3 (90 غرفة)</span>
-            <div class="flex flex-wrap gap-2 text-[10px]">
-              <span class="text-emerald-300">🟢 نظيفة</span>
-              <span class="text-amber-300">🍳 تطبخ</span>
-              <span class="text-sky-300">🛡️ محمية بالدرع</span>
-              <span class="text-rose-300">🚨 عطل/تأخر</span>
-            </div>
-          </div>
-
-          <div id="building-twin-container" class="space-y-2"></div>
-          <div id="pareto-live-banner"></div>
-        </div>
-
-        <div class="lg:col-span-4 space-y-3">
-          <div id="selected-room-inspector" class="glass-panel rounded-2xl p-3 space-y-2"></div>
-
-          <div class="glass-panel rounded-2xl p-3 space-y-2">
-            <div class="flex justify-between items-center">
-              <span class="text-xs font-black text-purple-300">📡 البث الحي لتفاعلات الوكلاء</span>
-              <span id="event-count-badge" class="text-[10px] text-slate-400">0 حدث</span>
-            </div>
-            <div id="live-feed-list" class="max-h-64 overflow-y-auto custom-scroll space-y-1.5 text-[11px]"></div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- =================================================================== -->
-    <!-- العدسة 2: مختبر السياسات السلوكية وتأثير الفراشة (كانيمان + TQM)   -->
-    <!-- =================================================================== -->
-    <section id="view-lab" class="lens-view hidden space-y-3">
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
-        <div class="lg:col-span-5 glass-panel rounded-2xl p-3 space-y-2.5">
-          <h3 class="font-black text-sm text-amber-300">🎛️ مفاتيح هندسة السلوك (أوقف أي قاعدة وشاهد الأثر!)</h3>
-          <p class="text-[11px] text-slate-300 leading-relaxed">
-            جرّب إيقاف <b>درع العدالة</b> أو <b>سبت المُسلّم</b> ثم شغّل الزمن، وراقب كيف ترتفع شكاوى السكان وتنخفض نسبة الالتزام:
-          </p>
-          <div id="policy-switches-list" class="space-y-2"></div>
-        </div>
-
-        <div class="lg:col-span-7 glass-panel rounded-2xl p-3 space-y-2">
-          <div class="flex justify-between items-center">
-            <h3 class="font-black text-sm text-sky-300">📈 منحنى المحاكاة الزمنية (الالتزام vs الشكاوى vs الكاش)</h3>
-            <span class="text-[10px] text-slate-400">يتحدث تلقائياً مع الزمن</span>
-          </div>
-          <div class="bg-[#060a12] border border-white/10 rounded-2xl p-2">
-            <canvas id="sim-chart-canvas" class="w-full h-56"></canvas>
-          </div>
-          <div id="kahneman-diagnosis-box" class="bg-[#090e1a] border border-purple-400/40 rounded-xl p-2.5 text-xs leading-relaxed"></div>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div id="availability-game-box" class="glass-panel rounded-2xl p-3 space-y-2"></div>
-        <div id="regression-radar-box" class="glass-panel rounded-2xl p-3 space-y-2"></div>
-      </div>
-    </section>
-
-    <!-- =================================================================== -->
-    <!-- العدسة 3: محاكي الاقتصاد المزدوج + المزاد التنازلي (لقطة | LAQTA)   -->
-    <!-- =================================================================== -->
-    <section id="view-commerce" class="lens-view hidden space-y-3">
-
-      <!-- البطاقة المبتكرة الكبرى: محرك المزاد التنازلي الحي + امسح واربح (لقطة) -->
-      <div class="laqta-card rounded-3xl p-4 shadow-2xl space-y-3">
-        <div class="flex flex-wrap justify-between items-center gap-2">
-          <div class="flex items-center gap-2">
-            <span class="bg-rose-500/20 border border-rose-400 text-rose-200 px-2.5 py-0.5 rounded-full text-xs font-black flex items-center gap-1.5">
-              <span class="w-2 h-2 rounded-full bg-rose-400 animate-ping"></span> مزاد تنازلي حي (لقطة | LAQTA)
-            </span>
-            <span id="laqta-stock-badge" class="bg-amber-500/20 border border-amber-400 text-amber-200 px-2.5 py-0.5 rounded-full text-xs font-black">
-              🔥 متبقي 5 من 5
-            </span>
-          </div>
-
-          <!-- أزرار التبديل السريع بين عروض لقطة -->
-          <div class="flex flex-wrap gap-1.5">
-            <button onclick="setLaqtaPreset('car')" class="px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-amber-500 hover:text-slate-950 border border-white/15 text-xs font-black">
-              🚗 حماية سيارة
-            </button>
-            <button onclick="setLaqtaPreset('padel')" class="px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-amber-500 hover:text-slate-950 border border-white/15 text-xs font-black">
-              🎾 مقعد بادل 99
-            </button>
-            <button onclick="setLaqtaPreset('perfume')" class="px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-amber-500 hover:text-slate-950 border border-white/15 text-xs font-black">
-              🧴 باقة عطور
-            </button>
-            <button onclick="resetLaqtaRound()" class="px-2.5 py-1 rounded-xl bg-sky-500/20 border border-sky-400 text-sky-200 text-xs font-black">
-              🔄 جولة جديدة
-            </button>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
-          <!-- العمود الأيمن: حلقة السعر التنازلي الحي -->
-          <div class="lg:col-span-6 bg-[#080d19]/90 border border-white/10 rounded-2xl p-3 text-center space-y-2.5">
-            <div>
-              <h3 id="laqta-title" class="text-base sm:text-lg font-black text-white">🚗 بكج حماية السيارة (4 قطع + كيس باللوجو)</h3>
-              <p id="laqta-subtitle" class="text-xs text-slate-300">مقاومة الخدوش والحرارة — تسليم فوري الآن</p>
-            </div>
-
-            <div class="relative w-40 h-40 mx-auto flex items-center justify-center">
-              <svg class="w-full h-full -rotate-90" viewBox="0 0 120 120">
-                <circle cx="60" cy="60" r="52" stroke="#1e293b" stroke-width="8" fill="none" />
-                <circle id="laqta-ring" cx="60" cy="60" r="52" stroke="#f59e0b" stroke-width="8"
-                        stroke-dasharray="326.7" stroke-dashoffset="0" stroke-linecap="round" fill="none" />
-              </svg>
-              <div class="absolute inset-0 flex flex-col items-center justify-center">
-                <span class="text-[10px] text-slate-400 font-bold">السعر الآن</span>
-                <div class="flex items-baseline gap-1">
-                  <span id="laqta-live-price" class="text-3xl sm:text-4xl font-black text-emerald-300">75</span>
-                  <span class="text-xs font-black text-emerald-200">ريال</span>
-                </div>
-                <span id="laqta-anchor-price" class="text-[10px] text-slate-400 line-through">بدلاً من 90 ريال</span>
-              </div>
-            </div>
-
-            <div id="laqta-tick-banner" class="text-xs font-extrabold text-amber-300 bg-amber-500/10 border border-amber-400/30 rounded-xl py-1.5 px-2">
-              ⏳ ينزل 1 ريال بعد <span id="laqta-sec-left">15</span> ثانية... أو يخطفه غيرك!
-            </div>
-
-            <div class="flex gap-2">
-              <input id="laqta-buyer-input" type="text" maxlength="25" placeholder="اسم المشتري (اختياري)..."
-                     class="flex-1 bg-[#161f30] border border-white/15 rounded-xl px-3 py-2 text-xs font-bold text-white text-center placeholder-slate-400" />
-              <button id="btn-laqta-lock" onclick="lockLaqtaDeal()"
-                      class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs sm:text-sm whitespace-nowrap shadow-lg">
-                ⚡ اثبت السعر واحجز!
-              </button>
-            </div>
-          </div>
-
-          <!-- العمود الأيسر: بطاقة امسح واربح (HTML5 Canvas) + سجل الفائزين -->
-          <div class="lg:col-span-6 space-y-2.5">
-            <div id="laqta-scratch-panel" class="bg-[#080d19]/90 border border-amber-400/40 rounded-2xl p-3 space-y-2 text-center">
-              <div class="flex justify-between items-center text-xs font-black">
-                <span class="text-amber-300">🪙 بطاقة «امسح واربح» التفاعلية (إصبع / ماوس)</span>
-                <span id="laqta-profit-badge" class="text-emerald-300">أرباح لقطة: +0 ريال</span>
-              </div>
-
-              <div id="laqta-locked-header" class="text-xs text-slate-300 bg-white/5 rounded-xl py-1.5 px-2">
-                اضغط <b>«⚡ اثبت السعر واحجز!»</b> لتثبيت السعر وتفعيل بطاقة الخدش الذهبية
-              </div>
-
-              <div class="relative w-full h-28 mx-auto rounded-2xl overflow-hidden border-2 border-amber-400/70 bg-[#161f30] flex items-center justify-center p-3">
-                <div id="laqta-reward-content" class="text-center">
-                  <div id="laqta-reward-title" class="text-sm font-black text-amber-200">🎁 جائزة مفاجئة بانتظارك!</div>
-                  <div id="laqta-reward-sub" class="text-[11px] text-slate-300 mt-1">اثبت سعرك أولاً ثم امسح الطبقة الذهبية</div>
-                </div>
-                <canvas id="laqta-scratch-canvas" class="absolute inset-0 w-full h-full"></canvas>
-              </div>
-
-              <a id="laqta-wa-btn" href="#" target="_blank"
-                 class="hidden block w-full py-3 rounded-xl bg-[#25D366] text-slate-950 font-black text-xs sm:text-sm shadow-lg no-underline">
-                📲 إرسال الحجز والهدية عبر واتساب الآن
-              </a>
-            </div>
-
-            <!-- سجل صفقات لقطة المقتنصة -->
-            <div class="bg-[#080d19]/90 border border-white/10 rounded-2xl p-2.5">
-              <div class="text-[11px] font-black text-slate-300 mb-1">🏆 سجل اللقطات المقتنصة في هذه الجولة:</div>
-              <div id="laqta-claims-list" class="max-h-24 overflow-y-auto custom-scroll space-y-1 text-[11px] text-slate-400">
-                <div>لم تُقتنص أي لقطة بعد — العداد ينزل الآن!</div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- الصف الثاني: محاكي مَقسوم + محاكي التجزئة (حماية السيارة) -->
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
-        <div class="glass-panel rounded-2xl p-3 space-y-2.5">
-          <div class="flex justify-between items-center">
-            <h3 class="font-black text-sm text-indigo-300">🧴 1. محاكي «مَقسوم» (بيع مسبق — دورة نقدية سالبة)</h3>
-            <span class="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-lg font-black">نشط</span>
-          </div>
-
-          <div class="grid grid-cols-3 gap-2 text-xs font-bold">
-            <div>
-              <label class="text-slate-400 block text-[10px]">سعر المقعد (ريال)</label>
-              <input id="sim-maq-price" type="number" value="44" min="33" max="66" onchange="updateCommerceConfig()" class="w-full bg-[#161f30] border border-white/15 rounded-lg px-2 py-1.5 text-white font-black" />
-            </div>
-            <div>
-              <label class="text-slate-400 block text-[10px]">تكلفة الباقة (4 قطع)</label>
-              <input id="sim-maq-cost" type="number" value="132" min="80" max="200" onchange="updateCommerceConfig()" class="w-full bg-[#161f30] border border-white/15 rounded-lg px-2 py-1.5 text-white font-black" />
-            </div>
-            <div>
-              <label class="text-slate-400 block text-[10px]">صياغة الرسالة</label>
-              <select id="sim-maq-frame" onchange="updateCommerceConfig()" class="w-full bg-[#161f30] border border-white/15 rounded-lg px-1.5 py-1.5 text-white font-black text-[11px]">
-                <option value="loss">⏳ لا تخسر 22 ر</option>
-                <option value="gain">🎁 وفّر 22 ر</option>
-              </select>
-            </div>
-          </div>
-
-          <div id="maq-live-visual" class="space-y-2"></div>
-
-          <div class="grid grid-cols-2 gap-2">
-            <button onclick="simMaqCustomerJoin()" class="py-2.5 rounded-xl bg-indigo-500 text-white font-black text-xs">
-              ➕ محاكاة دخول مشتري (حجز + دفع)
-            </button>
-            <button onclick="simMaqCloseCycle()" class="py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">
-              🔐 إغلاق السلة وطلب الباقة
-            </button>
-          </div>
-        </div>
-
-        <div class="glass-panel rounded-2xl p-3 space-y-2.5">
-          <div class="flex justify-between items-center">
-            <h3 class="font-black text-sm text-amber-300">🚗 2. محاكي «حماية السيارة» (تجزئة — 10 بكجات)</h3>
-            <span id="car-recovery-pill" class="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-lg font-black">استرداد: 0%</span>
-          </div>
-
-          <div class="grid grid-cols-3 gap-2 text-xs font-bold">
-            <div>
-              <label class="text-slate-400 block text-[10px]">سعر البكج (4 قطع)</label>
-              <input id="sim-car-price" type="number" value="60" min="35" max="100" onchange="updateCommerceConfig()" class="w-full bg-[#161f30] border border-white/15 rounded-lg px-2 py-1.5 text-white font-black" />
-            </div>
-            <div>
-              <label class="text-slate-400 block text-[10px]">رأس المال (مدفوع)</label>
-              <input id="sim-car-cap" type="number" value="300" min="100" max="1000" onchange="updateCommerceConfig()" class="w-full bg-[#161f30] border border-white/15 rounded-lg px-2 py-1.5 text-white font-black" />
-            </div>
-            <div>
-              <label class="text-slate-400 block text-[10px]">نسبة فارس من الربح</label>
-              <input id="sim-car-share" type="number" value="60" min="50" max="80" onchange="updateCommerceConfig()" class="w-full bg-[#161f30] border border-white/15 rounded-lg px-2 py-1.5 text-white font-black" />
-            </div>
-          </div>
-
-          <div id="car-live-visual" class="space-y-2"></div>
-
-          <div class="grid grid-cols-3 gap-1.5">
-            <button onclick="simCarSellPack()" class="py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">
-              🛍️ بيع بكج
-            </button>
-            <button onclick="simCarAddFuel(20)" class="py-2.5 rounded-xl bg-rose-500/20 border border-rose-400/50 text-rose-200 font-black text-xs">
-              ⛽ بنزين 20ر
-            </button>
-            <button onclick="simCarAddHour()" class="py-2.5 rounded-xl bg-sky-500/20 border border-sky-400/50 text-sky-200 font-black text-xs">
-              ⏱️ +1 ساعة
-            </button>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- =================================================================== -->
-    <!-- العدسة 4: الميدان، بوابة NFC للساكن، وتقارير واتساب الحية           -->
-    <!-- =================================================================== -->
-    <section id="view-ops" class="lens-view hidden space-y-3">
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
-        <div class="lg:col-span-5 glass-panel rounded-2xl p-3 space-y-2.5">
-          <div class="flex justify-between items-center">
-            <h3 class="font-black text-sm text-emerald-300">📱 محاكي جوال الساكن (NFC ?room=<span id="nfc-room-lbl">304</span>)</h3>
-            <select id="nfc-room-select" onchange="state.selectedRoom=this.value; renderAll();" class="bg-[#161f30] border border-white/15 rounded-lg px-2 py-1 text-xs font-black text-white"></select>
-          </div>
-          <div id="nfc-portal-card"></div>
-        </div>
-
-        <div class="lg:col-span-7 glass-panel rounded-2xl p-3 space-y-2.5">
-          <h3 class="font-black text-sm text-sky-300">📲 مركز التقارير التنفيذية وواتساب (من بيانات المحاكاة الحية)</h3>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <button onclick="generateReport('operator')" class="py-2.5 px-2 rounded-xl bg-purple-600/30 border border-purple-400 text-purple-100 font-black text-xs">
-              👷 1. أمر عمل المشغّل (أوردو)
-            </button>
-            <button onclick="generateReport('basem')" class="py-2.5 px-2 rounded-xl bg-amber-600/30 border border-amber-400 text-amber-100 font-black text-xs">
-              🏛️ 2. تقرير أستاذ باسم والحسميات
-            </button>
-            <button onclick="generateReport('partners')" class="py-2.5 px-2 rounded-xl bg-emerald-600/30 border border-emerald-400 text-emerald-100 font-black text-xs">
-              💰 3. تصفية مَقسوم والتجزئة ولقطة
-            </button>
-          </div>
-          <pre id="wa-report-output" class="bg-[#060a12] border border-white/10 rounded-xl p-3 text-xs text-slate-200 whitespace-pre-wrap font-sans leading-relaxed max-h-72 overflow-y-auto custom-scroll"></pre>
-          <button onclick="copyReport()" class="w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">
-            📋 نسخ التقرير للحافظة
-          </button>
-        </div>
-      </div>
-    </section>
-
-    <div id="gate-modal" class="hidden"></div>
-  </div>
-
-  <script>
-    const FLOORS = [
-      { code: "6", short: "د4", name: "الدور الرابع", urdu: "چوتھی منزل 4", count: 19 },
-      { code: "5", short: "د3", name: "الدور الثالث", urdu: "تیسری منزل 3", count: 19 },
-      { code: "4", short: "د2", name: "الدور الثاني", urdu: "دوسری منزل 2", count: 19 },
-      { code: "3", short: "د1", name: "الدور الأول",  urdu: "پہلی منزل 1",  count: 19 },
-      { code: "2", short: "M",  name: "الدور M",      urdu: "ایم فلور M",     count: 7 },
-      { code: "1", short: "M2", name: "الدور M2",     urdu: "ایم ٹو فلور M2", count: 7 }
-    ];
-
-    const FAULT_TYPES = [
-      { item: "المكيف", emoji: "❄️", urdu: "اے سی ٹھیک کرنا ہے", prefix: "AC" },
-      { item: "تهريب خفيف", emoji: "💧", urdu: "پانی لیکج / صوبر ٹھیک کرنا ہے", prefix: "PL" },
-      { item: "كهرباء / فيش", emoji: "⚡", urdu: "بجلی / ساکٹ ٹھیک کرنا ہے", prefix: "EL" }
-    ];
-
-    const LAQTA_PRESETS = {
-      car: {
-        title: "🚗 بكج حماية السيارة (4 قطع + كيس باللوجو)",
-        subtitle: "مقاومة الخدوش والحرارة — تسليم فوري الآن",
-        startPrice: 75,
-        floorPrice: 45,
-        unitCost: 30,
-        stepSar: 1,
-        stepSec: 15,
-        stock: 5
-      },
-      padel: {
-        title: "🎾 مقعد بادل طارئ — قروب 99 (90 دقيقة)",
-        subtitle: "ملعب مكيف جاهز — السعر ينزل حتى يكتمل العدد",
-        startPrice: 45,
-        floorPrice: 20,
-        unitCost: 20,
-        stepSar: 1,
-        stepSec: 12,
-        stock: 2
-      },
-      perfume: {
-        title: "🧴 باقة عطور النخبة (عرض تشاركي سريع)",
-        subtitle: "أصلي ومضمون — السعر ينزل كل 20 ثانية",
-        startPrice: 65,
-        floorPrice: 44,
-        unitCost: 33,
-        stepSar: 1,
-        stepSec: 20,
-        stock: 4
-      }
-    };
-
-    const LAQTA_REWARDS = [
-      { label: "🎁 قطعة حماية إضافية مجاناً مع طلبك!", weight: 45, prefix: "GIFT" },
-      { label: "🤝 خصم 15 ريال لصديقك إذا حجز معك الآن!", weight: 35, prefix: "DUO" },
-      { label: "⚡ تغليف فاخر + أولوية تسليم فورية!", weight: 15, prefix: "VIP" },
-      { label: "🏆 الجائزة الكبرى: خصم 10 ريال إضافي على سعرك!", weight: 5, prefix: "JACK" }
-    ];
-
-    const INIT_ROOM = "__ROOM__";
-    const INIT_VIEW = "__START__";
-    const WA_PHONE = "966566261868";
-
-    let state = {
-      view: "twin",
-      playing: false,
-      speed: 1,
-      soundOn: true,
-      simHours: 8,
-      selectedRoom: INIT_ROOM || "304",
-      selectedReport: "basem",
-      availGuess: "",
-      gate: null,
-
-      policies: {
-        justiceShield: true,
-        basketReturn: true,
-        paretoPrevent: true,
-        system2Gate: true,
-        positiveStreaks: true
-      },
-
-      rooms: {},
-      floorStreaks: { "1": 14, "2": 9, "3": 21, "4": 4, "5": 11, "6": 16 },
-      floorViolations30d: { "1": 1, "2": 2, "3": 1, "4": 5, "5": 2, "6": 1 },
-
-      assetFaults: { "AC-304": 1, "PL-404": 1, "PL-407": 1 },
-      contract: { slaHours: 48, penaltyPerDay: 100, monthlyCap: 3000, manager: "أستاذ باسم السلمي" },
-
-      peakMoments: 14,
-      painMoments: 2,
-      complaintsCount: 1,
-
-      maqsoom: {
-        title: "باقة العطور الفاخرة (عرض 2+2)",
-        capacity: 4,
-        bundleCost: 132,
-        seatPrice: 44,
-        retailPrice: 66,
-        frame: "loss",
-        seats: [
-          { name: "خالد", paid: true },
-          { name: "سعد", paid: true },
-          { name: "أبو داحم", paid: false }
-        ],
-        completedCycles: 2,
-        realizedProfit: 88
-      },
-
-      retail: {
-        capital: 300,
-        totalPacks: 10,
-        packPrice: 60,
-        farisSharePct: 60,
-        soldPacks: 3,
-        fuelSpent: 20,
-        hoursSpent: 2
-      },
-
-      laqta: {
-        preset: "car",
-        title: LAQTA_PRESETS.car.title,
-        subtitle: LAQTA_PRESETS.car.subtitle,
-        startPrice: LAQTA_PRESETS.car.startPrice,
-        floorPrice: LAQTA_PRESETS.car.floorPrice,
-        unitCost: LAQTA_PRESETS.car.unitCost,
-        stepSar: LAQTA_PRESETS.car.stepSar,
-        stepSec: LAQTA_PRESETS.car.stepSec,
-        stock: LAQTA_PRESETS.car.stock,
-        claimed: 0,
-        startTs: Date.now() / 1000,
-        currentPrice: LAQTA_PRESETS.car.startPrice,
-        realizedProfit: 0,
-        claimsLog: []
-      },
-
-      historySeries: [
-        { day: 1, compliance: 91, complaints: 2, cash: 268 }
-      ],
-      feed: []
-    };
-
-    function initRooms() {
-      FLOORS.forEach(f => {
-        for (let i = 1; i <= f.count; i++) {
-          const code = String(parseInt(f.code, 10) * 100 + i);
-          state.rooms[code] = {
-            code,
-            floor: f.code,
-            status: "clean",
-            fault: null,
-            cleanDays: 2
-          };
-        }
-      });
-      state.rooms["102"].status = "cooking";
-      state.rooms["304"].fault = { item: "المكيف", emoji: "❄️", hoursOpen: 6, stage: 2, repeat: 1 };
-      state.rooms["404"].fault = { item: "تهريب خفيف", emoji: "💧", hoursOpen: 52, stage: 2, repeat: 1 };
-      state.rooms["407"].fault = { item: "تهريب خفيف", emoji: "💧", hoursOpen: 10, stage: 3, repeat: 1 };
-      state.rooms["205"].status = "locked";
-    }
-
-    function playTone(freq = 520, dur = 0.08, type = "sine") {
-      if (!state.soundOn) return;
-      try {
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = type;
-        osc.frequency.value = freq;
-        gain.gain.setValueAtTime(0.05, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + dur);
-      } catch (e) {}
-    }
-
-    function toggleSound() {
-      state.soundOn = !state.soundOn;
-      document.getElementById("btn-sound").textContent = state.soundOn ? "🔊" : "🔇";
-    }
-
-    function pushFeed(icon, text, tone = "slate") {
-      const day = Math.floor(state.simHours / 24) + 1;
-      const hr = state.simHours % 24;
-      const stamp = `ي${day} ${String(hr).padStart(2, "0")}:00`;
-      state.feed.unshift({ icon, text, tone, stamp });
-      if (state.feed.length > 40) state.feed.pop();
-      document.getElementById("ripple-msg").textContent = `${icon} ${text}`;
-    }
-
-    function showToast(msg, kind = "ok") {
-      const box = document.getElementById("toast-box");
-      const cls = kind === "warn"
-        ? "bg-amber-500/20 border-amber-400 text-amber-200"
-        : (kind === "err" ? "bg-rose-500/20 border-rose-400 text-rose-200" : "bg-emerald-500/20 border-emerald-400 text-emerald-200");
-      box.innerHTML = `<div class="${cls} border-2 rounded-2xl px-3 py-2 text-center font-black text-xs">${msg}</div>`;
-      setTimeout(() => { if (box) box.innerHTML = ""; }, 3500);
-    }
-
-    // =========================================================================
-    // محرك المزاد التنازلي وبطاقة امسح واربح (لقطة | LAQTA)
-    // =========================================================================
-    function updateLaqtaTick() {
-      const L = state.laqta;
-      const left = Math.max(0, L.stock - L.claimed);
-      const priceEl = document.getElementById("laqta-live-price");
-      const secEl = document.getElementById("laqta-sec-left");
-      const ringEl = document.getElementById("laqta-ring");
-      const tickEl = document.getElementById("laqta-tick-banner");
-      const btnEl = document.getElementById("btn-laqta-lock");
-      if (!priceEl) return;
-
-      if (left <= 0) {
-        priceEl.textContent = "نفدت";
-        if (tickEl) tickEl.textContent = "🔒 انتهت الكمية في هذه الجولة — اضغط «🔄 جولة جديدة»";
-        if (btnEl) {
-          btnEl.disabled = true;
-          btnEl.style.opacity = "0.4";
-        }
-        return;
-      }
-      if (btnEl) {
-        btnEl.disabled = false;
-        btnEl.style.opacity = "1";
-      }
-
-      const elapsed = Math.max(0, (Date.now() / 1000) - L.startTs);
-      const steps = Math.floor(elapsed / L.stepSec);
-      const raw = L.startPrice - (steps * L.stepSar);
-      L.currentPrice = Math.max(L.floorPrice, raw);
-      priceEl.textContent = L.currentPrice;
-
-      if (L.currentPrice <= L.floorPrice) {
-        if (tickEl) tickEl.textContent = "🔥 وصل السعر لأقل حد ممكن! احجز قبل نفاد الكمية";
-        if (ringEl) ringEl.style.strokeDashoffset = "326.7";
-      } else {
-        const rem = L.stepSec - Math.floor(elapsed % L.stepSec);
-        if (secEl) secEl.textContent = rem;
-        const ratio = rem / L.stepSec;
-        if (ringEl) ringEl.style.strokeDashoffset = (326.7 * (1 - ratio)).toFixed(1);
-      }
-    }
-
-    setInterval(updateLaqtaTick, 250);
-
-    function setLaqtaPreset(key) {
-      const p = LAQTA_PRESETS[key];
-      if (!p) return;
-      Object.assign(state.laqta, {
-        preset: key,
-        title: p.title,
-        subtitle: p.subtitle,
-        startPrice: p.startPrice,
-        floorPrice: p.floorPrice,
-        unitCost: p.unitCost,
-        stepSar: p.stepSar,
-        stepSec: p.stepSec,
-        stock: p.stock,
-        claimed: 0,
-        startTs: Date.now() / 1000,
-        currentPrice: p.startPrice
-      });
-      document.getElementById("laqta-wa-btn").classList.add("hidden");
-      document.getElementById("laqta-locked-header").innerHTML =
-        `اضغط <b>«⚡ اثبت السعر واحجز!»</b> لتثبيت السعر وتفعيل بطاقة الخدش الذهبية`;
-      renderAll();
-      coverLaqtaCanvasLocked();
-    }
-
-    function resetLaqtaRound() {
-      state.laqta.claimed = 0;
-      state.laqta.startTs = Date.now() / 1000;
-      state.laqta.currentPrice = state.laqta.startPrice;
-      document.getElementById("laqta-wa-btn").classList.add("hidden");
-      document.getElementById("laqta-locked-header").innerHTML =
-        `اضغط <b>«⚡ اثبت السعر واحجز!»</b> لتثبيت السعر وتفعيل بطاقة الخدش الذهبية`;
-      renderAll();
-      coverLaqtaCanvasLocked();
-      showToast("🔄 بدأت جولة لقطة جديدة!");
-    }
-
-    function coverLaqtaCanvasLocked() {
-      const canvas = document.getElementById("laqta-scratch-canvas");
-      if (!canvas) return;
-      const rect = canvas.parentElement.getBoundingClientRect();
-      canvas.width = rect.width || 360;
-      canvas.height = rect.height || 112;
-      const ctx = canvas.getContext("2d");
-      ctx.globalCompositeOperation = "source-over";
-      ctx.fillStyle = "#1e293b";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.fillStyle = "#fbbf24";
-      ctx.font = "900 14px Cairo, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("🔒 اثبت سعرك أولاً لفتح بطاقة الخدش", canvas.width / 2, canvas.height / 2 + 5);
-      canvas.onmousedown = null;
-      canvas.onmousemove = null;
-      canvas.ontouchstart = null;
-      canvas.ontouchmove = null;
-    }
-
-    function pickLaqtaReward() {
-      const totalW = LAQTA_REWARDS.reduce((a, r) => a + r.weight, 0);
-      let r = Math.random() * totalW;
-      for (const item of LAQTA_REWARDS) {
-        if (r <= item.weight) {
-          const code = item.prefix + "-" + Math.random().toString(36).substring(2, 6).toUpperCase();
-          return { label: item.label, code };
-        }
-        r -= item.weight;
-      }
-      return { label: LAQTA_REWARDS[0].label, code: "GIFT-9900" };
-    }
-
-    function lockLaqtaDeal() {
-      const L = state.laqta;
-      if (L.claimed >= L.stock) {
-        showToast("انتهت الكمية في هذه الجولة!", "warn");
-        return;
-      }
-      const buyer = (document.getElementById("laqta-buyer-input").value || "عميل لقطة").trim();
-      const lockedPrice = L.currentPrice;
-      const claimId = "LQT-" + Math.random().toString(36).substring(2, 6).toUpperCase();
-      const reward = pickLaqtaReward();
-      const netGain = Math.max(0, lockedPrice - L.unitCost);
-
-      L.claimed += 1;
-      L.realizedProfit += netGain;
-      L.claimsLog.unshift({ buyer, price: lockedPrice, claimId, reward: reward.label, code: reward.code });
-      document.getElementById("laqta-buyer-input").value = "";
-
-      document.getElementById("laqta-locked-header").innerHTML =
-        `🎉 تم تثبيت السعر لـ <b>${buyer}</b>: <b class="text-emerald-300">${lockedPrice} ريال</b> (كود: <span class="font-mono text-amber-300">${claimId}</span>)`;
-      document.getElementById("laqta-reward-title").textContent = reward.label;
-      document.getElementById("laqta-reward-sub").textContent = `رمز الهدية: ${reward.code} — امسح الطبقة الذهبية الآن!`;
-
-      const msg = [
-        "⚡ *حجز فوري من منصة لقطة*",
-        `• العرض: *${L.title}*`,
-        `• المشتري: *${buyer}*`,
-        `• السعر المثبّت: *${lockedPrice} ريال*`,
-        `• كود الحجز: *${claimId}*`,
-        `• الهدية: *${reward.label}* (${reward.code})`
-      ].join("\n");
-
-      const waBtn = document.getElementById("laqta-wa-btn");
-      waBtn.href = `https://wa.me/${WA_PHONE}?text=${encodeURIComponent(msg)}`;
-      waBtn.classList.remove("hidden");
-
-      playTone(760, 0.12);
-      pushFeed("⚡", `لقطة جديدة! ${buyer} ثبّت السعر عند ${lockedPrice} ريال (+${netGain} ريال ربح)`, "amber");
-      renderAll();
-      initLaqtaScratchCanvas();
-    }
-
-    function initLaqtaScratchCanvas() {
-      const canvas = document.getElementById("laqta-scratch-canvas");
-      if (!canvas) return;
-      const rect = canvas.parentElement.getBoundingClientRect();
-      canvas.width = rect.width || 360;
-      canvas.height = rect.height || 112;
-      const ctx = canvas.getContext("2d");
-
-      const grad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
-      grad.addColorStop(0, "#f59e0b");
-      grad.addColorStop(0.5, "#fbbf24");
-      grad.addColorStop(1, "#d97706");
-      ctx.globalCompositeOperation = "source-over";
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-      ctx.fillStyle = "#090d16";
-      ctx.font = "900 15px Cairo, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("🪙 امسح هنا بإصبعك لكشف هديتك الفورية", canvas.width / 2, canvas.height / 2 + 5);
-
-      let drawing = false;
-      const scratch = (x, y) => {
-        ctx.globalCompositeOperation = "destination-out";
-        ctx.beginPath();
-        ctx.arc(x, y, 22, 0, Math.PI * 2);
-        ctx.fill();
-      };
-      const getPos = (e) => {
-        const r = canvas.getBoundingClientRect();
-        const t = e.touches ? e.touches[0] : e;
-        return { x: t.clientX - r.left, y: t.clientY - r.top };
-      };
-
-      canvas.onmousedown = (e) => { drawing = true; const p = getPos(e); scratch(p.x, p.y); };
-      canvas.onmousemove = (e) => { if (!drawing) return; const p = getPos(e); scratch(p.x, p.y); };
-      window.onmouseup = () => { drawing = false; };
-
-      canvas.ontouchstart = (e) => { drawing = true; const p = getPos(e); scratch(p.x, p.y); };
-      canvas.ontouchmove = (e) => { if (!drawing) return; const p = getPos(e); scratch(p.x, p.y); };
-      canvas.ontouchend = () => { drawing = false; };
-    }
-
-    // =========================================================================
-    // محرك المحاكاة الزمنية وسلوك الوكلاء
-    // =========================================================================
-    let simTimer = null;
-
-    function toggleSimPlay() {
-      state.playing = !state.playing;
-      const btn = document.getElementById("btn-sim-play");
-      if (state.playing) {
-        btn.textContent = "⏸️ إيقاف مؤقت";
-        btn.classList.remove("bg-emerald-500");
-        btn.classList.add("bg-amber-400");
-        startLoop();
-      } else {
-        btn.textContent = "▶️ تشغيل الزمن";
-        btn.classList.remove("bg-amber-400");
-        btn.classList.add("bg-emerald-500");
-        clearInterval(simTimer);
-      }
-    }
-
-    function cycleSimSpeed() {
-      const speeds = [1, 4, 12];
-      const idx = (speeds.indexOf(state.speed) + 1) % speeds.length;
-      state.speed = speeds[idx];
-      document.getElementById("btn-sim-speed").textContent = `⏩ ${state.speed}x`;
-      if (state.playing) startLoop();
-    }
-
-    function startLoop() {
-      clearInterval(simTimer);
-      const ms = Math.max(220, Math.round(1100 / state.speed));
-      simTimer = setInterval(() => stepSimHours(1), ms);
-    }
-
-    function stepSimHours(hoursToAdvance) {
-      for (let h = 0; h < hoursToAdvance; h++) {
-        tickOneHour();
-      }
-      renderAll();
-    }
-
-    function tickOneHour() {
-      state.simHours += 1;
-      const hourOfDay = state.simHours % 24;
-      const dayNum = Math.floor(state.simHours / 24) + 1;
-      const roomCodes = Object.keys(state.rooms);
-
-      roomCodes.forEach(rc => {
-        const rm = state.rooms[rc];
-        if (rm.fault) {
-          rm.fault.hoursOpen += 1;
-          if (rm.fault.hoursOpen >= 2 && rm.fault.stage === 1) rm.fault.stage = 2;
-          if (rm.fault.hoursOpen >= 8 && rm.fault.stage === 2) rm.fault.stage = 3;
-          if (hourOfDay >= 9 && hourOfDay <= 18 && rm.fault.stage === 3 && Math.random() < 0.28) {
-            rm.fault.stage = 4;
-            pushFeed("🔧", `الفني أنهى إصلاح ${rm.fault.item} في ${rc} ⬅️ بانتظار تأكيد الساكن`, "sky");
-          } else if (rm.fault.stage === 4 && Math.random() < 0.45) {
-            const item = rm.fault.item;
-            rm.fault = null;
-            state.peakMoments += 1;
-            playTone(660, 0.07);
-            pushFeed("👍", `ساكن ${rc} أكد إصلاح ${item} (?verify=1) — إغلاق حلقة الجودة!`, "emerald");
-          }
-        }
-      });
-
-      if (hourOfDay >= 19 && hourOfDay <= 23 && Math.random() < 0.35) {
-        const pick = roomCodes[Math.floor(Math.random() * roomCodes.length)];
-        const rm = state.rooms[pick];
-        if (rm.status === "clean" && !rm.fault) {
-          rm.status = "cooking";
-          pushFeed("🍳", `رصد استخدام سخان في غرفة ${pick}`, "amber");
-        }
-      }
-
-      roomCodes.forEach(rc => {
-        const rm = state.rooms[rc];
-        if (rm.status === "cooking" && Math.random() < 0.32) {
-          if (state.policies.basketReturn) {
-            rm.status = "basket";
-            state.peakMoments += 1;
-            pushFeed("📥", `ساكن ${rc} وضع السخان طوعاً في «سبت المُسلّم» (?basket=1) وحفظ كرامته`, "emerald");
-          } else {
-            rm.status = "violation";
-            state.floorStreaks[rm.floor] = 0;
-            state.floorViolations30d[rm.floor] = (state.floorViolations30d[rm.floor] || 0) + 1;
-            state.painMoments += 1;
-            state.complaintsCount += 1;
-            pushFeed("⚠️", `مخالفة سخان في ${rc} (غياب سبت المُسلّم رفع التوتر والشكاوى)`, "rose");
-          }
-        }
-      });
-
-      if (state.policies.paretoPrevent && hourOfDay === 11) {
-        const hotspot = detectParetoHotspot();
-        if (hotspot) {
-          hotspot.rooms.forEach(rc => {
-            if (state.rooms[rc].fault) state.rooms[rc].fault.stage = 3;
-          });
-          pushFeed("🔮", `باريتو الوقائي: تجميع أعطال ${hotspot.item} في ${hotspot.floorName} بمسار فني واحد!`, "purple");
-        }
-      }
-
-      if (hourOfDay === 0) {
-        Object.keys(state.floorStreaks).forEach(fc => {
-          const hasViol = Object.values(state.rooms).some(r => r.floor === fc && r.status === "violation");
-          if (!hasViol) state.floorStreaks[fc] += 1;
-        });
-        Object.values(state.rooms).forEach(r => {
-          if (r.status === "basket") r.status = "clean";
-        });
-
-        if (state.maqsoom.seats.length < state.maqsoom.capacity && Math.random() < 0.65) {
-          const names = ["نايف", "تركي", "بندر", "عبدالله", "راكان", "زياد"];
-          const nm = names[Math.floor(Math.random() * names.length)];
-          state.maqsoom.seats.push({ name: nm, paid: true });
-          if (state.maqsoom.seats.length === state.maqsoom.capacity) {
-            const profit = (state.maqsoom.seatPrice * state.maqsoom.capacity) - state.maqsoom.bundleCost;
-            state.maqsoom.realizedProfit += Math.max(0, profit);
-            state.maqsoom.completedCycles += 1;
-            state.maqsoom.seats = [];
-            pushFeed("🧴", `اكتملت سلة مَقسوم 4/4 كاش! صافي ربح السلة +${profit} ريال`, "emerald");
-          }
-        }
-
-        const metrics = computeSimMetrics();
-        state.historySeries.push({
-          day: dayNum,
-          compliance: metrics.compliancePct,
-          complaints: state.complaintsCount,
-          cash: metrics.totalNetCash
-        });
-        if (state.historySeries.length > 30) state.historySeries.shift();
-      }
-    }
-
-    function injectScenario(type) {
-      playTone(440, 0.09, "triangle");
-      if (type === "heatwave") {
-        ["302", "309", "504"].forEach(rc => {
-          state.rooms[rc].fault = { item: "المكيف", emoji: "❄️", hoursOpen: 3, stage: 1, repeat: 1 };
-          state.assetFaults[`AC-${rc}`] = (state.assetFaults[`AC-${rc}`] || 0) + 1;
-        });
-        pushFeed("🌡️", "موجة حر مفاجئة! 3 بلاغات تكييف جديدة — درع العدالة 🛡️ يفعّل الحماية تلقائياً", "rose");
-      } else if (type === "plumbing_hotspot") {
-        ["402", "411", "415"].forEach(rc => {
-          state.rooms[rc].fault = { item: "تهريب خفيف", emoji: "💧", hoursOpen: 4, stage: 2, repeat: 1 };
-          state.assetFaults[`PL-${rc}`] = (state.assetFaults[`PL-${rc}`] || 0) + 1;
-        });
-        pushFeed("💧", "بؤرة سباكة في الدور الثاني (402, 411, 415) — كاشف باريتو يوصي بمسح صوبر شامل!", "sky");
-      } else if (type === "cooking_wave") {
-        ["104", "202", "305", "408", "502", "601"].forEach(rc => {
-          if (!state.rooms[rc].fault) state.rooms[rc].status = "cooking";
-        });
-        pushFeed("🍳", "موجة طبخ مسائية في 6 غرف — راقب استجابة السكان لسبت المُسلّم!", "amber");
-      } else if (type === "payday_boom") {
-        state.retail.soldPacks = Math.min(state.retail.totalPacks, state.retail.soldPacks + 2);
-        state.maqsoom.completedCycles += 1;
-        state.maqsoom.realizedProfit += Math.max(0, (state.maqsoom.seatPrice * 4) - state.maqsoom.bundleCost);
-        pushFeed("💸", "موسم الرواتب (26–30): قفزة في مبيعات بكجات حماية السيارة وسلال مَقسوم!", "emerald");
-      }
-      renderAll();
-    }
-
-    function selectRoom(code) {
-      state.selectedRoom = code;
-      playTone(580, 0.04);
-      renderAll();
-    }
-
-    function roomAction(code, action) {
-      const rm = state.rooms[code];
-      if (!rm) return;
-
-      if (action === "clean") {
-        rm.status = "clean";
-        rm.fault = null;
-        state.peakMoments += 1;
-        playTone(720, 0.08);
-        pushFeed("🌟", `غرفة ${code} نظيفة ومعتمدة`, "emerald");
-      } else if (action === "cooking") {
-        rm.status = "cooking";
-        pushFeed("🍳", `غرفة ${code} تطبخ — بانتظار تسليم السخان في السبت`, "amber");
-      } else if (action === "basket") {
-        rm.status = "basket";
-        state.peakMoments += 1;
-        playTone(680, 0.08);
-        pushFeed("📥", `غرفة ${code} سلّمت السخان في السبت (?basket=1)`, "emerald");
-      } else if (action === "violation") {
-        if (state.policies.justiceShield && rm.fault) {
-          playTone(220, 0.14, "sawtooth");
-          showToast(`🛡️ درع العدالة منع مخالفة غرفة ${code} لأن لديها عطل (${rm.fault.item}) لم يُصلح بعد!`, "warn");
-          pushFeed("🛡️", `درع العدالة منع مخالفة ظالمة على غرفة ${code} (عطل ${rm.fault.item} مفتوح)`, "sky");
-          renderAll();
-          return;
-        }
-        rm.status = "violation";
-        state.floorStreaks[rm.floor] = 0;
-        state.floorViolations30d[rm.floor] = (state.floorViolations30d[rm.floor] || 0) + 1;
-        state.painMoments += 1;
-        state.complaintsCount += 1;
-        playTone(260, 0.1);
-        pushFeed("🚨", `تسجيل مخالفة على غرفة ${code} (انكسرت سلسلة الدور)`, "rose");
-      } else if (action.startsWith("fault:")) {
-        const fItem = action.split(":")[1];
-        const fMeta = FAULT_TYPES.find(x => x.item === fItem) || FAULT_TYPES[0];
-        rm.fault = { item: fMeta.item, emoji: fMeta.emoji, hoursOpen: 1, stage: 1, repeat: 1 };
-        const aid = `${fMeta.prefix}-${code}`;
-        state.assetFaults[aid] = (state.assetFaults[aid] || 0) + 1;
-        playTone(480, 0.07);
-        pushFeed("🛠️", `بلاغ ${fMeta.item} في ${code} (الأصل ${aid}) — تفعيل درع العدالة 🛡️`, "sky");
-      } else if (action === "advance_fault" && rm.fault) {
-        if (rm.fault.stage < 4) {
-          rm.fault.stage += 1;
-          pushFeed("⚙️", `تحديث مرحلة ${rm.fault.item} في ${code} إلى المرحلة ${rm.fault.stage}/4`, "sky");
-        } else {
-          rm.fault = null;
-          state.peakMoments += 1;
-          playTone(760, 0.09);
-          pushFeed("👍", `تأكيد الساكن وإغلاق بلاغ ${code} بنجاح!`, "emerald");
-        }
-      }
-      renderAll();
-    }
-
-    function detectParetoHotspot() {
-      const counts = {};
-      Object.values(state.rooms).forEach(r => {
-        if (r.fault) {
-          const key = `${r.floor}|${r.fault.item}`;
-          counts[key] = (counts[key] || []).concat(r.code);
-        }
-      });
-      for (const [k, rms] of Object.entries(counts)) {
-        if (rms.length >= 2) {
-          const [fc, item] = k.split("|");
-          const fl = FLOORS.find(x => x.code === fc);
-          return { floor: fc, floorName: fl ? fl.name : fc, item, rooms: rms };
-        }
-      }
-      return null;
-    }
-
-    function computeSimMetrics() {
-      const all = Object.values(state.rooms);
-      const viols = all.filter(r => r.status === "violation").length;
-      const compliancePct = Math.round(((all.length - viols) / all.length) * 100);
-
-      let openFaults = 0;
-      let slaBreaches = 0;
-      let lateDays = 0;
-      all.forEach(r => {
-        if (r.fault) {
-          openFaults += 1;
-          if (r.fault.hoursOpen > state.contract.slaHours) {
-            slaBreaches += 1;
-            lateDays += Math.ceil((r.fault.hoursOpen - state.contract.slaHours) / 24);
-          }
-        }
-      });
-      const deduction = Math.min(state.contract.monthlyCap, lateDays * state.contract.penaltyPerDay);
-
-      const maqNet = state.maqsoom.realizedProfit;
-      const carGross = state.retail.soldPacks * state.retail.packPrice;
-      const carNet = carGross - state.retail.capital - state.retail.fuelSpent;
-      const laqtaNet = state.laqta.realizedProfit;
-      const totalNetCash = maqNet + Math.max(0, carNet) + laqtaNet;
-
-      const totalEndings = Math.max(1, state.peakMoments + state.painMoments);
-      const peakEndPct = Math.round((state.peakMoments / totalEndings) * 100);
-
-      return { compliancePct, openFaults, slaBreaches, deduction, maqNet, carGross, carNet, laqtaNet, totalNetCash, peakEndPct };
-    }
-
-    function openSystem2Gate(title, checks, onConfirm) {
-      if (!state.policies.system2Gate) {
-        onConfirm();
-        return;
-      }
-      state.gate = { title, checks, ok: checks.map(() => false), onConfirm };
-      renderGateModal();
-    }
-
-    function renderGateModal() {
-      const el = document.getElementById("gate-modal");
-      const G = state.gate;
-      if (!G) {
-        el.classList.add("hidden");
-        el.innerHTML = "";
-        return;
-      }
-      const ready = G.ok.every(Boolean);
-      el.classList.remove("hidden");
-      el.innerHTML = `
-        <div class="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3">
-          <div class="w-full max-w-md bg-[#0f172a] border-2 border-purple-400 rounded-3xl p-4 space-y-3 shadow-2xl">
-            <div class="font-black text-base text-purple-200">🐢 بوابة التمهّل (النظام 2 لكانيمان): ${G.title}</div>
-            <p class="text-xs text-slate-300">عقلك السريع اتخذ القرار. راجع هذه الحقائق الثلاث قبل التنفيذ:</p>
-            <div class="space-y-1.5">
-              ${G.checks.map((txt, i) => `
-                <button onclick="state.gate.ok[${i}]=!state.gate.ok[${i}]; renderGateModal();"
-                        class="w-full text-right rounded-xl border p-2.5 text-xs font-bold ${G.ok[i] ? "border-emerald-400 bg-emerald-500/15 text-emerald-100" : "border-white/15 bg-[#161f30] text-slate-200"}">
-                  ${G.ok[i] ? "☑️" : "⬜"} ${txt}
-                </button>
-              `).join("")}
-            </div>
-            <div class="grid grid-cols-2 gap-2 pt-1">
-              <button onclick="confirmSystem2Gate()" class="py-2.5 rounded-xl font-black text-xs ${ready ? "bg-emerald-500 text-slate-950" : "bg-slate-800 text-slate-500"}">
-                ✅ اعتماد وتنفيذ
-              </button>
-              <button onclick="state.gate=null; renderGateModal();" class="py-2.5 rounded-xl bg-rose-500/20 text-rose-200 font-black text-xs">
-                ↩️ تراجع
-              </button>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    function confirmSystem2Gate() {
-      if (!state.gate || !state.gate.ok.every(Boolean)) {
-        showToast("🧠 أكمل النقاط الثلاث لتفعيل القرار", "warn");
-        return;
-      }
-      const fn = state.gate.onConfirm;
-      state.gate = null;
-      renderGateModal();
-      fn();
-    }
-
-    function setView(v) {
-      state.view = v;
-      document.querySelectorAll(".lens-view").forEach(el => el.classList.add("hidden"));
-      document.getElementById(`view-${v}`).classList.remove("hidden");
-      document.querySelectorAll(".view-tab").forEach(btn => {
-        btn.classList.remove("border-2", "border-emerald-400", "bg-emerald-500/20", "text-white");
-        btn.classList.add("border", "border-white/15", "bg-[#0f172a]", "text-slate-300");
-      });
-      const activeBtn = document.getElementById(`tab-btn-${v}`);
-      activeBtn.classList.remove("border", "border-white/15", "bg-[#0f172a]", "text-slate-300");
-      activeBtn.classList.add("border-2", "border-emerald-400", "bg-emerald-500/20", "text-white");
-      renderAll();
-    }
-
-    function renderTwinView() {
-      const hotspot = detectParetoHotspot();
-      const bContainer = document.getElementById("building-twin-container");
-
-      bContainer.innerHTML = FLOORS.map(f => {
-        const floorRooms = [];
-        for (let i = 1; i <= f.count; i++) {
-          floorRooms.push(state.rooms[String(parseInt(f.code, 10) * 100 + i)]);
-        }
-        const streak = state.floorStreaks[f.code] || 0;
-        const badge = streak >= 30 ? "🥇" : (streak >= 14 ? "🥈" : (streak >= 7 ? "🥉" : "🔥"));
-        const isHotFloor = hotspot && hotspot.floor === f.code;
-
-        return `
-          <div class="rounded-2xl border ${isHotFloor ? "border-rose-400 bg-rose-950/20" : "border-white/10 bg-[#090e1a]"} p-2">
-            <div class="flex justify-between items-center mb-1.5 text-[11px] font-black">
-              <span class="text-slate-200">${f.name} (${f.short}) ${isHotFloor ? '<span class="text-rose-300 animate-pulse">⚠️ بؤرة باريتو</span>' : ""}</span>
-              <span class="text-amber-300">${badge} سلسلة الالتزام: ${streak} يوم</span>
-            </div>
-            <div class="grid grid-cols-7 sm:grid-cols-10 gap-1">
-              ${floorRooms.map(r => {
-                let cls = "bg-emerald-500/15 border-emerald-500/40 text-emerald-200";
-                let icon = "";
-                if (r.fault) {
-                  const late = r.fault.hoursOpen > state.contract.slaHours;
-                  cls = late ? "bg-rose-500/30 border-rose-400 text-white animate-pulse" : "bg-sky-500/25 border-sky-400 text-sky-100";
-                  icon = state.policies.justiceShield ? "🛡️" : r.fault.emoji;
-                } else if (r.status === "violation") {
-                  cls = "bg-rose-500/25 border-rose-400 text-rose-200";
-                  icon = "🚨";
-                } else if (r.status === "cooking") {
-                  cls = "bg-amber-500/25 border-amber-400 text-amber-200";
-                  icon = "🍳";
-                } else if (r.status === "basket") {
-                  cls = "bg-teal-500/25 border-teal-400 text-teal-100";
-                  icon = "📥";
-                } else if (r.status === "locked") {
-                  cls = "bg-slate-800 border-slate-600 text-slate-400";
-                  icon = "🔒";
-                }
-                const selRing = r.code === state.selectedRoom ? "ring-2 ring-white scale-105" : "";
-                return `<button onclick="selectRoom('${r.code}')" class="${cls} ${selRing} border rounded-lg py-1 text-[10px] font-black transition-all">${icon}${r.code}</button>`;
-              }).join("")}
-            </div>
-          </div>
-        `;
-      }).join("");
-
-      document.getElementById("pareto-live-banner").innerHTML = hotspot
-        ? `<div class="bg-purple-950/60 border border-amber-400 rounded-xl p-2.5 text-xs flex flex-wrap justify-between items-center gap-2">
-            <div><b class="text-amber-300">🔮 تنبيه باريتو الوقائي (80/20):</b> رُصدت ${hotspot.rooms.length} أعطال <b>${hotspot.item}</b> في <b>${hotspot.floorName}</b> (${hotspot.rooms.join("، ")}).</div>
-            <button onclick="setView('ops'); generateReport('operator');" class="px-3 py-1 rounded-lg bg-amber-400 text-slate-950 font-black text-[11px]">📲 أرسل خطة المسح للفني</button>
-           </div>`
-        : "";
-
-      const rm = state.rooms[state.selectedRoom];
-      const fl = FLOORS.find(x => x.code === rm.floor);
-      const shieldActive = state.policies.justiceShield && Boolean(rm.fault);
-      document.getElementById("selected-room-inspector").innerHTML = `
-        <div class="flex justify-between items-center">
-          <div>
-            <div class="text-base font-black text-white">🚪 غرفة ${rm.code} <span class="text-xs text-slate-400">(${fl ? fl.name : ""})</span></div>
-            <div class="text-[11px] font-bold ${rm.fault ? "text-sky-300" : "text-emerald-300"}">
-              ${rm.fault ? `${rm.fault.emoji} عطل ${rm.fault.item} (${rm.fault.hoursOpen}س — مرحلة ${rm.fault.stage}/4)` : `الحالة: ${rm.status === "clean" ? "🌟 نظيفة" : rm.status === "cooking" ? "🍳 يطبخ" : rm.status === "basket" ? "📥 في السبت" : rm.status === "violation" ? "🚨 مخالفة" : "🔒 مقفلة"}`}
-            </div>
-          </div>
-          ${shieldActive ? '<span class="bg-sky-500/20 border border-sky-400 text-sky-200 px-2 py-1 rounded-xl text-[10px] font-black">🛡️ محمية بالدرع</span>' : ""}
-        </div>
-
-        <div class="grid grid-cols-2 gap-1.5 pt-1">
-          <button onclick="roomAction('${rm.code}','clean')" class="py-2 rounded-xl bg-emerald-500/20 border border-emerald-400 text-emerald-200 font-black text-xs">🌟 نظيفة</button>
-          <button onclick="roomAction('${rm.code}','basket')" class="py-2 rounded-xl bg-teal-500/20 border border-teal-400 text-teal-200 font-black text-xs">📥 سبت المُسلّم</button>
-          <button onclick="roomAction('${rm.code}','cooking')" class="py-2 rounded-xl bg-amber-500/20 border border-amber-400 text-amber-200 font-black text-xs">🍳 يطبخ</button>
-          <button onclick="roomAction('${rm.code}','violation')" class="py-2 rounded-xl bg-rose-500/20 border border-rose-400 text-rose-200 font-black text-xs">🚨 مخالفة</button>
-        </div>
-
-        <div class="grid grid-cols-3 gap-1.5">
-          <button onclick="roomAction('${rm.code}','fault:المكيف')" class="py-1.5 rounded-xl bg-sky-500/15 border border-sky-400/50 text-sky-200 font-black text-[11px]">❄️ مكيف</button>
-          <button onclick="roomAction('${rm.code}','fault:تهريب خفيف')" class="py-1.5 rounded-xl bg-sky-500/15 border border-sky-400/50 text-sky-200 font-black text-[11px]">💧 سباكة</button>
-          <button onclick="roomAction('${rm.code}','fault:كهرباء / فيش')" class="py-1.5 rounded-xl bg-sky-500/15 border border-sky-400/50 text-sky-200 font-black text-[11px]">⚡ كهرباء</button>
-        </div>
-
-        ${rm.fault ? `<button onclick="roomAction('${rm.code}','advance_fault')" class="w-full py-2 rounded-xl bg-sky-500 text-slate-950 font-black text-xs">⏭️ تقدّم مرحلة الإصلاح (${rm.fault.stage}/4)</button>` : ""}
-      `;
-
-      document.getElementById("event-count-badge").textContent = `${state.feed.length} حدث`;
-      document.getElementById("live-feed-list").innerHTML = state.feed.length
-        ? state.feed.map(ev => `<div class="bg-[#090e1a] border border-white/10 rounded-xl px-2.5 py-1.5 flex justify-between gap-2"><span class="text-slate-200">${ev.icon} ${ev.text}</span><span class="text-[10px] text-slate-500 shrink-0 font-mono">${ev.stamp}</span></div>`).join("")
-        : `<div class="text-center text-slate-500 py-6">اضغط «▶️ تشغيل الزمن» لمشاهدة تفاعل السكان والفني تلقائياً</div>`;
-    }
-
-    function renderLabView() {
-      const switches = [
-        ["justiceShield", "🛡️ درع العدالة (Poka-Yoke)", "يمنع مخالفة الغرف المتضررة من أعطال الصيانة"],
-        ["basketReturn", "📥 سبت المُسلّم (?basket=1)", "يمنح الساكن خياراً كريماً لتسليم السخان طوعاً"],
-        ["paretoPrevent", "🔮 الصيانة الوقائية (باريتو 80/20)", "يعالج أعطال الدور المتكررة في مسار واحد"],
-        ["system2Gate", "🐢 بوابة التمهّل (النظام 2 لكانيمان)", "يستدعي التفكير البطيء قبل القرارات المالية المكلفة"],
-        ["positiveStreaks", "🔥 سلاسل التزام الأدوار (5:1)", "يعزز السلوك الإيجابي بالأقران بدل التشهير"]
-      ];
-      document.getElementById("policy-switches-list").innerHTML = switches.map(([k, title, desc]) => {
-        const on = state.policies[k];
-        return `
-          <button onclick="state.policies.${k}=!state.policies.${k}; renderAll();"
-                  class="w-full text-right rounded-2xl border p-2.5 transition-all ${on ? "border-emerald-400 bg-emerald-500/15" : "border-rose-400/50 bg-rose-950/20"}">
-            <div class="flex justify-between items-center">
-              <b class="text-xs text-white">${title}</b>
-              <span class="text-xs font-black ${on ? "text-emerald-300" : "text-rose-300"}">${on ? "ON ✅" : "OFF ❌"}</span>
-            </div>
-            <div class="text-[11px] text-slate-400 mt-0.5">${desc}</div>
-          </button>
-        `;
-      }).join("");
-
-      const m = computeSimMetrics();
-      document.getElementById("kahneman-diagnosis-box").innerHTML = `
-        <b class="text-purple-300">🧠 التشخيص السلوكي الحي (كانيمان):</b><br>
-        • <b>الذات المتذكرة (Peak-End):</b> ${m.peakEndPct >= 80 ? `مرتفعة (${m.peakEndPct}%) بفضل إغلاق البلاغات بتأكيد الساكن وسبت المُسلّم.` : `منخفضة (${m.peakEndPct}%) — فعّل درع العدالة وسبت المُسلّم لتقليل اللحظات السلبية.`}<br>
-        • <b>الشكاوى المتراكمة:</b> ${state.complaintsCount} شكوى (كل مخالفة مباشرة بدون بديل كريم ترفع الاحتكاك بمعدل 5:1).
-      `;
-
-      const actualTop = Object.entries(state.floorViolations30d).sort((a, b) => b[1] - a[1])[0];
-      const topFl = FLOORS.find(x => x.code === actualTop[0]);
-      document.getElementById("availability-game-box").innerHTML = `
-        <h4 class="font-black text-xs sm:text-sm text-pink-300">🎯 اختبار تحيز الإتاحة (Availability Heuristic)</h4>
-        <p class="text-[11px] text-slate-300">بدون النظر للأرقام: أي دور برأيك سجل أكبر عدد مخالفات في آخر 30 يوماً؟</p>
-        <div class="grid grid-cols-6 gap-1">
-          ${FLOORS.slice().reverse().map(f => `<button onclick="state.availGuess='${f.code}'; renderLabView();" class="py-1.5 rounded-lg border font-black text-xs ${state.availGuess === f.code ? "border-pink-400 bg-pink-500/25 text-white" : "border-white/15 bg-[#161f30] text-slate-300"}">${f.short}</button>`).join("")}
-        </div>
-        ${state.availGuess ? `<div class="text-xs font-bold ${state.availGuess === actualTop[0] ? "text-emerald-300" : "text-amber-300"}">${state.availGuess === actualTop[0] ? `✅ صحيح! ${topFl.name} (${actualTop[1]} مخالفات).` : `⚠️ البيانات الفعلية تقول: ${topFl.name} (${actualTop[1]} مخالفات) — دماغك تذكر الحادثة الأحدث لا الإحصاء!`}</div>` : ""}
-      `;
-
-      document.getElementById("regression-radar-box").innerHTML = `
-        <h4 class="font-black text-xs sm:text-sm text-sky-300">📉 قاعدة الانحدار نحو المتوسط (Regression to the Mean)</h4>
-        <p class="text-[11px] text-slate-300 leading-relaxed">
-          عندما يسجل دورٌ ما أسبوعاً شاذّاً (5 مخالفات دفعة واحدة)، فإن عودته للأسبوع التالي بـ 1 مخالفة هي <b>رجوع طبيعي للمتوسط الإحصائي</b> وليست بالضرورة نتيجة الصراخ أو العقاب. لذلك نعتمد <b>متوسط 30 يوماً</b> وسلاسل الالتزام التراكمية.
-        </p>
-        <div class="bg-[#090e1a] rounded-xl p-2 text-[11px] text-emerald-300 font-bold">
-          🏆 الدور المتصدر حالياً: ${FLOORS.slice().sort((a, b) => state.floorStreaks[b.code] - state.floorStreaks[a.code])[0].name} (${Math.max(...Object.values(state.floorStreaks))} يوم نظيف)
-        </div>
-      `;
-
-      drawSimChart();
-    }
-
-    function drawSimChart() {
-      const canvas = document.getElementById("sim-chart-canvas");
-      if (!canvas) return;
-      const rect = canvas.parentElement.getBoundingClientRect();
-      canvas.width = rect.width || 520;
-      canvas.height = 210;
-      const ctx = canvas.getContext("2d");
-      const data = state.historySeries;
-
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      const pad = 28;
-      const w = canvas.width - pad * 2;
-      const h = canvas.height - pad * 2;
-
-      ctx.strokeStyle = "rgba(255,255,255,0.08)";
-      ctx.lineWidth = 1;
-      for (let i = 0; i <= 4; i++) {
-        const y = pad + (h / 4) * i;
-        ctx.beginPath();
-        ctx.moveTo(pad, y);
-        ctx.lineTo(pad + w, y);
-        ctx.stroke();
-      }
-
-      if (data.length < 2) {
-        ctx.fillStyle = "#94a3b8";
-        ctx.font = "bold 12px Cairo, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText("اضغط «⏭️ +6 ساعات» أو «▶️ تشغيل الزمن» لرسم منحنيات المحاكاة", canvas.width / 2, canvas.height / 2);
-        return;
-      }
-
-      function plotLine(vals, maxV, color) {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        vals.forEach((v, idx) => {
-          const x = pad + (idx / (vals.length - 1)) * w;
-          const y = pad + h - (Math.min(maxV, v) / maxV) * h;
-          if (idx === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        });
-        ctx.stroke();
-      }
-
-      plotLine(data.map(d => d.compliance), 100, "#10b981");
-      plotLine(data.map(d => Math.min(100, d.complaints * 10)), 100, "#f43f5e");
-      plotLine(data.map(d => Math.min(1000, d.cash)), 1000, "#38bdf8");
-
-      ctx.font = "bold 11px Cairo, sans-serif";
-      ctx.textAlign = "right";
-      ctx.fillStyle = "#10b981"; ctx.fillText("● الالتزام %", canvas.width - 12, 16);
-      ctx.fillStyle = "#f43f5e"; ctx.fillText("● الشكاوى", canvas.width - 95, 16);
-      ctx.fillStyle = "#38bdf8"; ctx.fillText("● الكاش المحقق", canvas.width - 170, 16);
-    }
-
-    function updateCommerceConfig() {
-      const newP = Number(document.getElementById("sim-maq-price").value) || 44;
-      const newC = Number(document.getElementById("sim-maq-cost").value) || 132;
-      const newFrame = document.getElementById("sim-maq-frame").value;
-      const carP = Number(document.getElementById("sim-car-price").value) || 60;
-      const carCap = Number(document.getElementById("sim-car-cap").value) || 300;
-      const carShare = Number(document.getElementById("sim-car-share").value) || 60;
-
-      const applyAll = () => {
-        state.maqsoom.seatPrice = newP;
-        state.maqsoom.bundleCost = newC;
-        state.maqsoom.frame = newFrame;
-        state.retail.packPrice = carP;
-        state.retail.capital = carCap;
-        state.retail.farisSharePct = carShare;
-        renderAll();
-      };
-
-      if (newP !== state.maqsoom.seatPrice) {
-        openSystem2Gate(
-          `تعديل سعر مقعد مَقسوم إلى ${newP} ريال`,
-          [
-            `هامش المساهمة للمقعد سيصبح ${(newP - (newC / 4)).toFixed(1)} ريال قبل التغليف`,
-            `الخصم الحقيقي للعميل مقارنة بسعر المتجر (66 ريال) هو ${Math.round((1 - newP / 66) * 100)}%`,
-            "تم التحقق من سعر المورد وتوفر الكمية اليوم"
-          ],
-          applyAll
-        );
-      } else {
-        applyAll();
-      }
-    }
-
-    function simMaqCustomerJoin() {
-      const m = state.maqsoom;
-      if (m.seats.length >= m.capacity) {
-        showToast("السلة مكتملة 4/4! اضغط إغلاق السلة", "warn");
-        return;
-      }
-      const names = ["أبو عصمت", "مجدي", "أبو داحم", "فيصل", "عمر"];
-      m.seats.push({ name: names[m.seats.length % names.length], paid: true });
-      playTone(620, 0.07);
-      pushFeed("🧴", `انضم مشتري جديد لسلة مَقسوم (${m.seats.length}/${m.capacity})`, "indigo");
-      renderAll();
-    }
-
-    function simMaqCloseCycle() {
-      const m = state.maqsoom;
-      if (m.seats.length < m.capacity) {
-        showToast("⛔ حارس السيولة: ممنوع الطلب قبل اكتمال 4/4 مقاعد كاش!", "err");
-        return;
-      }
-      openSystem2Gate(
-        "إغلاق سلة مَقسوم واعتماد الطلب للمورد",
-        [
-          `تم تحصيل ${m.seatPrice * 4} ريال كاش بالكامل (نسبة السيولة >= 1)`,
-          `المورد أكد توفر الباقة بتكلفة ${m.bundleCost} ريال`,
-          "تم تخصيص حصة Profit First (الربح أولاً) قبل أي صرف"
-        ],
-        () => {
-          const profit = (m.seatPrice * 4) - m.bundleCost;
-          m.realizedProfit += Math.max(0, profit);
-          m.completedCycles += 1;
-          m.seats = [];
-          playTone(780, 0.1);
-          pushFeed("🔐", `أُغلقت سلة مَقسوم بنجاح! ربح الدورة +${profit} ريال`, "emerald");
-          renderAll();
-        }
-      );
-    }
-
-    function simCarSellPack() {
-      const r = state.retail;
-      if (r.soldPacks >= r.totalPacks) {
-        showToast("🎉 مبروك! تم بيع جميع البكجات الـ 10 بالكامل!", "ok");
-        return;
-      }
-      r.soldPacks += 1;
-      playTone(700, 0.08);
-      pushFeed("🛍️", `بيع بكج حماية سيارة بـ ${r.packPrice} ريال (${r.soldPacks}/${r.totalPacks})`, "emerald");
-      renderAll();
-    }
-
-    function simCarAddFuel(amt) {
-      state.retail.fuelSpent += amt;
-      pushFeed("⛽", `قُيّد مصروف بنزين ${amt} ريال على مشروع السيارة`, "rose");
-      renderAll();
-    }
-
-    function simCarAddHour() {
-      state.retail.hoursSpent += 1;
-      pushFeed("⏱️", `أُضيفت ساعة عمل ميداني (الإجمالي ${state.retail.hoursSpent} ساعة)`, "sky");
-      renderAll();
-    }
-
-    function renderCommerceView() {
-      // 1. تحديث بطاقة لقطة (LAQTA)
-      const L = state.laqta;
-      const left = Math.max(0, L.stock - L.claimed);
-      document.getElementById("laqta-stock-badge").textContent = `🔥 متبقي ${left} من ${L.stock}`;
-      document.getElementById("laqta-title").textContent = L.title;
-      document.getElementById("laqta-subtitle").textContent = L.subtitle;
-      document.getElementById("laqta-anchor-price").textContent = `بدلاً من ${L.startPrice + 15} ريال`;
-      document.getElementById("laqta-profit-badge").textContent = `أرباح لقطة: +${L.realizedProfit} ريال`;
-
-      const claimsEl = document.getElementById("laqta-claims-list");
-      claimsEl.innerHTML = L.claimsLog.length
-        ? L.claimsLog.map(c => `<div class="bg-[#111827] rounded-lg px-2 py-1 text-slate-200 flex justify-between"><span>✅ <b>${c.buyer}</b> (${c.price} ر) — ${c.reward}</span><span class="font-mono text-amber-300">${c.claimId}</span></div>`).join("")
-        : `<div>لم تُقتنص أي لقطة بعد — العداد ينزل الآن!</div>`;
-
-      updateLaqtaTick();
-
-      // 2. تحديث بطاقة مَقسوم
-      const m = state.maqsoom;
-      const unitCost = m.bundleCost / m.capacity;
-      const unitMargin = m.seatPrice - unitCost;
-      const discPct = Math.round((1 - m.seatPrice / m.retailPrice) * 100);
-      const saveSar = m.retailPrice - m.seatPrice;
-      const shareCopy = m.frame === "loss"
-        ? `⏳ لا تخسر ${saveSar} ريال! باقي ${m.capacity - m.seats.length} مقاعد وتُغلق السلة بـ ${m.seatPrice} ريال بدل ${m.retailPrice}`
-        : `🎁 وفّر ${saveSar} ريال (${discPct}%)! احجز مقعدك بـ ${m.seatPrice} ريال بدل ${m.retailPrice}`;
-
-      document.getElementById("maq-live-visual").innerHTML = `
-        <div class="bg-[#090e1a] border border-indigo-400/40 rounded-xl p-2.5 text-xs space-y-1.5">
-          <div class="flex justify-between">
-            <span>المقاعد المحجوزة: <b>${m.seats.length}/${m.capacity}</b></span>
-            <span>هامش المقعد: <b class="${unitMargin > 0 ? "text-emerald-300" : "text-rose-300"}">${unitMargin.toFixed(1)} ريال</b></span>
-          </div>
-          <div class="flex gap-1">
-            ${Array.from({ length: m.capacity }, (_, i) => `<div class="flex-1 h-2.5 rounded-full ${i < m.seats.length ? "bg-emerald-400" : "bg-slate-700"}"></div>`).join("")}
-          </div>
-          <div class="text-[11px] text-amber-200 bg-amber-500/10 rounded-lg p-1.5">${shareCopy}</div>
-          <div class="text-[11px] text-slate-300">السلال المكتملة: <b>${m.completedCycles}</b> | صافي الربح المحقق: <b class="text-emerald-300">${m.realizedProfit} ريال</b></div>
-        </div>
-      `;
-
-      // 3. تحديث بطاقة حماية السيارة
-      const r = state.retail;
-      const gross = r.soldPacks * r.packPrice;
-      const recPct = Math.min(100, Math.round((gross / r.capital) * 100));
-      const netProfit = gross - r.capital - r.fuelSpent;
-      const bePacks = Math.ceil(r.capital / r.packPrice);
-      const hourly = r.hoursSpent > 0 ? (gross / r.hoursSpent).toFixed(1) : 0;
-      const distributable = Math.max(0, netProfit);
-      const farisProfit = Math.round(distributable * (r.farisSharePct / 100));
-      const partnerProfit = distributable - farisProfit;
-
-      document.getElementById("car-recovery-pill").textContent = `استرداد رأس المال: ${recPct}%`;
-      document.getElementById("car-live-visual").innerHTML = `
-        <div class="bg-[#090e1a] border border-amber-400/40 rounded-xl p-2.5 text-xs space-y-1.5">
-          <div class="flex justify-between">
-            <span>المباع: <b>${r.soldPacks}/${r.totalPacks} بكجات</b> (التعادل عند ${bePacks})</span>
-            <span>العائد/ساعة: <b class="text-sky-300">${hourly} ريال</b></span>
-          </div>
-          <div class="w-full bg-slate-800 rounded-full h-2.5 overflow-hidden">
-            <div class="bg-emerald-400 h-2.5" style="width:${recPct}%"></div>
-          </div>
-          <div class="grid grid-cols-2 gap-1 text-[11px] pt-1">
-            <div>الكاش المحصّل: <b>${gross} ريال</b></div>
-            <div>البنزين: <b class="text-rose-300">${r.fuelSpent} ريال</b></div>
-            <div>صافي الربح: <b class="${netProfit >= 0 ? "text-emerald-300" : "text-amber-300"}">${netProfit >= 0 ? "+" + netProfit : netProfit} ريال</b></div>
-            <div>تصفية الشريك (${100 - r.farisSharePct}%): <b class="text-emerald-300">${partnerProfit} ريال</b></div>
-          </div>
-        </div>
-      `;
-    }
-
-    function renderOpsView() {
-      const sel = document.getElementById("nfc-room-select");
-      if (!sel.options.length) {
-        Object.keys(state.rooms).sort().forEach(rc => {
-          const opt = document.createElement("option");
-          opt.value = rc;
-          opt.textContent = `غرفة ${rc}`;
-          sel.appendChild(opt);
-        });
-      }
-      sel.value = state.selectedRoom;
-      document.getElementById("nfc-room-lbl").textContent = state.selectedRoom;
-
-      const rm = state.rooms[state.selectedRoom];
-      const fl = FLOORS.find(x => x.code === rm.floor);
-      const stg = rm.fault ? rm.fault.stage : 0;
-      const stages = ["1. تم الاستلام", "2. وُجّه للفني", "3. جاري الإصلاح", "4. تأكيدك ?verify=1"];
-
-      document.getElementById("nfc-portal-card").innerHTML = `
-        <div class="bg-[#090e1a] border-2 border-emerald-400/50 rounded-3xl p-4 text-center space-y-3">
-          <div>
-            <div class="text-[11px] text-slate-400">مرحباً يا ساكن غرفة</div>
-            <div class="text-4xl font-black text-white">${rm.code}</div>
-            <div class="text-xs text-slate-400">${fl ? fl.name + " • " + fl.urdu : ""}</div>
-          </div>
-
-          ${rm.fault ? `
-            <div class="bg-sky-500/10 border border-sky-400/40 rounded-2xl p-2.5 space-y-2">
-              <div class="text-xs font-black text-sky-200">👁️ الشفافية التشغيلية لبلاغك (${rm.fault.item}):</div>
-              <div class="grid grid-cols-4 gap-1">
-                ${stages.map((s, idx) => `<div class="text-[9px] font-black p-1 rounded-lg ${idx < stg ? "bg-emerald-500 text-slate-950" : "bg-slate-800 text-slate-400"}">${s}</div>`).join("")}
-              </div>
-              ${stg === 4 ? `<button onclick="roomAction('${rm.code}','advance_fault')" class="w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">👍 أؤكد أن الإصلاح ضبط 100%</button>` : ""}
-            </div>
-          ` : ""}
-
-          <div class="grid grid-cols-1 gap-2">
-            <button onclick="roomAction('${rm.code}','fault:المكيف')" class="py-3 rounded-2xl bg-sky-500 text-slate-950 font-black text-sm">🛠️ أبلّغ عن عطل (تكييف / سباكة)</button>
-            <button onclick="roomAction('${rm.code}','basket')" class="py-3 rounded-2xl bg-amber-500 text-slate-950 font-black text-sm">🔥 حطيت السخان بالسبت (?basket=1)</button>
-          </div>
-          <div class="text-[10px] text-slate-500">🔐 بدون تسجيل دخول • لا نحفظ اسمك أو رقم جوالك (PDPL)</div>
-        </div>
-      `;
-
-      generateReport(state.selectedReport);
-    }
-
-    function generateReport(kind) {
-      state.selectedReport = kind;
-      const out = document.getElementById("wa-report-output");
-      const m = computeSimMetrics();
-
-      if (kind === "operator") {
-        const faults = Object.values(state.rooms).filter(r => r.fault);
-        const lines = [
-          "السلام عليكم ورحمة الله وبركاته 🌹",
-          "🏢 *سكن جامعة 3* | *یونیورسٹی ہاسٹل 3*",
-          "المشرف: *فارس العصيمي*",
-          "────────────────────"
-        ];
-        faults.forEach(r => {
-          const fl = FLOORS.find(x => x.code === r.floor);
-          const meta = FAULT_TYPES.find(x => x.item === r.fault.item) || FAULT_TYPES[0];
-          lines.push(`• ${meta.emoji} غرفة *${r.code}* (${fl ? fl.urdu : ""}) : *${r.fault.item}* (${meta.urdu}) — ✅ نعم | ❌ لا`);
-        });
-        if (!faults.length) lines.push("✅ لا توجد أعطال مفتوحة حالياً.");
-        out.textContent = lines.join("\n");
-      } else if (kind === "basem") {
-        const cleanCodes = Object.values(state.rooms).filter(r => r.status === "clean" && !r.fault).map(r => Number(r.code)).sort((a, b) => a - b);
-        out.textContent = [
-          `سعادة *${state.contract.manager}* المحترم`,
-          "السلام عليكم ورحمة الله وبركاته 🌹",
-          "📊 *ملخص التشغيل ومستخلص المقاول — سكن جامعة 3*",
-          "────────────────────",
-          `• نسبة التزام الغرف: *${m.compliancePct}%*`,
-          `• الأعطال المفتوحة: *${m.openFaults}* (تجاوز +48 ساعة: *${m.slaBreaches}*)`,
-          `• الحسم المستحق على المقاول: *${m.deduction} ريال*`,
-          `• مؤشر رضا السكان (Peak-End): *${m.peakEndPct}%*`,
-          `• عدد الغرف النظيفة المنضبطة: *${cleanCodes.length} غرفة*`,
-          "مقدّمه: *فارس العصيمي*"
-        ].join("\n");
-      } else {
-        const r = state.retail;
-        const gross = r.soldPacks * r.packPrice;
-        const net = gross - r.capital - r.fuelSpent;
-        const dist = Math.max(0, net);
-        const farisP = Math.round(dist * (r.farisSharePct / 100));
-        const partnerP = dist - farisP;
-        out.textContent = [
-          "💰 *التقرير المالي الموحد (مَقسوم + التجزئة + لقطة)*",
-          "────────────────────",
-          `⚡ *أولاً: مزاد لقطة (LAQTA):*`,
-          `• اللقطات المقتنصة: *${state.laqta.claimed}* | صافي الربح: *+${state.laqta.realizedProfit} ريال*`,
-          "",
-          `🧴 *ثانياً: مَقسوم (الاقتصاد الجماعي):*`,
-          `• السلال المكتملة: *${state.maqsoom.completedCycles}* | صافي الربح: *+${state.maqsoom.realizedProfit} ريال*`,
-          "",
-          `🚗 *ثانياً: حماية السيارة (التجزئة — ${r.soldPacks}/${r.totalPacks} بكجات):*`,
-          `• الكاش المحصّل: *${gross} ريال* | البنزين: *${r.fuelSpent} ريال*`,
-          `• صافي الربح: *${net >= 0 ? "+" + net : net} ريال*`,
-          `• يرجع لفارس (رأس المال + البنزين): *${Math.min(gross, r.capital + r.fuelSpent)} ريال*`,
-          `• نصيب فارس من الربح (${r.farisSharePct}%): *${farisP} ريال*`,
-          `• نصيب الشريك من الربح (${100 - r.farisSharePct}%): *${partnerP} ريال*`
-        ].join("\n");
-      }
-    }
-
-    function copyReport() {
-      const txt = document.getElementById("wa-report-output").textContent;
-      if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => {});
-      showToast("📋 تم نسخ التقرير للحافظة!");
-    }
-
-    function resetSimulation() {
-      state.playing = false;
-      clearInterval(simTimer);
-      const btn = document.getElementById("btn-sim-play");
-      btn.textContent = "▶️ تشغيل الزمن";
-      btn.classList.remove("bg-amber-400");
-      btn.classList.add("bg-emerald-500");
-
-      state.simHours = 8;
-      state.peakMoments = 14;
-      state.painMoments = 2;
-      state.complaintsCount = 1;
-      state.feed = [];
-      state.historySeries = [{ day: 1, compliance: 91, complaints: 2, cash: 268 }];
-      initRooms();
-      renderAll();
-      showToast("🔄 تمت إعادة ضبط التوأم الرقمي لليوم الأول");
-    }
-
-    function renderAll() {
-      const day = Math.floor(state.simHours / 24) + 1;
-      const hr = state.simHours % 24;
-      const ampm = hr >= 12 ? "م" : "ص";
-      const hr12 = hr % 12 === 0 ? 12 : hr % 12;
-      document.getElementById("sim-clock-badge").textContent = `📅 اليوم ${day} • ${String(hr12).padStart(2, "0")}:00 ${ampm}`;
-
-      const m = computeSimMetrics();
-      document.getElementById("kpi-compliance").textContent = `${m.compliancePct}%`;
-      document.getElementById("kpi-repairs").textContent = `${m.openFaults} / ${m.slaBreaches}`;
-      document.getElementById("kpi-deduction").textContent = `${m.deduction} ريال`;
-      document.getElementById("kpi-commerce").textContent = `+${m.totalNetCash} ريال`;
-      document.getElementById("kpi-peakend").textContent = `${m.peakEndPct}%`;
-
-      if (state.view === "twin") renderTwinView();
-      else if (state.view === "lab") renderLabView();
-      else if (state.view === "commerce") {
-        renderCommerceView();
-        if (document.getElementById("laqta-wa-btn").classList.contains("hidden")) {
-          coverLaqtaCanvasLocked();
-        }
-      }
-      else if (state.view === "ops") renderOpsView();
-    }
-
-    initRooms();
-    if (INIT_ROOM) {
-      state.selectedRoom = INIT_ROOM;
-      setView("ops");
-    } else if (INIT_VIEW === "maq" || INIT_VIEW === "laqta") {
-      setView("commerce");
-    } else {
-      renderAll();
-    }
-  </script>
+<body class="kids">
+<div class="aurora"><i></i><i></i><i></i></div>
+<div id="app" aria-live="polite"></div>
+<div id="toast"></div>
+<script>
+"use strict";
+/* ============ عالم الأبطال الصغار × التوأم الحي — v15 ============ */
+const ROOM=(/^[1-6][0-9]{2}$/.test("__ROOM__")?"__ROOM__":"");
+const START=(/^[a-z]{2,10}$/.test("__START__")?"__START__":"hub");
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const AR=s=>String(s).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).trim();
+const nf=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:1});
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function hash(n){let x=Math.sin(n*12.9898+78.233)*43758.5453;return x-Math.floor(x)}
+
+/* ---------- حفظ محلي (على جهاز المستخدم فقط) ---------- */
+const KEY='sakan_v15';
+let S={stars:2,done:{},voice:true,sound:true,lights:{},decisions:[],exps:[],offers:[],sales:[],gov:{},appUrl:'',wa:'',av:'🐻'};
+try{const r=localStorage.getItem(KEY);if(r){const o=JSON.parse(r);if(o&&typeof o==='object')Object.assign(S,o)}}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+let V={mode:'kids',view:'hub',tab:'twin'},M={},POST=null,TM=[];
+function clearTimers(){TM.forEach(clearInterval);TM=[]}
+
+/* ---------- صوت ونطق ---------- */
+let AC=null;
+function beep(f,d,t){if(!S.sound)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.type=t||'sine';o.frequency.value=f;g.gain.value=.07;o.connect(g);g.connect(AC.destination);o.start();g.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+(d||.12));o.stop(AC.currentTime+(d||.12))}catch(e){}}
+const ding=()=>{beep(660,.1);setTimeout(()=>beep(880,.16),90)};
+const oops=()=>beep(200,.22,'triangle');
+const tick=()=>beep(520,.05);
+function speak(t){if(!S.voice||!window.speechSynthesis)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(String(t).replace(/<[^>]+>/g,''));u.lang='ar-SA';u.rate=.9;speechSynthesis.speak(u)}catch(e){}}
+let toastT=0;
+function toast(t){const el=$('#toast');el.innerHTML='<div role="status">'+esc(t)+'</div>';clearTimeout(toastT);toastT=setTimeout(()=>{el.innerHTML=''},2800)}
+function confetti(){const c=document.createElement('div');c.className='conf';c.setAttribute('aria-hidden','true');const em=['🎉','⭐','✨','🎈','💛','🌟'];let h='';for(let i=0;i<26;i++)h+='<i style="left:'+Math.random()*100+'%;animation-delay:'+Math.random()*.9+'s">'+em[i%6]+'</i>';c.innerHTML=h;document.body.appendChild(c);setTimeout(()=>c.remove(),3800)}
+function fin(id,st){const old=S.done[id]||0,add=Math.max(0,st-old);if(add>0){S.done[id]=st;S.stars+=add;save();ding();if(st>=3)confetti();toast('🎉 +'+add+' نجمة! لأنك فكّرت وجرّبت')}else{toast('💪 تدريب حلو! نجومك محفوظة')}}
+
+/* ---------- فن توليدي ---------- */
+function bear(m,sz){m=m||'happy';sz=sz||84;const mo=m==='wow'?'<ellipse cx="50" cy="68" rx="6" ry="8" fill="#5b2c0e"/>':m==='think'?'<path d="M40 70 q10 -4 20 0" stroke="#5b2c0e" stroke-width="3" fill="none" stroke-linecap="round"/>':'<path d="M38 66 q12 13 24 0" stroke="#5b2c0e" stroke-width="3.5" fill="none" stroke-linecap="round"/>';
+return '<svg viewBox="0 0 100 100" width="'+sz+'" height="'+sz+'" role="img" aria-label="الدب دبدوب" class="floaty"><circle cx="24" cy="24" r="13" fill="#b4793c"/><circle cx="76" cy="24" r="13" fill="#b4793c"/><circle cx="24" cy="24" r="6" fill="#f3c999"/><circle cx="76" cy="24" r="6" fill="#f3c999"/><circle cx="50" cy="52" r="38" fill="#c98a4b"/><ellipse cx="50" cy="63" rx="17" ry="13" fill="#f3c999"/><circle cx="37" cy="45" r="5" fill="#2b1608"/><circle cx="63" cy="45" r="5" fill="#2b1608"/><circle cx="38.6" cy="43.4" r="1.8" fill="#fff"/><circle cx="64.6" cy="43.4" r="1.8" fill="#fff"/><ellipse cx="50" cy="57" rx="5" ry="3.5" fill="#2b1608"/>'+mo+'</svg>'}
+function guide(text,m){return '<div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:14px;margin:8px 0"><div style="flex:0 0 auto">'+bear(m,78)+'</div><div class="bubble" style="flex:1">'+text+' <button class="btn say" data-act="say" data-t="'+esc(text.replace(/<[^>]+>/g,''))+'" aria-label="اقرأ بصوت عالٍ" style="min-height:36px;padding:0 10px">🔊</button></div></div>'}
+function skyCols(h){if(h<5||h>=20)return['#0b1030','#26337a',1];if(h<7)return['#4c2a7a','#f9a8a0',.5];if(h<17)return['#38bdf8','#bae6fd',0];return['#6d28d9','#fb923c',.4]}
+function mural(h){
+ const c=skyCols(h),night=c[2]>=1,isSun=h>=6&&h<18;
+ const prog=isSun?(h-6)/12:((h>=18?h-18:h+6)/12);
+ const sx=60+prog*480,sy=250-Math.sin(clamp(prog,0,1)*Math.PI)*190;
+ let s='<svg viewBox="0 0 600 340" role="img" aria-label="لوحة المبنى الحي: السماء تتغير حسب الساعة"><defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="'+c[0]+'"/><stop offset="1" stop-color="'+c[1]+'"/></linearGradient></defs><rect width="600" height="340" fill="url(#sk)"/>';
+ if(night||c[2]>0){for(let i=0;i<34;i++){s+='<circle class="twk" cx="'+(hash(i)*600).toFixed(0)+'" cy="'+(hash(i+99)*170).toFixed(0)+'" r="'+(1+hash(i+7)*1.8).toFixed(1)+'" fill="#fff" opacity="'+(night?.9:.35)+'" style="animation-delay:'+(hash(i+3)*3).toFixed(1)+'s"/>'}}
+ s+=isSun?'<circle cx="'+sx+'" cy="'+sy+'" r="26" fill="#fde047"/><circle cx="'+sx+'" cy="'+sy+'" r="38" fill="#fde047" opacity=".25"/>':'<circle cx="'+sx+'" cy="'+sy+'" r="22" fill="#fefce8"/><circle cx="'+(sx+9)+'" cy="'+(sy-5)+'" r="19" fill="'+c[0]+'"/>';
+ if(!night){s+='<g class="cld" opacity=".85"><ellipse cx="0" cy="60" rx="40" ry="14" fill="#fff"/><ellipse cx="22" cy="50" rx="24" ry="14" fill="#fff"/></g><g class="cld" style="animation-delay:-35s" opacity=".7"><ellipse cx="0" cy="105" rx="34" ry="11" fill="#fff"/><ellipse cx="-18" cy="96" rx="20" ry="11" fill="#fff"/></g>'}
+ s+='<path d="M0 285 Q150 240 300 280 T600 270 L600 340 L0 340Z" fill="'+(night?'#14532d':'#22c55e')+'"/><path d="M0 310 Q200 280 400 312 T600 300 L600 340 L0 340Z" fill="'+(night?'#166534':'#16a34a')+'"/>';
+ s+='<rect x="170" y="70" width="260" height="225" rx="10" fill="'+(night?'#334155':'#e2e8f0')+'"/><rect x="160" y="60" width="280" height="18" rx="6" fill="'+(night?'#1e293b':'#94a3b8')+'"/><text x="300" y="73" text-anchor="middle" font-size="12" font-weight="900" fill="#fff" font-family="Cairo,sans-serif">سكن جامعة ٣</text>';
+ for(let r=0;r<4;r++)for(let k=0;k<5;k++){const i=r*5+k,x=190+k*47,y=92+r*46,occ=(i*7+3)%4===0,off=S.lights[i];
+  const lit=night&&(occ||!off);const fill=lit?'#fde68a':(night?'#1e293b':'#7dd3fc');
+  s+='<g class="win" data-act="win" data-i="'+i+'" role="button" tabindex="0" aria-label="نافذة '+(i+1)+'"><rect x="'+x+'" y="'+y+'" width="34" height="34" rx="6" fill="'+fill+'" stroke="'+(night?'#475569':'#64748b')+'" stroke-width="2"/>'+(occ&&night?'<circle cx="'+(x+17)+'" cy="'+(y+14)+'" r="6" fill="#92400e"/><rect x="'+(x+9)+'" y="'+(y+20)+'" width="16" height="12" rx="5" fill="#92400e"/>':'')+'</g>'}
+ s+='<rect x="278" y="262" width="44" height="33" rx="8" fill="#92400e"/><circle cx="314" cy="280" r="2.5" fill="#fde047"/>';
+ const nf2=Math.min(26,S.stars);for(let i=0;i<nf2;i++){const fx=20+hash(i+300)*560,fy=300+hash(i+500)*34,col=['#f472b6','#facc15','#fb7185','#c084fc','#fff'][i%5];if(fx>150&&fx<450&&fy<298)continue;s+='<g class="floaty" style="animation-delay:'+(hash(i)*4).toFixed(1)+'s"><line x1="'+fx.toFixed(0)+'" y1="'+(fy+8).toFixed(0)+'" x2="'+fx.toFixed(0)+'" y2="'+(fy+16).toFixed(0)+'" stroke="#15803d" stroke-width="2"/><circle cx="'+fx.toFixed(0)+'" cy="'+fy.toFixed(0)+'" r="6" fill="'+col+'"/><circle cx="'+fx.toFixed(0)+'" cy="'+fy.toFixed(0)+'" r="2.3" fill="#fde047"/></g>'}
+ return s+'</svg>'}
+function badge(id,col,em,on){return '<svg viewBox="0 0 80 90" width="64" height="72" aria-hidden="true" style="opacity:'+(on?1:.28)+'"><path d="M40 4 L72 20 V50 Q72 74 40 86 Q8 74 8 50 V20Z" fill="'+col+'" stroke="#fff" stroke-width="3"/><circle cx="40" cy="42" r="22" fill="rgba(255,255,255,.28)"/><text x="40" y="52" text-anchor="middle" font-size="26">'+em+'</text></svg>'}
+
+/* ---------- الإطار العام ---------- */
+const ACT={},INP={},KV={};
+function render(){clearTimers();POST=null;document.body.className=V.mode==='kids'?'kids':'adult';
+ const body=V.mode==='kids'?(KV[V.view]||KV.hub)():V.mode==='gate'?gateView():adultView();
+ $('#app').innerHTML=topbar()+body;if(POST)POST()}
+function topbar(){const lv=Math.floor(S.stars/6)+1;
+ return '<div class="top"><span class="logo">'+(V.mode==='kids'?'🌈 عالم الأبطال الصغار':'🏙️ التوأم الحي — منصة الأبحاث والعمليات')+'</span><div class="row"><span class="stars">⭐ '+S.stars+'</span><span class="pill">مستوى '+lv+'</span>'+(V.mode==='kids'?'<button class="btn" data-act="gate" style="min-height:48px">🧑‍💼 للكبار</button>':'<button class="btn" data-act="tokids" style="min-height:48px">🧒 للأطفال</button>')+'</div></div>'}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(!t)return;const f=ACT[t.dataset.act];if(f){f(t.dataset,t);}});
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('g[data-act]')){e.preventDefault();e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}))}});
+document.addEventListener('input',e=>{const t=e.target.closest('[data-in]');if(!t)return;const f=INP[t.dataset.in];if(f)f(t.value,t,t.dataset)});
+ACT.say=d=>speak(d.t);
+ACT.home=()=>{V.view='hub';render();window.scrollTo(0,0)};
+ACT.go=d=>{V.view=d.v;M[d.v]=null;render();window.scrollTo(0,0);speak(KV_INTRO[d.v]||'')};
+ACT.voice=()=>{S.voice=!S.voice;save();render()};
+ACT.sound=()=>{S.sound=!S.sound;save();render()};
+ACT.tokids=()=>{V.mode='kids';V.view='hub';render();window.scrollTo(0,0)};
+let KH=new Date().getHours();
+INP.sun=v=>{KH=+v;const el=$('#mural');if(el)el.innerHTML=mural(KH);const l=$('#hl');if(l)l.textContent=KH+':00'};
+ACT.win=d=>{const i=+d.i,c=skyCols(KH);if(c[2]<1){toast('🌞 الوقت نهار! حرّك الشمس لتصير ليل 🌙');return}
+ const occ=(i*7+3)%4===0;if(occ){oops();toast('😴 فيه ساكن نايم داخل! ما نطفي ضوء غرفته');return}
+ S.lights[i]=!S.lights[i];tick();save();$('#mural').innerHTML=mural(KH);
+ let empties=0,off=0;for(let k=0;k<20;k++){if((k*7+3)%4!==0){empties++;if(S.lights[k])off++}}
+ $('#lcount').textContent='💡 أطفأت '+off+' من '+empties+' نوافذ فاضية';
+ if(off===empties&&!S.done.lights){fin('lights',1);$('#topstars')&&0;render()}};
+
+/* ---------- الجزر ---------- */
+const MISSIONS=[
+ {id:'guard',nm:'حارس البناية',em:'🛠️',bg:'linear-gradient(160deg,#0ea5e9,#2563eb)'},
+ {id:'shop',nm:'مقصف الأبطال',em:'🍋',bg:'linear-gradient(160deg,#f59e0b,#ea580c)'},
+ {id:'detect',nm:'كاشف الحيل',em:'🕵️',bg:'linear-gradient(160deg,#a855f7,#6d28d9)'},
+ {id:'feel',nm:'رحلة الشعور',em:'🎈',bg:'linear-gradient(160deg,#ec4899,#be185d)'},
+ {id:'ask',nm:'اسأل صح',em:'🎤',bg:'linear-gradient(160deg,#10b981,#047857)'},
+ {id:'wait',nm:'لعبة الصبر',em:'⏳',bg:'linear-gradient(160deg,#14b8a6,#0e7490)'}];
+const KV_INTRO={guard:'رتّب خطوات البلاغ ثم تعلّم متى تنادي كبير',shop:'افتح مقصفك واختر السعر المناسب',detect:'دورك تكتشف الحيل في الشاشات',feel:'كيف نتذكر الأشياء؟ جرّب بنفسك',ask:'اختر السؤال الذكي',wait:'هل تشتري الحين أو تنتظر؟'};
+function stars3(n){return '⭐'.repeat(n)+'<span style="opacity:.3">'+'⭐'.repeat(3-n)+'</span>'}
+function back(){return '<button class="btn" data-act="home" style="min-height:48px">⬅️ الخريطة</button>'}
+KV.hub=function(){
+ const lv=Math.floor(S.stars/6),pc=Math.round((S.stars%6)/6*100);
+ let empties=0,off=0;for(let k=0;k<20;k++){if((k*7+3)%4!==0){empties++;if(S.lights[k])off++}}
+ let h=guide(ROOM?'أهلاً يا بطل غرفة '+esc(ROOM)+'! أنا دبدوب. اختر مغامرة، أو حرّك الشمس وأطفئ الأنوار الفاضية!':'أهلاً يا بطل! أنا دبدوب 🐻 اختر مغامرة. عندك نجمتين هدية، وكل ما جرّبت وفكّرت تكبر نجومك!','happy');
+ h+='<div class="card"><div class="row sp"><b>⭐ الطريق للمستوى '+(lv+2)+'</b><span class="mut" dir="ltr">'+(S.stars%6)+' / 6</span></div><div class="bar" role="progressbar" aria-valuenow="'+pc+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+pc+'%"></i></div></div>';
+ h+='<div class="card svgbox"><div id="mural">'+mural(KH)+'</div><div class="row sp" style="margin-top:8px"><label for="sunr" style="margin:0">☀️ حرّك الساعة: <b id="hl">'+KH+':00</b></label><span id="lcount" class="pill">💡 أطفأت '+off+' من '+empties+' نوافذ فاضية</span></div><input id="sunr" type="range" min="0" max="23" value="'+KH+'" data-in="sun" aria-label="ساعة اليوم" style="padding:0;accent-color:#fbbf24"><div class="tiny">في الليل: اضغط النوافذ الفاضية لتطفئها 🌙 (لا تطفئ نافذة فيها ساكن!). الورود تنبت تحت المبنى كلما كبرت نجومك 🌸</div></div>';
+ h+='<div class="hubgrid">'+MISSIONS.map(m=>'<button class="island" data-act="go" data-v="'+m.id+'" style="background:'+m.bg+'"><span class="em">'+m.em+'</span><span class="nm">'+m.nm+'</span><span class="st">'+stars3(S.done[m.id]||0)+'</span></button>').join('')+'</div>';
+ const all=MISSIONS.every(m=>(S.done[m.id]||0)>=1);
+ h+='<div class="card"><b>🏅 أوسمتي</b><div class="row" style="justify-content:center;margin-top:6px">'+MISSIONS.map(m=>badge(m.id,['#2563eb','#ea580c','#7c3aed','#be185d','#047857','#0e7490'][MISSIONS.indexOf(m)],m.em,(S.done[m.id]||0)>=1)).join('')+badge('all','#ca8a04','🏆',all&&MISSIONS.every(m=>(S.done[m.id]||0)>=3))+'</div>'+(all?'<div class="mut" style="text-align:center">🎊 أنهيت كل المغامرات! أعد أي مغامرة لتصير خبيراً (٣ نجوم)</div>':'')+'</div>';
+ h+='<div class="row" style="justify-content:center"><button class="btn" data-act="voice" aria-pressed="'+S.voice+'">'+(S.voice?'🔊 الصوت يقرأ: شغّال':'🔇 القراءة: مطفية')+'</button><button class="btn" data-act="sound" aria-pressed="'+S.sound+'">'+(S.sound?'🎵 المؤثرات: شغّالة':'🔕 المؤثرات: مطفية')+'</button></div><div class="tiny" style="text-align:center;margin-top:10px">لعبة بدون إنترنت وبدون فلوس حقيقية وبدون أسماء أو أرقام. كل شيء يُحفظ في جهازك فقط.</div>';
+ return h};
+/* ================= مغامرات الأطفال ================= */
+function head(t,em){return '<div class="row sp" style="margin:6px 0">'+back()+'<h2>'+em+' '+t+'</h2></div>'}
+function retryBtn(id){return '<button class="btn sun big" data-act="go" data-v="'+id+'">🔁 جرّب من جديد</button>'}
+
+/* 1) حارس البناية */
+const GCARDS=[['✍️','أكتب البلاغ (أو أقول لكبير)'],['📥','المشرف يستلم البلاغ'],['🔧','الفني يصلّح العطل'],['✅','أتأكد أن الصنبور انضبط']];
+const GSIT=[['👃','ريحة غاز في المطبخ!',1,'الغاز خطير! نطلع بره وننادي كبير فوراً.'],['💧','الصنبور يقطر قطرة قطرة',0,'مزعج لكن مو خطير. بلاغ عادي يكفي.'],['⚡','شرارة من فيشة الكهرباء!',1,'الكهرباء خطر! ما نلمسها وننادي كبير الحين.'],['💡','اللمبة محروقة في الغرفة',0,'بلاغ عادي، والفني يغيّرها.']];
+KV.guard=function(){
+ const g=M.guard||(M.guard={ph:0,seq:[],sit:{},shuf:[2,0,3,1]});let h=head('حارس البناية','🛠️');
+ if(g.ph===0){
+  h+=guide('الصنبور في الحمام يقطر! 🚰 رتّب الخطوات من ١ إلى ٤. اضغط أول خطوة تصير.','think');
+  h+='<div class="card"><div class="grid g4 keep3" style="grid-template-columns:repeat(4,1fr)">'+[0,1,2,3].map(i=>'<div class="kpi" style="min-height:62px"><b style="font-size:1.5rem">'+(g.seq[i]!==undefined?GCARDS[g.seq[i]][0]:'<span class="mut">'+(i+1)+'</span>')+'</b></div>').join('')+'</div></div>';
+  h+=g.shuf.filter(i=>!g.seq.includes(i)).map(i=>'<button class="opt" data-act="gpick" data-i="'+i+'">'+GCARDS[i][0]+' '+GCARDS[i][1]+'</button>').join('');
+  if(g.hint)h+='<div class="card" style="background:rgba(251,191,36,.2)">'+g.hint+'</div>';
+ }else if(g.ph===1){
+  h+=guide('ممتاز! كل بلاغ له طريق واضح، مثل طرد تتابعه 📦. الحين: متى نقول «كبير الحين!»؟','wow');
+  h+=GSIT.map((s,i)=>{const a=g.sit[i];return '<div class="card"><div style="font-size:1.15rem;font-weight:900">'+s[0]+' '+s[1]+'</div>'+(a===undefined?'<div class="grid g2" style="margin-top:6px"><button class="btn rose" data-act="gsit" data-i="'+i+'" data-v="1">🚨 كبير الحين!</button><button class="btn sky" data-act="gsit" data-i="'+i+'" data-v="0">📝 بلاغ عادي</button></div>':'<div style="margin-top:6px;font-weight:800">'+((a==s[2])?'✅ صح! ':'🤔 فكّر مرة ثانية: ')+s[3]+'</div>')+'</div>'}).join('');
+ }else{
+  const ok=GSIT.filter((s,i)=>g.sit[i]==s[2]).length,st=1+(ok===4?2:ok>=3?1:0);
+  h+=guide('أنت حارس شاطر! أخذت '+st+' نجمة لأنك رتّبت ورتبّت قراراتك. القاعدة الذهبية: <b>خطر = كبير فوراً</b>.','wow')+'<div class="card" style="text-align:center;font-size:2rem">'+stars3(st)+'</div><div class="row" style="justify-content:center">'+retryBtn('guard')+back()+'</div>'}
+ return h};
+ACT.gpick=d=>{const g=M.guard,i=+d.i;if(i===g.seq.length+0&&GCARDS[i]&&i===g.seq.length){g.seq.push(i);g.hint='';tick()}else{oops();g.hint=g.seq.length===0?'💭 فكّر: أول شي لازم أحد يعرف إن فيه مشكلة!':'💭 فكّر: مين يسوي الخطوة اللي بعد «'+GCARDS[g.seq.length][1]+'»؟'}
+ if(g.seq.length===4){g.ph=1;ding()}render()};
+ACT.gsit=d=>{const g=M.guard;g.sit[+d.i]=+d.v;(+d.v===GSIT[+d.i][2])?ding():oops();
+ if(Object.keys(g.sit).length===4){const ok=GSIT.filter((s,i)=>g.sit[i]==s[2]).length;fin('guard',1+(ok===4?2:ok>=3?1:0));setTimeout(()=>{g.ph=2;render()},1800)}render()};
+/* the ordering rule: the tapped index must equal the next step number */
+
+/* 2) مقصف الأبطال */
+const WEATHER=[['☀️','حار! الناس عطشانين',14],['🌤️','جو عادي',11],['🥶','بارد بالمرة',8]];
+function expProfit(p,w){return 10*clamp(1-p/w,0,1)*(p-1)}
+function bestPrice(w){let b=1,bv=-9;for(let p=1;p<=10;p++){const v=expProfit(p,w);if(v>bv){bv=v;b=p}}return[b,bv]}
+KV.shop=function(){
+ const s=M.shop||(M.shop={rd:1,w:pick(WEATHER),price:0,tests:3,msg:'',res:null,used:0,score:0,best:0,prof:0});let h=head('مقصف الأبطال','🍋');
+ if(s.rd>3){const st=1+(s.used>0?1:0)+(s.score/s.best>=.8?1:0);
+  h+=guide('انتهت ٣ أيام! ربحك الكلي <b>'+s.prof+'</b> عملة. لاحظ: الطقس يغيّر السعر الصح، والسؤال قبل البيع يقلل المخاطرة.','wow')+'<div class="card" style="text-align:center"><div style="font-size:2rem">'+stars3(st)+'</div><div class="mut">النجوم تقيس قراراتك (مو الحظ): جرّبت الأسئلة؟ '+(s.used>0?'✅':'❌')+' — اخترت أسعار قريبة من الأفضل؟ '+(s.score/s.best>=.8?'✅':'❌')+'</div></div><div class="row" style="justify-content:center">'+retryBtn('shop')+back()+'</div>';
+  if(!s.fin){s.fin=1;fin('shop',st)}return h}
+ const w=s.w;
+ h+=guide('اليوم '+s.rd+' من ٣: '+w[0]+' '+w[1]+'. كل كوب يكلفك عملة. اختر سعر البيع! تقدر تسأل ٥ زباين قبل ما تبدأ (عندك '+s.tests+' أسئلة).','happy');
+ h+='<div class="card"><div class="grid g5" style="grid-template-columns:repeat(5,1fr)">'+[1,2,3,4,5,6,7,8,9,10].map(p=>'<button class="btn '+(s.price===p?'sun':'')+'" data-act="shp" data-p="'+p+'" aria-pressed="'+(s.price===p)+'" style="padding:6px">'+p+'</button>').join('')+'</div><div class="mut" style="margin-top:6px">السعر المختار: <b>'+(s.price||'؟')+'</b> عملة</div></div>';
+ h+='<div class="row" style="justify-content:center"><button class="btn sky" data-act="shtest" '+(s.price&&s.tests>0&&!s.res?'':'disabled')+'>🔍 اسأل ٥ زباين ('+s.tests+')</button><button class="btn go big" data-act="shopen" '+(s.price&&!s.res?'':'disabled')+'>🏪 افتح المقصف!</button></div>';
+ if(s.msg)h+='<div class="card pop" style="background:rgba(56,189,248,.2)">'+s.msg+'</div>';
+ if(s.res){const r=s.res;h+='<div class="card pop"><div style="font-size:1.3rem;font-weight:900">'+r.sold+' زبون اشتروا من ١٠ → ربح '+r.profit+' عملة</div><div class="mut">كان ممكن يطلع الربح بين <b>'+r.lo+'</b> و<b>'+r.hi+'</b> — لأن الزباين ما يتصرفون نفس الشي كل مرة! (اللعب فيه صدفة، والقرار الذكي هو اللي نحاسبك عليه)</div><div class="mut">السعر الأفضل لهذا الجو تقريباً: <b>'+r.opt+'</b></div><button class="btn go big" data-act="shnext" style="margin-top:8px">'+(s.rd<3?'➡️ اليوم التالي':'🏁 النتيجة')+'</button></div>'}
+ return h};
+ACT.shp=d=>{const s=M.shop;if(s.res)return;s.price=+d.p;s.msg='';tick();render()};
+ACT.shtest=()=>{const s=M.shop;s.tests--;s.used++;const p=clamp(1-s.price/s.w[2],0,1);let y=0;for(let i=0;i<5;i++)if(Math.random()<p)y++;s.msg='سألت ٥ زباين عن سعر '+s.price+': <b>'+y+' قالوا «نشتري»</b>. تذكّر: ٥ أشخاص عدد صغير، ممكن يغشّك!';beep(440,.1);render()};
+ACT.shopen=()=>{const s=M.shop;const p=clamp(1-s.price/s.w[2],0,1);let sold=0;for(let i=0;i<10;i++)if(Math.random()<p)sold++;
+ const mu=10*p,sd=Math.sqrt(10*p*(1-p)),pr=s.price-1,lo=Math.max(0,Math.round((mu-1.28*sd)*pr)),hi=Math.round((mu+1.28*sd)*pr),b=bestPrice(s.w[2]);
+ const profit=sold*pr;s.prof+=profit;s.score+=Math.max(0,expProfit(s.price,s.w[2]));s.best+=b[1];s.res={sold,profit,lo,hi,opt:b[0]};profit>=0?ding():oops();render()};
+ACT.shnext=()=>{const s=M.shop;s.rd++;s.w=pick(WEATHER);s.price=0;s.res=null;s.msg='';render()};
+
+/* 3) كاشف الحيل */
+const TY={urgency:'⏰ ضغط الوقت',scarcity:'📦 قطعة وهمية',hidden:'🔘 زر مخفي',sneak:'☑️ مربع جاهز بدون طلبك',shame:'😢 تأنيب',fee:'💸 رسوم مخفية'};
+const DCARDS=[
+ {t:'urgency',m:'🎁 عرض خاص! ينتهي بعد <b class="blink" style="color:#dc2626">00:09</b><br><span class="b">اشترِ الحين!</span>',why:'الوقت المخيف يخليك تستعجل ولا تفكر. العرض الصادق ما يعيد العدّ من جديد!',ok:'عرض صادق: «ينتهي الخميس» — موعد ثابت.'},
+ {t:'scarcity',m:'🔥 باقي قطعة وحدة!! ١٩ شخص يشاهدونها الحين<br><span class="b">أضف للسلة</span>',why:'الرقم مصنوع عشان تخاف تفوتك. الصدق: تكتب العدد الحقيقي من المخزن.',ok:'«باقي ١٢ قطعة» — رقم حقيقي.'},
+ {t:'hidden',m:'اشترك في النشرة!<br><span class="b" style="font-size:1.3rem;padding:10px 26px">أبي أشترك ✅</span><br><span class="b gray">لا شكراً</span>',why:'زر «لا» صغير ورمادي عشان ما تشوفه. الأزرار الصادقة نفس الحجم.',ok:'زران بنفس الحجم واللون الواضح.'},
+ {t:'sneak',m:'سلة المشتريات: كتاب ١٥ ريال<br>☑️ <b>أضف تأمين +٩ ريال</b> <span class="tiny" style="color:#6b7280">(مفعّل تلقائياً)</span><br><span class="b">ادفع</span>',why:'حطّوا علامة صح بدون ما تطلب! الصدق: الخانة فاضية وأنت تقرر.',ok:'الخانة فاضية ولك حرية الاختيار.'},
+ {t:'shame',m:'اشترك واحصل على خصم!<br><span class="b">نعم، أبي أوفّر!</span><br><span class="b gray" style="font-size:.85rem">لا، أنا ما أحب أوفّر فلوسي 😢</span>',why:'كلمة الرفض تخليك تحس بالذنب! الصدق: «لا شكراً» وبس.',ok:'«نعم» و«لا شكراً» بدون إحراج.'},
+ {t:'fee',m:'سماعة 🎧 <b>٢٠ ريال</b><br><span class="tiny" style="color:#6b7280">في آخر خطوة: + رسوم خدمة ٧ + توصيل ٥</span><br><b style="color:#dc2626">المجموع ٣٢!</b>',why:'السعر الأول يغرّيك، والباقي يظهر في الآخر. الصدق: السعر الكامل من أول صفحة.',ok:'«السعر الكامل ٣٢ ريال» يظهر من البداية.'}];
+KV.detect=function(){
+ const d=M.detect||(M.detect={i:0,ok:0,ans:null,order:shuffle([0,1,2,3,4,5])});let h=head('كاشف الحيل','🕵️');
+ if(d.i>=6){const st=d.ok>=6?3:d.ok>=5?2:d.ok>=3?1:0;if(!d.fin){d.fin=1;if(st>0)fin('detect',st)}
+  return h+guide('عرفت '+d.ok+' من ٦ حيل! الحين لما تشوف شاشة تضغطك، قول: «هذي حيلة!». وإذا بنيت تطبيق، سوّه صادق.','wow')+'<div class="card" style="text-align:center;font-size:2rem">'+stars3(st)+'</div><div class="row" style="justify-content:center">'+retryBtn('detect')+back()+'</div>'}
+ const c=DCARDS[d.order[d.i]];if(!d.opts||d.optsFor!==d.i){d.opts=shuffle([c.t].concat(shuffle(Object.keys(TY).filter(k=>k!==c.t)).slice(0,2)));d.optsFor=d.i}
+ h+=guide('الشاشة '+(d.i+1)+' من ٦: فيها حيلة! أي نوع هي؟','think')+'<div class="mock">'+c.m+'</div>';
+ h+=d.opts.map(k=>'<button class="opt '+(d.ans?(k===c.t?'ok':(k===d.ans?'no':'')):'')+'" data-act="dans" data-k="'+k+'" '+(d.ans?'disabled':'')+'>'+TY[k]+'</button>').join('');
+ if(d.ans){h+='<div class="card pop">'+(d.ans===c.t?'✅ ممتاز! ':'🤔 ')+'<b>'+TY[c.t]+'</b>: '+c.why+'<br><span style="color:#6ee7b7">👍 النسخة الصادقة: '+c.ok+'</span></div><button class="btn go big" data-act="dnext">'+(d.i<5?'➡️ التالي':'🏁 النتيجة')+'</button>'}
+ return h};
+ACT.dans=x=>{const d=M.detect;if(d.ans)return;d.ans=x.k;if(x.k===DCARDS[d.order[d.i]].t){d.ok++;ding()}else oops();render()};
+ACT.dnext=()=>{const d=M.detect;d.i++;d.ans=null;render()};
+
+/* 4) رحلة الشعور */
+const FM=[['🚪','وصلت',7],['⏰','انتظرت طويل',3],['🎮','لعبت',9],['😕','ضاع دورك',2],['👋','ودّعوك',5]];
+function feelCalc(v){const mx=Math.max.apply(null,v),last=v[v.length-1];return{mem:(mx+last)/2,avg:v.reduce((a,b)=>a+b,0)/v.length}}
+KV.feel=function(){
+ const f=M.feel||(M.feel={v:FM.map(x=>x[2]),tried:{}});const c=feelCalc(f.v),base=feelCalc(FM.map(x=>x[2]));let h=head('رحلة الشعور','🎈');
+ h+=guide('هذي زيارة ممتعة وفيها لحظات سيئة. الناس ما يتذكرون كل شي — يتذكرون <b>أحلى لحظة</b> و<b>آخر لحظة</b>. جرّب تغيّر لحظة وشوف الذكرى!','think');
+ const W=300,H=130,pts=f.v.map((v,i)=>[30+i*60,H-12-v*10]);
+ h+='<div class="card svgbox"><svg viewBox="0 0 '+(W+60)+' '+(H+34)+'" direction="ltr" role="img" aria-label="منحنى المشاعر خلال الزيارة"><rect width="'+(W+60)+'" height="'+(H+34)+'" fill="rgba(0,0,0,.25)"/><polyline fill="none" stroke="#fde047" stroke-width="4" stroke-linejoin="round" points="'+pts.map(p=>p.join(',')).join(' ')+'"/>'+pts.map((p,i)=>'<circle cx="'+p[0]+'" cy="'+p[1]+'" r="'+(f.v[i]===Math.max.apply(null,f.v)||i===4?9:6)+'" fill="'+(i===4?'#fb7185':'#fff')+'"/><text x="'+p[0]+'" y="'+(H+22)+'" text-anchor="middle" font-size="16">'+FM[i][0]+'</text>').join('')+'</svg></div>';
+ h+='<div class="grid g2"><div class="kpi"><b style="font-size:1.6rem">'+nf(c.avg)+'</b><small>متوسط الشعور الحقيقي</small></div><div class="kpi" style="border-color:#fb7185"><b style="font-size:1.6rem">'+nf(c.mem)+'</b><small>الذكرى (أحلى + آخر لحظة)</small></div></div>';
+ h+='<div class="card"><b>🎁 اختر لحظة تعطيها هدية (+٣):</b><div class="grid g5" style="grid-template-columns:repeat(5,1fr);margin-top:6px">'+FM.map((m,i)=>'<button class="btn" data-act="fgift" data-i="'+i+'" style="padding:4px;font-size:1.5rem" aria-label="هدية عند '+m[1]+'">'+m[0]+'</button>').join('')+'</div><div class="row" style="margin-top:8px;justify-content:center"><button class="btn go" data-act="ffix">🔧 أصلح اللحظة الأسوأ</button><button class="btn" data-act="freset">↩️ من الأول</button></div></div>';
+ const pn=Object.keys(f.tried).length;h+='<div class="card">🔬 اكتشافاتك: '+(f.tried.any?'✅ جرّبت':'⬜')+' تغيير — '+(f.tried.end?'✅ الهدية آخر الزيارة':'⬜ جرّب هدية للّحظة الأخيرة 👋')+' — '+(f.tried.fix?'✅ أصلحت الألم':'⬜ جرّب إصلاح اللحظة الأسوأ')+'</div>';
+ h+='<div class="tiny">ملاحظة الكبار: الهدية تحسّن الذكرى، لكن الأفضل دائماً تصلح المشكلة نفسها — لا نستعمل الحيلة لإخفاء ألم حقيقي. (Kahneman et al., 1993)</div>';
+ return h};
+function feelCheck(){const f=M.feel,st=(f.tried.any?1:0)+(f.tried.end?1:0)+(f.tried.fix?1:0);if(st>0)fin('feel',st)}
+ACT.fgift=d=>{const f=M.feel,i=+d.i;f.v[i]=Math.min(10,f.v[i]+3);f.tried.any=1;if(i===4)f.tried.end=1;ding();feelCheck();render()};
+ACT.ffix=()=>{const f=M.feel;let mi=0;f.v.forEach((x,i)=>{if(x<f.v[mi])mi=i});f.v[mi]=Math.max(f.v[mi],6);f.tried.any=1;f.tried.fix=1;ding();feelCheck();render()};
+ACT.freset=()=>{M.feel.v=FM.map(x=>x[2]);render()};
+
+/* 5) اسأل صح */
+const QS=[
+ ['صاحبك يبي يفتح مقصف. أي سؤال أحسن؟',['هل فكرتي حلوة؟','آخر مرة جعت في الفسحة، وش سويت؟'],1,'الناس يجاملونك لو سألت «حلوة؟». اسأل عن قصة حقيقية صارت لهم.'],
+ ['تبي تعرف كيف ينظمون واجباتهم:',['لو سويت تطبيق واجبات، تشتريه؟','كيف تنظم واجباتك الحين؟ ورّني!'],1,'«لو» كلام خيال. الأفضل تشوف وش يسوّون فعلاً.'],
+ ['تبي تعرف وش يضايقهم في حجز الملعب:',['وش أكثر شي يضايقك لما تحجز؟','تحب الحجز بالجوال؟ ايه ولا لا؟'],0,'السؤال المفتوح يخليهم يحكون. السؤال «ايه/لا» يوجّههم.'],
+ ['عن السعر:',['كم دفعت آخر مرة على شي مثل هذا؟','كم ممكن تدفع لو سويته؟'],0,'اللي صار فعلاً أصدق من التخمين.'],
+ ['صاحبك متحمس لفكرته وقال:',['أكيد الفكرة تعجبك، صح؟','وش جرّبت قبل عشان تحل المشكلة؟'],1,'السؤال الأول يجبرك تقول نعم. الثاني يكشف إن المشكلة تهمهم فعلاً.'],
+ ['بعد ما تخلص الكلام:',['مين ثاني عنده نفس المشكلة أكلمه؟','قل لأصحابك عن فكرتي!'],0,'تطلب أسماء حقيقية تتكلم معها، وتتعلم أكثر.']];
+const FR=['إيه إيه حلوة جداً... 😅','أحكي لك: كنت أمس أحتاج وما لقيت!','يمكن... أشوف...','صار لي هالموضوع مرتين هالأسبوع، وجرّبت حل ما نفع.'];
+KV.ask=function(){
+ const a=M.ask||(M.ask={i:0,ok:0,ans:null,flip:QS.map(()=>Math.random()<.5)});let h=head('اسأل صح','🎤');
+ if(a.i>=QS.length){const st=a.ok>=6?3:a.ok>=5?2:a.ok>=3?1:0;if(!a.fin){a.fin=1;if(st>0)fin('ask',st)}
+  return h+guide('أسئلتك الصح: '+a.ok+' من ٦. القاعدة: اسأل عن <b>اللي صار</b> مو عن <b>اللي ممكن يصير</b>. هذي طريقة المبتكرين الكبار!','wow')+'<div class="card" style="text-align:center;font-size:2rem">'+stars3(st)+'</div><div class="row" style="justify-content:center">'+retryBtn('ask')+back()+'</div>'}
+ const q=QS[a.i],fl=a.flip[a.i],opts=fl?[1,0]:[0,1];
+ h+=guide(q[0],'think')+opts.map(k=>'<button class="opt '+(a.ans!==null?(k===q[2]?'ok':(k===a.ans?'no':'')):'')+'" data-act="aans" data-k="'+k+'" '+(a.ans!==null?'disabled':'')+'>'+esc(q[1][k])+'</button>').join('');
+ if(a.ans!==null){h+='<div class="card pop"><div class="mut">رد صاحبك:</div><b>«'+(a.ans===q[2]?FR[3]:FR[(a.i%2)*2])+'»</b><br>'+(a.ans===q[2]?'✅ ':'🤔 ')+q[3]+'</div><button class="btn go big" data-act="anext">'+(a.i<5?'➡️ التالي':'🏁 النتيجة')+'</button>'}
+ return h};
+ACT.aans=d=>{const a=M.ask;if(a.ans!==null)return;a.ans=+d.k;if(a.ans===QS[a.i][2]){a.ok++;ding()}else oops();render()};
+ACT.anext=()=>{const a=M.ask;a.i++;a.ans=null;render()};
+
+/* 6) لعبة الصبر */
+const WT={lo:55,hi:80};
+function availability(p){return clamp((p-WT.lo+1)/(WT.hi-WT.lo+1),0,1)}
+KV.wait=function(){
+ const w=M.wait||(M.wait={rd:1,st:'idle',price:100,target:0,res:[]});let h=head('لعبة الصبر','⏳');
+ if(w.rd>3){const bought=w.res.filter(r=>r.b),avg=bought.length?bought.reduce((a,r)=>a+r.p,0)/bought.length:0,st=1+(bought.length>=2?1:0)+(bought.length>=2&&avg<=75?1:0);
+  if(!w.fin){w.fin=1;fin('wait',st)}
+  return h+guide('اشتريت '+bought.length+' من ٣'+(bought.length?' بمتوسط سعر '+nf(avg):'')+'. الانتظار يوفّر، لكن فيه خطر يخلص الغرض. اللعبة بفلوس لعب فقط 🎮','wow')+'<div class="card" style="text-align:center;font-size:2rem">'+stars3(st)+'</div><div class="card"><table class="tbl"><tr><th>الجولة</th><th>النتيجة</th></tr>'+w.res.map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+(r.b?'اشتريت بـ '+r.p+' (وفّرت '+(100-r.p)+')':'🤖 الروبوت سبقك (اشترى عند '+r.t+')')+'</td></tr>').join('')+'</table></div><div class="row" style="justify-content:center">'+retryBtn('wait')+back()+'</div>'}
+ h+=guide('جولة '+w.rd+' من ٣: سعر الدراجة 🚲 ينزل مع الوقت. الروبوت 🤖 ينتظر سعر معيّن بين <b>'+WT.lo+'</b> و<b>'+WT.hi+'</b> ثم يشتري. اضغط «اشترِ» في الوقت المناسب!','think');
+ h+='<div class="card" style="text-align:center"><div style="font-size:4rem" class="floaty">🚲</div><div style="font-size:2.6rem;font-weight:900;color:#fde047" id="wp">'+w.price+'</div><div class="mut">عملة لعب</div><div class="bar" style="margin:8px 0"><i id="wb" style="width:'+Math.round(availability(w.price)*100)+'%;background:linear-gradient(90deg,#34d399,#22d3ee)"></i></div><div class="mut">🔍 فرصة أن الدراجة لسّا موجودة: <b id="wv">'+Math.round(availability(w.price)*100)+'%</b> (نفتح لك الحساب بالكامل!)</div></div>';
+ h+=w.st==='idle'?'<button class="btn go big" style="width:100%" data-act="wstart">▶️ ابدأ</button>':'<button class="btn rose big" style="width:100%;min-height:90px;font-size:1.5rem" data-act="wbuy">🛒 اشترِ الحين!</button>';
+ if(w.st==='lost')h+='<div class="card">🤖 الروبوت اشتراها!</div>';
+ if(w.st==='run')POST=()=>{clearTimers();TM.push(setInterval(wtick,250))};
+ return h};
+function wtick(){const w=M.wait;if(!w||w.st!=='run')return;w.price--;if(w.price<=w.target){w.st='done';w.res.push({b:0,t:w.target});clearTimers();oops();setTimeout(()=>{w.rd++;w.st='idle';w.price=100;render()},1700);const el=$('#wp');if(el)el.textContent=w.price;toast('🤖 الروبوت اشترى عند '+w.target);return}
+ if(w.price<=30){w.st='done';w.res.push({b:0,t:w.target});clearTimers();w.rd++;w.st='idle';w.price=100;render();return}
+ const el=$('#wp'),b=$('#wb'),v=$('#wv');if(el)el.textContent=w.price;const a=Math.round(availability(w.price)*100);if(b)b.style.width=a+'%';if(v)v.textContent=a+'%'}
+ACT.wstart=()=>{const w=M.wait;w.st='run';w.price=100;w.target=rnd(WT.lo,WT.hi);render()};
+ACT.wbuy=()=>{const w=M.wait;if(w.st!=='run')return;clearTimers();w.res.push({b:1,p:w.price});ding();toast('🎉 اشتريت بـ '+w.price+' ووفّرت '+(100-w.price));w.rd++;w.st='idle';w.price=100;render()};
+/* ================= وضع الكبار ================= */
+ACT.gate=()=>{M.gate={a:rnd(6,9),b:rnd(6,9),err:''};V.mode='gate';render()};
+function gateView(){const g=M.gate;return '<div class="card" style="max-width:420px;margin:40px auto;text-align:center"><div style="font-size:2.4rem">🔒</div><h2>بوابة الكبار</h2><p class="mut">هذا القسم للأهل والمشرفين (فيه تقارير وعروض). حل المسألة:</p><div style="font-size:2rem;font-weight:900;margin:8px">'+g.a+' × '+g.b+' = ؟</div><input id="gans" inputmode="numeric" autocomplete="off" aria-label="الجواب" data-in="gans" style="text-align:center;font-size:1.4rem"><div style="color:#fb7185;min-height:26px">'+g.err+'</div><div class="row" style="justify-content:center"><button class="btn go" data-act="gok">دخول</button><button class="btn" data-act="tokids">رجوع للأطفال</button></div></div>'}
+INP.gans=()=>{};
+ACT.gok=()=>{const g=M.gate,v=parseInt(AR($('#gans').value),10);if(v===g.a*g.b){V.mode='adult';V.tab=V.tab||'twin';render();window.scrollTo(0,0)}else{g.err='جواب غير صحيح، حاول مرة ثانية';render()}};
+const TABS=[['twin','🏙️ التوأم الحي'],['lab','🧪 المختبر'],['laqta','🏷️ لقطة والتجارة'],['field','📡 الميدان والتقارير'],['evid','📚 الأدلة والتجارب'],['gov','🛡️ الحوكمة']];
+function adultView(){return '<div class="tabs" role="tablist">'+TABS.map(t=>'<button class="tab '+(V.tab===t[0]?'on':'')+'" role="tab" aria-selected="'+(V.tab===t[0])+'" data-act="tab" data-t="'+t[0]+'">'+t[1]+'</button>').join('')+'</div>'+(AV[V.tab]||AV.twin)()}
+ACT.tab=d=>{V.tab=d.t;render()};
+const AV={};
+
+/* ---------- التوأم الحي: محاكاة ---------- */
+const FLOORS=[['M2',7,'الميزانين ٢'],['M',7,'الميزانين'],['1',19,'الدور ١'],['2',19,'الدور ٢'],['3',19,'الدور ٣'],['4',19,'الدور ٤']];
+const LOAD=[.1,.08,.06,.06,.08,.15,.3,.45,.5,.4,.35,.3,.3,.3,.35,.4,.5,.65,.8,.95,1,.9,.6,.3];
+function poisson(l){const L=Math.exp(-l);let k=0,p=1;do{k++;p*=Math.random()}while(p>L);return k-1}
+function newSim(techs,rate){return{h:8,day:1,techs,rate,tk:[],log:[],done:0,waits:[],nid:1,created:0}}
+function roomIds(){const r=[];FLOORS.forEach(f=>{for(let i=1;i<=f[1];i++)r.push(f[0]+'-'+String(i).padStart(2,'0'))});return r}
+const ROOMS=roomIds();
+function stepSim(s,quiet){
+ const n=poisson(s.rate*LOAD[s.h]*0.5);
+ for(let i=0;i<n;i++){const free=ROOMS.filter(r=>!s.tk.some(t=>t.r===r));if(!free.length)break;const r=pick(free);s.tk.push({id:s.nid++,r,st:0,work:rnd(1,3),age:0,k:pick(['صنبور','إضاءة','تكييف','باب','نت'])});s.created++;if(!quiet)s.log.unshift('🆕 '+String(s.h).padStart(2,'0')+':00 بلاغ جديد في '+r)}
+ const sup=s.h>=7&&s.h<=22;
+ s.tk.forEach(t=>{t.age++;if(t.st===0&&sup)t.st=1});
+ if(s.h>=8&&s.h<17){let cap=s.techs;s.tk.filter(t=>t.st>=1&&t.st<3).sort((a,b)=>a.id-b.id).forEach(t=>{if(cap>0){cap--;t.st=2;t.work--;if(t.work<=0){t.st=3}}})}
+ s.tk=s.tk.filter(t=>{if(t.st===3&&t.fresh){s.done++;s.waits.push(t.age);if(!quiet)s.log.unshift('✅ '+t.r+' أُغلق بعد '+t.age+' ساعة');return false}if(t.st===3)t.fresh=1;return true});
+ if(s.log.length>40)s.log.length=40;
+ s.h++;if(s.h>=24){s.h=0;s.day++}}
+function monte(techs,rate,runs){const out=[];for(let r=0;r<runs;r++){const s=newSim(techs,rate);for(let i=0;i<24*20;i++)stepSim(s,1);const w=s.waits;out.push(w.length?w.reduce((a,b)=>a+b,0)/w.length:0)}out.sort((a,b)=>a-b);return{p50:out[Math.floor(runs*.5)],p90:out[Math.floor(runs*.9)]}}
+let T=newSim(2,1),TP=null,MC=null;
+function twinBody(){const s=T,c=skyCols(s.h),by={};s.tk.forEach(t=>by[t.r]=t);
+ const col=t=>!t?'#10b981':['#ef4444','#f59e0b','#3b82f6','#a855f7'][t.st];
+ let g='<svg viewBox="0 0 600 '+(FLOORS.length*34+10)+'" direction="ltr" role="img" aria-label="خريطة الغرف الحية">';
+ FLOORS.slice().reverse().forEach((f,fi)=>{const y=6+fi*34;g+='<text x="22" y="'+(y+18)+'" text-anchor="middle" font-size="13" font-weight="700" fill="#cbd5e1" font-family="Cairo">'+f[0]+'</text>';for(let i=1;i<=f[1];i++){const id=f[0]+'-'+String(i).padStart(2,'0'),t=by[id];g+='<rect x="'+(44+(i-1)*29)+'" y="'+y+'" width="25" height="26" rx="5" fill="'+col(t)+'" opacity="'+(t?1:.75)+'" class="'+(t&&t.st===0?'blink':'')+'" data-act="room" data-r="'+id+'" tabindex="0" role="button" aria-label="غرفة '+id+(t?' — '+t.k:' — سليمة')+'" style="cursor:pointer"/>'}});
+ g+='</svg>';
+ const open=s.tk.length,avg=s.waits.length?s.waits.reduce((a,b)=>a+b,0)/s.waits.length:0;
+ return '<div class="grid g4"><div class="kpi"><b>'+String(s.h).padStart(2,'0')+':00</b><small>اليوم '+s.day+'</small></div><div class="kpi"><b>'+open+'</b><small>بلاغات مفتوحة</small></div><div class="kpi"><b>'+s.done+'</b><small>أُغلقت</small></div><div class="kpi"><b>'+nf(avg)+' س</b><small>متوسط زمن الإغلاق</small></div></div><div class="card svgbox" style="background:linear-gradient(180deg,'+c[0]+'55,rgba(15,23,42,.8))">'+g+'<div class="tiny">🟢 سليمة 🔴 جديد 🟠 مستلم 🔵 قيد الإصلاح 🟣 بانتظار تأكيد الساكن — الفنيون يعملون ٨:٠٠–١٧:٠٠ فقط</div></div><div class="card feed" aria-label="سجل الأحداث">'+(s.log.length?s.log.map(x=>'<div>'+esc(x)+'</div>').join(''):'<div class="mut">اضغط ▶️ لتشغيل الزمن…</div>')+'</div>'}
+AV.twin=function(){
+ const mcT=MC?'<table class="tbl"><tr><th>عدد الفنيين</th><th>الوسيط (P50)</th><th>الأسوأ ١٠٪ (P90)</th></tr>'+MC.map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+nf(r.p50)+' س</td><td>'+nf(r.p90)+' س</td></tr>').join('')+'</table><div class="tiny">متوسط زمن الإغلاق عبر ١٠٠ تشغيل × ٢٠ يوماً لكل صف. هذا نموذج مبسّط بافتراضات مفتوحة (أدناه)، وليس بيانات فعلية.</div>':'<div class="mut">اضغط «قارن» لترى مدى النتائج الممكنة، لا رقماً واحداً.</div>';
+ setTimeout(()=>{if(TP)drawTwin()},0);
+ return '<div class="card"><h2>🏙️ التوأم الحي — ٩٠ غرفة</h2><div class="mut">نموذج حيّ يوضّح كيف تتراكم البلاغات ولماذا تهم السعة. القيم افتراضية قابلة للتغيير.</div></div><div class="card row"><button class="btn go" data-act="tplay">'+(TP?'⏸️ إيقاف':'▶️ تشغيل')+'</button><button class="btn" data-act="tstep" data-n="1">+١ ساعة</button><button class="btn" data-act="tstep" data-n="24">+١ يوم</button><button class="btn" data-act="treset">↩️ إعادة</button><div style="flex:1;min-width:150px"><label for="tt">الفنيون: <b id="ttv">'+T.techs+'</b></label><input id="tt" type="range" min="1" max="4" value="'+T.techs+'" data-in="ttech" style="padding:0;accent-color:#34d399"></div><div style="flex:1;min-width:150px"><label for="tr">معدل البلاغات: <b id="trv">×'+T.rate+'</b></label><input id="tr" type="range" min="0.5" max="3" step="0.5" value="'+T.rate+'" data-in="trate" style="padding:0;accent-color:#fb7185"></div></div><div id="twinbody">'+twinBody()+'</div><div class="card"><div class="row sp"><b>🎲 مونت كارلو: كم يتأخر الإغلاق؟</b><button class="btn sky" data-act="tmc" id="mcb">قارن ١–٤ فنيين</button></div><div id="mc">'+mcT+'</div></div><div class="card tiny">الافتراضات: البلاغات ~ بواسون حسب ساعة اليوم، استلام المشرف ٧–٢٢، إصلاح ١–٣ ساعات لكل بلاغ، لكل فني بلاغ واحد في الساعة، تأكيد الساكن بعد ساعة. غيّرها قبل أن تبني قراراً عليها.</div>'};
+function drawTwin(){const b=$('#twinbody');if(b)b.innerHTML=twinBody()}
+ACT.tplay=()=>{if(TP){clearInterval(TP);TP=null}else{TP=setInterval(()=>{if(V.mode!=='adult'||V.tab!=='twin'){clearInterval(TP);TP=null;return}stepSim(T);drawTwin()},500)}render()};
+ACT.tstep=d=>{for(let i=0;i<+d.n;i++)stepSim(T);drawTwin()};
+ACT.treset=()=>{T=newSim(T.techs,T.rate);drawTwin()};
+ACT.room=d=>{const t=T.tk.find(x=>x.r===d.r);toast(t?('غرفة '+d.r+' — '+t.k+' — '+['جديد','مستلم','قيد الإصلاح','بانتظار التأكيد'][t.st]+' (منذ '+t.age+' س)'):'غرفة '+d.r+' سليمة ✅')};
+INP.ttech=v=>{T.techs=+v;$('#ttv').textContent=v};
+INP.trate=v=>{T.rate=+v;$('#trv').textContent='×'+v};
+ACT.tmc=()=>{const b=$('#mcb');b.textContent='⏳ أحسب…';setTimeout(()=>{MC=[1,2,3,4].map(t=>monte(t,T.rate,100));$('#mc').innerHTML='';render()},30)};
+
+/* ---------- المختبر ---------- */
+let LB={base:20,eff:8.7,n:2000,hc:1.4/8.7,decoy:false};
+function powerN(base,effPP){const p1=base/100,p2=p1+effPP/100,pb=(p1+p2)/2,d=p2-p1;return d<=0?Infinity:Math.ceil(2*Math.pow(1.96+0.84,2)*pb*(1-pb)/(d*d))}
+AV.lab=function(){
+ const real=LB.eff*LB.hc,nn=powerN(LB.base,real),ok=LB.n/2>=nn;
+ return '<div class="card"><h2>🧪 المختبر: «قصّ الواقعية»</h2><div class="mut">الأوراق الأكاديمية تبلّغ عن أثر كبير؛ التجارب التشغيلية الواسعة تُظهر أثراً أصغر. أدخل أثر الورقة وسنقصّه إلى توقّع واقعي ونحسب حجم العيّنة اللازم.</div></div>'+
+ '<div class="card grid g2"><div><label>نسبة الاستجابة الحالية %: <b id="lbv">'+LB.base+'</b></label><input type="range" min="2" max="70" value="'+LB.base+'" data-in="lbase" style="padding:0"></div><div><label>الأثر المذكور في الورقة (نقطة مئوية): <b id="lev">'+LB.eff+'</b></label><input type="range" min="1" max="20" step="0.1" value="'+LB.eff+'" data-in="leff" style="padding:0"></div><div><label>حجم الجمهور المتاح: <b id="lnv">'+LB.n+'</b></label><input type="range" min="200" max="100000" step="100" value="'+LB.n+'" data-in="ln" style="padding:0"></div><div><label>معامل القص: <b id="lhv">'+nf(LB.hc)+'</b> (=١٫٤ ÷ ٨٫٧)</label><input type="range" min="0.05" max="1" step="0.01" value="'+LB.hc+'" data-in="lhc" style="padding:0"></div></div><div id="labout">'+labOut()+'</div>'+
+ '<div class="card"><h3>🎭 مثال الطُّعم (Decoy)</h3><div class="mut">الباقة «ب-» أسوأ من «ب» بكل المقاييس. نظرياً تدفع الناس لـ«ب». لكن إعادة التجارب أظهرت أثراً أضعف مما شاع، فلا تبنِ عليه وحده.</div><div class="grid g3 keep3" style="margin-top:8px"><div class="kpi"><b>باقة أ</b><small>١٠ ر — صغيرة</small></div><div class="kpi" style="border-color:#34d399"><b>باقة ب</b><small>٢٠ ر — كبيرة</small></div>'+(LB.decoy?'<div class="kpi pop" style="opacity:.6;border-style:dashed"><b>ب-</b><small>٢٠ ر — متوسطة</small></div>':'<div class="kpi" style="opacity:.2"><b>—</b></div>')+'</div><button class="btn" data-act="decoy" style="margin-top:8px">'+(LB.decoy?'أخفِ الطُّعم':'أضف الطُّعم')+'</button><div class="tiny">استعمل هذه الأداة لفهم الفكرة وليس لإخفاء خيارات عن العميل.</div></div>'};
+function labOut(){const real=LB.eff*LB.hc,nn=powerN(LB.base,real),ok=LB.n/2>=nn;
+ return '<div class="grid g3 keep3"><div class="kpi"><b dir="ltr">+'+nf(LB.eff)+'</b><small>أثر الورقة (نقطة)</small></div><div class="kpi" style="border-color:#fbbf24"><b dir="ltr">+'+nf(real)+'</b><small>توقع واقعي (نقطة)</small></div><div class="kpi"><b>'+(isFinite(nn)?nn.toLocaleString('en-US'):'—')+'</b><small>لكل مجموعة (قدرة ٨٠٪)</small></div></div><div class="card" style="border-color:'+(ok?'#34d399':'#fb7185')+'">'+(ok?'✅ جمهورك ('+LB.n.toLocaleString('en-US')+') يكفي لاكتشاف هذا الأثر.':'⚠️ جمهورك لا يكفي: تحتاج '+(isFinite(nn)?(nn*2).toLocaleString('en-US'):'عيّنة أكبر')+' مشارك تقريباً، وإلا ستخرج بنتيجة غير حاسمة.')+'<div class="tiny">الحساب: اختبار نسبتين بطرفين، α=٠٫٠٥، قدرة ٨٠٪، تقريب طبيعي. ٨٫٧ = متوسط ورقات المجلات؛ ١٫٤ = متوسط «وحدات الدفع» في ورقة DellaVigna &amp; Linos (٢٠٢٢): الرقم الأول ظهر في نسخة NBER، الثاني في النسخة المنشورة.</div></div>'}
+const lab=()=>{const o=$('#labout');if(o)o.innerHTML=labOut()};
+INP.lbase=v=>{LB.base=+v;$('#lbv').textContent=v;lab()};INP.leff=v=>{LB.eff=+v;$('#lev').textContent=v;lab()};INP.ln=v=>{LB.n=+v;$('#lnv').textContent=v;lab()};INP.lhc=v=>{LB.hc=+v;$('#lhv').textContent=nf(v);lab()};
+ACT.decoy=()=>{LB.decoy=!LB.decoy;render()};
+
+/* ---------- لقطة والتجارة ---------- */
+function offerPrice(o,now){const el=Math.max(0,now-o.ts)/60000,fr=Math.min(1,el/o.mins);return Math.max(o.floor,Math.round((o.start-(o.start-o.floor)*fr)*100)/100)}
+function audit(o){const items=[[o.floor>=o.cost,'سعر الأرضية لا يقل عن التكلفة (لا بيع بخسارة)'],[o.stock>0,'المخزون حقيقي ويظهر للجميع'],[o.mins>=5,'المدة ٥ دقائق أو أكثر (لا استعجال مصطنع)'],[true,'العدّاد مبني على وقت البدء المحفوظ — لا يُعاد عند التحديث'],[true,'قاعدة نزول السعر منشورة بوضوح'],[o.floor<o.start,'الأرضية أقل من سعر البداية فعلاً']];return{items,score:Math.round(items.filter(i=>i[0]).length/items.length*100)}}
+let LQ={name:'',start:100,floor:60,cost:40,stock:5,mins:30,buyer:''};
+AV.laqta=function(){
+ const now=Date.now();
+ POST=()=>{TM.push(setInterval(()=>{const n=Date.now();document.querySelectorAll('[data-p]').forEach(el=>{const o=S.offers[+el.dataset.p];if(o)el.textContent=nf(offerPrice(o,n))+' ر'})},3000))};
+ const offers=S.offers.length?S.offers.map((o,i)=>{const p=offerPrice(o,now),a=audit(o),left=Math.max(0,o.mins*60000-(now-o.ts));return '<div class="card"><div class="row sp"><b>'+esc(o.name)+'</b><span class="pill">متبقي '+o.stock+' / '+o.total+'</span></div><div style="font-size:2rem;font-weight:900;color:#fde047" data-p="'+i+'">'+nf(p)+' ر</div><div class="mut">القاعدة: ينزل من '+o.start+' إلى '+o.floor+' خلال '+o.mins+' دقيقة. '+(left>0?'يصل الأرضية بعد ~'+Math.ceil(left/60000)+' د':'وصل الأرضية')+'</div><div class="row" style="margin-top:6px"><input placeholder="اسم المشتري (اختياري)" data-in="lbuyer" style="max-width:220px" maxlength="30" aria-label="اسم المشتري"><button class="btn go" data-act="lbuy" data-i="'+i+'" '+(o.stock>0?'':'disabled')+'>اشترِ بالسعر الحالي</button><button class="btn" data-act="ldel" data-i="'+i+'">🗑️ حذف</button></div><div class="card" style="background:rgba(0,0,0,.25)"><b>🔎 مراجع الأمانة: '+a.score+'%</b>'+a.items.map(x=>'<div class="tiny">'+(x[0]?'✅':'⚠️')+' '+esc(x[1])+'</div>').join('')+'</div></div>'}).join(''):'<div class="card mut">لا توجد عروض بعد. أنشئ عرضاً تجريبياً!</div>';
+ const sales=S.sales.length?'<table class="tbl"><tr><th>العرض</th><th>المشتري</th><th>السعر</th></tr>'+S.sales.slice(-8).reverse().map(x=>'<tr><td>'+esc(x.o)+'</td><td>'+esc(x.b||'—')+'</td><td>'+nf(x.p)+'</td></tr>').join('')+'</table>':'<div class="mut">لا مبيعات.</div>';
+ return '<div class="card"><h2>🏷️ لقطة — المزاد التنازلي الصادق</h2><div class="mut">السعر ينزل بقاعدة معلنة. لا عدّاد وهمي ولا مخزون وهمي. (تجريبي: لا دفع حقيقي)</div></div><div class="card grid g2"><div><label>اسم العرض</label><input data-in="lq_name" value="'+esc(LQ.name)+'" maxlength="40" placeholder="مثال: ملعب بادل ٨م"></div><div><label>سعر البداية</label><input type="number" data-in="lq_start" value="'+LQ.start+'" min="1"></div><div><label>أقل سعر (أرضية)</label><input type="number" data-in="lq_floor" value="'+LQ.floor+'" min="1"></div><div><label>التكلفة عليك</label><input type="number" data-in="lq_cost" value="'+LQ.cost+'" min="0"></div><div><label>الكمية</label><input type="number" data-in="lq_stock" value="'+LQ.stock+'" min="1" max="999"></div><div><label>المدة بالدقائق</label><input type="number" data-in="lq_mins" value="'+LQ.mins+'" min="1" max="1440"></div></div><button class="btn go big" data-act="lnew" style="width:100%">➕ أنشئ العرض</button><div id="loffers">'+offers+'</div><div class="card"><b>🧾 آخر المبيعات</b>'+sales+'</div>'+splitCard()};
+['name','start','floor','cost','stock','mins'].forEach(k=>{INP['lq_'+k]=v=>{LQ[k]=(k==='name')?v:Math.max(0,+v||0)}});
+INP.lbuyer=v=>{LQ.buyer=v};
+ACT.lnew=()=>{const o={name:(LQ.name||'عرض').trim().slice(0,40),start:+LQ.start,floor:+LQ.floor,cost:+LQ.cost,stock:Math.floor(+LQ.stock),total:Math.floor(+LQ.stock),mins:Math.max(1,+LQ.mins),ts:Date.now()};
+ if(!(o.start>0&&o.floor>0&&o.stock>0)){toast('تأكد من الأرقام');return}if(o.floor>o.start){toast('الأرضية يجب ألا تتجاوز سعر البداية');return}
+ S.offers.push(o);save();render()};
+ACT.lbuy=d=>{const o=S.offers[+d.i];if(!o||o.stock<=0)return;const p=offerPrice(o,Date.now());o.stock--;S.sales.push({o:o.name,b:LQ.buyer.trim().slice(0,30),p,t:Date.now()});S.sales=S.sales.slice(-100);save();ding();toast('تم البيع بـ '+nf(p));render()};
+ACT.ldel=d=>{S.offers.splice(+d.i,1);save();render()};
+let SP={total:240,n:4};
+function splitCard(){const c=Math.round(SP.total*100),n=Math.max(1,SP.n),base=Math.floor(c/n),rem=c-base*n;const parts=[];for(let i=0;i<n;i++)parts.push((base+(i<rem?1:0))/100);
+ return '<div class="card"><h3>🤝 مقسوم — تقسيم عادل بدون كسور مفقودة</h3><div class="grid g2"><div><label>المبلغ</label><input type="number" data-in="sp_t" value="'+SP.total+'" min="0"></div><div><label>عدد الأشخاص</label><input type="number" data-in="sp_n" value="'+SP.n+'" min="1" max="30"></div></div><div id="spout" class="row" style="margin-top:6px">'+spOut(parts)+'</div></div>'}
+function spOut(p){return p.map((x,i)=>'<span class="pill">شخص '+(i+1)+': '+nf(x)+'</span>').join('')+'<div class="tiny" style="width:100%">المجموع = '+nf(p.reduce((a,b)=>a+b,0))+' (الهللات الزائدة توزَّع على أول الأشخاص بالدور)</div>'}
+function spUp(){const c=Math.round(SP.total*100),n=Math.max(1,Math.min(30,SP.n|0)),base=Math.floor(c/n),rem=c-base*n,p=[];for(let i=0;i<n;i++)p.push((base+(i<rem?1:0))/100);$('#spout').innerHTML=spOut(p)}
+INP.sp_t=v=>{SP.total=Math.max(0,+v||0);spUp()};INP.sp_n=v=>{SP.n=Math.max(1,Math.min(30,parseInt(v,10)||1));spUp()};
+
+/* ---------- الميدان والتقارير ---------- */
+let FD={room:'304',phone:''};
+AV.field=function(){
+ const okr=/^[1-6][0-9]{2}$/.test(FD.room);const base=S.appUrl?S.appUrl.replace(/[?#].*$/,''):'';const link=okr?(base?base+'?room='+FD.room:'?room='+FD.room):'';
+ const avg=T.waits.length?T.waits.reduce((a,b)=>a+b,0)/T.waits.length:0;
+ const rep='تقرير التوأم الحي — اليوم '+T.day+'\nبلاغات مفتوحة: '+T.tk.length+'\nأُغلقت: '+T.done+'\nمتوسط زمن الإغلاق: '+nf(avg)+' ساعة\nالفنيون: '+T.techs+' | معدل البلاغات ×'+T.rate+'\n(محاكاة تجريبية وليست بيانات فعلية)';
+ const wa=/^[0-9]{8,15}$/.test(S.wa)?'https://wa.me/'+S.wa+'?text='+encodeURIComponent(rep):'';
+ return '<div class="card"><h2>📡 الميدان: روابط NFC وتقارير</h2></div><div class="card"><h3>رابط بطاقة الساكن</h3><div class="grid g2"><div><label>رقم الغرفة (١٠١–٦٩٩)</label><input data-in="fd_room" value="'+esc(FD.room)+'" maxlength="3" inputmode="numeric"></div><div><label>رابط التطبيق (اختياري)</label><input data-in="fd_url" value="'+esc(S.appUrl)+'" placeholder="https://..." maxlength="200"></div></div><div id="fdlink" class="mock" style="margin-top:8px;direction:ltr;word-break:break-all">'+(okr?esc(link):'رقم غرفة غير صالح')+'</div><div class="tiny">اكتب هذا الرابط على بطاقة NFC. التحقق من رقم الغرفة يتم بنمط صارم، ولا يُعرض أي نص آخر.</div></div><div class="card"><h3>تقرير جاهز</h3><textarea readonly rows="6" id="rep" aria-label="نص التقرير" style="direction:rtl">'+esc(rep)+'</textarea><div class="grid g2" style="margin-top:8px"><div><label>رقم واتساب (دولي، أرقام فقط، اختياري)</label><input data-rr="1" data-in="fd_wa" value="'+esc(S.wa)+'" inputmode="numeric" maxlength="15" placeholder="9665xxxxxxxx"></div><div style="align-self:end">'+(wa?'<a class="btn go" href="'+esc(wa)+'" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;justify-content:center;text-decoration:none">📤 أرسل عبر واتساب</a>':'<div class="tiny">أدخل رقماً صالحاً لتفعيل الإرسال. الرقم يُحفظ في جهازك فقط.</div>')+'</div></div></div>'};
+INP.fd_room=v=>{FD.room=AR(v);const o=$('#fdlink');const okr=/^[1-6][0-9]{2}$/.test(FD.room);const base=S.appUrl?S.appUrl.replace(/[?#].*$/,''):'';o.textContent=okr?(base?base+'?room='+FD.room:'?room='+FD.room):'رقم غرفة غير صالح'};
+INP.fd_url=v=>{S.appUrl=/^https?:\/\/[^\s<>"']*$/.test(v)?v:'';save()};
+INP.fd_wa=v=>{const d=AR(v).replace(/\D/g,'');S.wa=d;save()};
+/* ---------- الأدلة والتجارب ---------- */
+const PAPERS=[
+ {k:'dl',lv:'تحليل تجميعي لتجارب ميدانية',ver:1,t:'DellaVigna, S., &amp; Linos, E. (2022). RCTs to scale: Comprehensive evidence from two nudge units. <i>Econometrica, 90</i>(1), 81–116.',c:'١٢٦ تجربة عشوائية و٢٣ مليون شخص: متوسط أثر وحدات الدفع ≈ ١٫٤ نقطة مئوية (≈٨٪) مقابل أثر أكبر بكثير في الأوراق الأكاديمية، ويُفسَّر معظم الفرق بانتقاء النشر. رقم ٨٫٧ نقطة للأوراق ورد في نسخة NBER (WP 27594).',u:'المختبر: «قصّ الواقعية»'},
+ {k:'gr',lv:'تصنيف / مراجعة',ver:1,t:'Gray, C. M., Santos, C., Bielova, N., &amp; Mildner, T. (2024). An ontology of dark patterns knowledge. <i>CHI ’24</i>, Article 289, 1–22. https://doi.org/10.1145/3613904.3642436',c:'يجمع ٦٤ نوعاً من الأنماط المظلمة في هيكل واحد.',u:'كاشف الحيل + مراجع الأمانة'},
+ {k:'ca',lv:'تجارب عشوائية على ريادة الأعمال',ver:1,t:'Camuffo, A., Gambardella, A., Messinese, D., Novelli, E., Paolucci, E., &amp; Spina, C. (2024). A scientific approach to entrepreneurial decision-making: Large-scale replication and extension. <i>Strategic Management Journal, 45</i>(6), 1209–1237. https://doi.org/10.1002/smj.3580',c:'٤ تجارب عشوائية على ٧٥٩ شركة: من تدرّبوا على نهج «الفرضية والاختبار» أنهوا الأفكار غير الواعدة أكثر.',u:'سجل التجارب + معايير الإيقاف'},
+ {k:'cm',lv:'تجارب عشوائية',ver:0,t:'Camuffo, A., Cordova, A., Gambardella, A., &amp; Spina, C. (2020). A scientific approach to entrepreneurial decision making: Evidence from a randomized control trial. <i>Management Science, 66</i>(2), 564–586.',c:'أول تجربة عشوائية تُظهر أثر التفكير العلمي على قرارات رواد الأعمال.',u:'سجل التجارب'},
+ {k:'nd',lv:'تجارب',ver:0,t:'Nunes, J. C., &amp; Drèze, X. (2006). The endowed progress effect. <i>Journal of Consumer Research, 32</i>(4), 504–512.',c:'منح تقدّماً مبدئياً (بطاقة مختومة مسبقاً) يرفع إتمام المهمة.',u:'نجمتان هدية في وضع الأطفال'},
+ {k:'lg',lv:'تجربة ميدانية',ver:0,t:'Lepper, M. R., Greene, D., &amp; Nisbett, R. E. (1973). Undermining children’s intrinsic interest with extrinsic reward. <i>Journal of Personality and Social Psychology, 28</i>(1), 129–137.',c:'المكافأة المتوقعة قد تقلل الاهتمام الذاتي؛ لذلك النجوم هنا «معلومات» وبلا استغلال متكرر.',u:'منع تكرار النجوم'},
+ {k:'md',lv:'تجارب',ver:0,t:'Mueller, C. M., &amp; Dweck, C. S. (1998). Praise for intelligence can undermine children’s motivation and performance. <i>Journal of Personality and Social Psychology, 75</i>(1), 33–52.',c:'مدح الجهد والعملية أفضل من مدح «الذكاء».',u:'رسائل المدح في الألعاب'},
+ {k:'mt',lv:'دراسة قياسية',ver:0,t:'Mathur, A., Acar, G., Friedman, M. J., Lucherini, E., Mayer, J., Chetty, M., &amp; Narayanan, A. (2019). Dark patterns at scale. <i>Proceedings of the ACM on Human-Computer Interaction, 3</i>(CSCW), Article 81.',c:'مسح لنحو ١١ ألف موقع تسوق وجد أنماطاً مظلمة منتشرة، بينها عدّادات وندرة مضللة.',u:'مراجع الأمانة'},
+ {k:'kh',lv:'تجارب مخبرية',ver:0,t:'Kahneman, D., Fredrickson, B. L., Schreiber, C. A., &amp; Redelmeier, D. A. (1993). When more pain is preferred to less: Adding a better end. <i>Psychological Science, 4</i>(6), 401–405.',c:'الذكرى تتأثر بالذروة واللحظة الأخيرة أكثر من المدة.',u:'رحلة الشعور'},
+ {k:'fr',lv:'مراجعة وتحليل تجميعي',ver:0,t:'Frederick, S., Lee, L., &amp; Baskin, E. (2014). The limits of attraction. <i>Journal of Marketing Research, 51</i>(4), 487–507.',c:'أثر الطُّعم أضعف وأقل ثباتاً مما شاع.',u:'مثال الطُّعم'},
+ {k:'sc',lv:'تحليل تجميعي',ver:0,t:'Scheibehenne, B., Greifeneder, R., &amp; Todd, P. M. (2010). Can there ever be too many options? <i>Journal of Consumer Research, 37</i>(3), 409–425.',c:'أثر كثرة الخيارات يتفاوت ومتوسطه قريب من الصفر.',u:'تقليل الخيارات بحذر'},
+ {k:'rk',lv:'تجارب',ver:0,t:'Roediger, H. L., &amp; Karpicke, J. D. (2006). Test-enhanced learning. <i>Psychological Science, 17</i>(3), 249–255.',c:'الاختبار الذاتي يعزز التذكر أكثر من إعادة القراءة.',u:'أسئلة «اسأل صح» و«كاشف الحيل»'},
+ {k:'lv',lv:'مراجعة نظرية',ver:0,t:'Lemon, K. N., &amp; Verhoef, P. C. (2016). Understanding customer experience throughout the customer journey. <i>Journal of Marketing, 80</i>(6), 69–96.',c:'إطار رحلة العميل وتجربته عبر نقاط التماس.',u:'التوأم والخرائط'},
+ {k:'ico',lv:'تنظيم / إرشاد',ver:0,t:'UK Information Commissioner’s Office. (2020). <i>Age appropriate design: A code of practice for online services.</i>',c:'معايير تصميم آمن للأطفال: تقليل البيانات وعدم استغلال الانتباه.',u:'وضع الأطفال'},
+ {k:'mm',lv:'كتاب',ver:0,t:'Fitzpatrick, R. (2013). <i>The Mom Test.</i>',c:'اسأل عن الماضي لا عن المستقبل المتخيَّل.',u:'اسأل صح'}];
+let PF='all';
+AV.evid=function(){
+ const list=PAPERS.filter(p=>PF==='all'||(PF==='ver'&&p.ver)||(PF==='unv'&&!p.ver));
+ return '<div class="card"><h2>📚 الأدلة</h2><div class="mut">✅ = تحققت من المؤلفين والمجلة والسنة عبر بحث في الويب أثناء بناء هذه النسخة. 🔎 = من معرفتي ولم أتحقق منها هنا، <b>راجعها قبل الاستشهاد الرسمي</b>. لا أضمن أن فكرة «لم تُرَ في أي تطبيق»؛ هذه قائمة ميزات مدمجة أراها غير شائعة.</div><div class="row" style="margin-top:6px">'+[['all','الكل'],['ver','✅ متحقق'],['unv','🔎 للمراجعة']].map(x=>'<button class="tab '+(PF===x[0]?'on':'')+'" data-act="pf" data-f="'+x[0]+'">'+x[1]+'</button>').join('')+'</div></div>'+list.map(p=>'<div class="card"><div class="row sp"><span class="pill">'+(p.ver?'✅ متحقق':'🔎 للمراجعة')+'</span><span class="pill">'+p.lv+'</span></div><div dir="ltr" style="text-align:left;font-size:.82rem;margin:6px 0">'+p.t+'</div><div>'+p.c+'</div><div class="tiny">مستخدم في: '+p.u+'</div></div>').join('')+expCard()};
+ACT.pf=d=>{PF=d.f;render()};
+let EX={h:'',m:'',n:'',kill:''};
+function expCard(){return '<div class="card"><h2>🧾 سجل التجارب المسبق</h2><div class="mut">اكتب الفرضية ومعيار الإيقاف <b>قبل</b> أن ترى النتائج. هذا ما يمنعنا من تبرير الفشل لاحقاً.</div><div class="grid g2" style="margin-top:6px"><div><label>الفرضية</label><input data-in="ex_h" value="'+esc(EX.h)+'" maxlength="140" placeholder="لو غيّرنا ... فإن ... سيرتفع"></div><div><label>المقياس</label><input data-in="ex_m" value="'+esc(EX.m)+'" maxlength="80"></div><div><label>حجم العيّنة المخطط</label><input data-in="ex_n" value="'+esc(EX.n)+'" inputmode="numeric" maxlength="8"></div><div><label>معيار الإيقاف (Kill)</label><input data-in="ex_k" value="'+esc(EX.kill)+'" maxlength="100" placeholder="نوقف إذا الأثر أقل من ..."></div></div><button class="btn go" data-act="exadd" style="margin-top:8px;width:100%">➕ سجّل التجربة</button>'+(S.exps.length?'<table class="tbl" style="margin-top:8px"><tr><th>الفرضية</th><th>المقياس</th><th>N</th><th>الإيقاف</th><th>الحالة</th><th></th></tr>'+S.exps.map((e,i)=>'<tr><td>'+esc(e.h)+'</td><td>'+esc(e.m)+'</td><td>'+esc(e.n)+'</td><td>'+esc(e.k)+'</td><td><button class="tab" data-act="exst" data-i="'+i+'">'+esc(e.s)+'</button></td><td><button class="tab" data-act="exdel" data-i="'+i+'" aria-label="حذف">🗑️</button></td></tr>').join('')+'</table>':'<div class="mut" style="margin-top:8px">لا توجد تجارب بعد.</div>')+'</div>'}
+INP.ex_h=v=>{EX.h=v};INP.ex_m=v=>{EX.m=v};INP.ex_n=v=>{EX.n=AR(v)};INP.ex_k=v=>{EX.kill=v};
+ACT.exadd=()=>{if(!EX.h.trim()||!EX.kill.trim()){toast('الفرضية ومعيار الإيقاف مطلوبان');return}S.exps.push({h:EX.h.trim().slice(0,140),m:EX.m.trim().slice(0,80),n:EX.n.trim().slice(0,8),k:EX.kill.trim().slice(0,100),s:'مخطط',d:new Date().toISOString().slice(0,10)});EX={h:'',m:'',n:'',kill:''};save();render()};
+ACT.exst=d=>{const e=S.exps[+d.i],o=['مخطط','جارٍ','أُوقفت','استمرار'];e.s=o[(o.indexOf(e.s)+1)%4];save();render()};
+ACT.exdel=d=>{S.exps.splice(+d.i,1);save();render()};
+
+/* ---------- الحوكمة ---------- */
+const GUARD=[['k1','لا فلوس حقيقية ولا دفع في وضع الأطفال',1],['k2','لا أسماء ولا أرقام هواتف ولا مواقع من الطفل',1],['k3','بوابة حسابية قبل وضع الكبار',1],['k4','لا عدّادات وهمية ولا ندرة وهمية',1],['k5','يمكن الإيقاف والتكرار بلا عقوبة',1],['k6','احترام «تقليل الحركة» في الجهاز',1],['k7','النجوم لا تتكرر لنفس المهمة (منع الاستغلال)',1],['a1','مراجعة ولي الأمر لمحتوى الأطفال دورياً',0],['a2','تحديد من يرى التقارير وكم مدة الاحتفاظ بها',0],['a3','اختبار مع أطفال حقيقيين بموافقة الأهل قبل الإطلاق',0]];
+let SL={join:2,cancel:2};
+AV.gov=function(){
+ const ratio=SL.cancel/Math.max(1,SL.join);
+ const decs=S.decisions.length?S.decisions.slice().reverse().slice(0,10).map(d=>'<div>'+esc(d.d)+' — '+esc(d.t)+'</div>').join(''):'<div class="mut">لا قرارات بعد.</div>';
+ return '<div class="card"><h2>🛡️ الحوكمة وسلامة الأطفال</h2></div><div class="card"><b>قائمة الضمانات</b>'+GUARD.map(g=>'<div style="padding:7px 0;border-bottom:1px solid var(--line)">'+(g[2]?'✅':'<button class="tab '+(S.gov[g[0]]?'on':'')+'" data-act="gv" data-k="'+g[0]+'" aria-pressed="'+!!S.gov[g[0]]+'">'+(S.gov[g[0]]?'☑️':'⬜')+'</button>')+' '+g[1]+(g[2]?' <span class="tiny">(مدمج في التطبيق)</span>':'')+'</div>').join('')+'</div>'+
+ '<div class="card"><h3>🧲 مقياس الاحتكاك (Sludge)</h3><div class="mut">كم خطوة للاشتراك وكم للإلغاء؟ الاحتكاك غير المتكافئ علامة خطر.</div><div class="grid g2"><div><label>خطوات الاشتراك: <b id="slj">'+SL.join+'</b></label><input type="range" min="1" max="10" value="'+SL.join+'" data-in="slj" style="padding:0"></div><div><label>خطوات الإلغاء: <b id="slc">'+SL.cancel+'</b></label><input type="range" min="1" max="10" value="'+SL.cancel+'" data-in="slc" style="padding:0"></div></div><div id="slr" class="kpi" style="margin-top:8px;border-color:'+(ratio>1.5?'#fb7185':'#34d399')+'"><b>'+nf(ratio)+' ×</b><small>'+(ratio>1.5?'⚠️ الإلغاء أصعب بوضوح — أعد التصميم':'✅ متوازن')+'</small></div></div>'+
+ '<div class="card"><h3>📓 سجل القرارات</h3><div class="row"><input id="dec" data-in="dec" maxlength="140" placeholder="مثال: قررنا إيقاف تجربة X لأن ..." style="flex:1"><button class="btn go" data-act="decadd">سجّل</button></div><div class="feed" style="margin-top:6px">'+decs+'</div><button class="btn" data-act="exp" style="margin-top:8px">📤 تصدير كل بياناتي (JSON)</button><textarea id="expt" readonly rows="5" style="display:none;direction:ltr;margin-top:8px" aria-label="بيانات التصدير"></textarea><button class="btn rose" data-act="wipe" style="margin-top:8px">🧹 مسح بياناتي من هذا الجهاز</button></div>'};
+ACT.gv=d=>{S.gov[d.k]=!S.gov[d.k];save();render()};
+INP.slj=v=>{SL.join=+v;$('#slj').textContent=v;slr()};INP.slc=v=>{SL.cancel=+v;$('#slc').textContent=v;slr()};
+function slr(){const r=SL.cancel/Math.max(1,SL.join),e=$('#slr');e.style.borderColor=r>1.5?'#fb7185':'#34d399';e.innerHTML='<b>'+nf(r)+' ×</b><small>'+(r>1.5?'⚠️ الإلغاء أصعب بوضوح — أعد التصميم':'✅ متوازن')+'</small>'}
+let DEC='';INP.dec=v=>{DEC=v};
+ACT.decadd=()=>{if(!DEC.trim())return;S.decisions.push({d:new Date().toISOString().slice(0,10),t:DEC.trim().slice(0,140)});DEC='';save();render()};
+ACT.exp=()=>{const t=$('#expt');t.style.display='block';t.value=JSON.stringify({exps:S.exps,decisions:S.decisions,offers:S.offers,sales:S.sales,gov:S.gov},null,1);t.focus();t.select()};
+ACT.wipe=()=>{if(confirm('سيُمسح كل ما حفظته على هذا الجهاز (النجوم والعروض والتجارب). متأكد؟')){try{localStorage.removeItem(KEY)}catch(e){}S={stars:2,done:{},voice:true,sound:true,lights:{},decisions:[],exps:[],offers:[],sales:[],gov:{},appUrl:'',wa:'',av:'🐻'};V={mode:'kids',view:'hub',tab:'twin'};render()}};
+
+/* ---------- الإقلاع ---------- */
+document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.rr)render()});
+if(START!=='hub'&&KV[START]){V.view=START}
+render();
+if(V.view==='hub'&&!S.done.welcomed){S.done.welcomed=1;save();setTimeout(()=>speak('أهلاً يا بطل! اختر مغامرة'),400)}
+</script>
 </body>
 </html>
 """
 
-if ss.adm_ok:
-    CURRENT_ROLE = "owner"
-elif ss.role in ("manager", "assistant", "tech"):
-    CURRENT_ROLE = ss.role
-elif ROOM:
-    CURRENT_ROLE = "resident"
-elif not RBAC_ON:
-    CURRENT_ROLE = "owner"
-else:
-    CURRENT_ROLE = "guest"
+PAGE = PAGE.replace("__ROOM__", ROOM).replace("__START__", START)
 
-PAGE = (
-    HTML_APP.replace("__ROLE__", CURRENT_ROLE)
-    .replace("__ROOM__", ROOM)
-    .replace("__START__", START_VIEW)
-)
-
-if hasattr(st, "iframe"):
-    st.iframe(PAGE, height=980)
-else:
-    components.html(PAGE, height=980, scrolling=True)
+try:
+    st.iframe(PAGE, width="stretch", height=1100)
+except Exception:  # إصدارات أقدم من ستريمليت
+    import streamlit.components.v1 as components
+    components.html(PAGE, height=1100, scrolling=True)
