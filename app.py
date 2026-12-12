@@ -6,8 +6,8 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 # ==============================================================================
-# سكن جامعة 3 — النسخة الميدانية المتراصة (Thumb-Zone Edition v18.1)
-# تصميم متقارب بدون فراغات • بيد واحدة للجوال • حفظ تلقائي • تقارير واتساب فورية
+# سكن جامعة 3 — النسخة الميدانية بالتنقل الذكي بعد التسجيل (v18.2)
+# تنقل تلقائي حسب اتجاه الممر • بيد واحدة • حفظ تلقائي • تقارير واتساب فورية
 # ==============================================================================
 
 
@@ -38,7 +38,7 @@ ROLE_PINS = _role_pins()
 RBAC_ON = bool(ROLE_PINS)
 
 st.set_page_config(
-    page_title="سكن جامعة 3 | الجولة السريعة",
+    page_title="سكن جامعة 3 | الجولة الذكية",
     page_icon="🏢",
     layout="wide",
     initial_sidebar_state="collapsed",
@@ -153,7 +153,7 @@ HTML_APP = r"""<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>سكن جامعة 3 | الجولة السريعة</title>
+  <title>سكن جامعة 3 | الجولة الذكية</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -176,17 +176,23 @@ HTML_APP = r"""<!DOCTYPE html>
 <body class="max-w-[480px] mx-auto px-2.5 pt-2 pb-16">
 
   <!-- ===================================================================== -->
-  <!-- شاشة الفحص الميداني المتراصة (بدون أي مسافات فارغة)                   -->
+  <!-- شاشة الفحص الميداني بالتنقل الذكي بعد التسجيل                         -->
   <!-- ===================================================================== -->
-  <div id="inspector-screen" class="space-y-2">
+  <div id="inspector-screen" class="space-y-1.5">
 
-    <!-- 1. شريط الأدوار الستة -->
+    <!-- 1. شريط الأدوار الستة + مفتاح التنقل الذكي -->
     <div class="bg-[#0d1424] border border-white/10 rounded-2xl p-2 space-y-1.5">
-      <div class="flex justify-between items-center px-1">
+      <div class="flex justify-between items-center gap-1 px-0.5">
         <span class="text-xs font-black text-slate-300">🏢 سكن جامعة 3</span>
-        <span id="top-stats-pill" class="text-[11px] font-black text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded-lg">
-          منجز: 0/90 • أعطال: 0
-        </span>
+        <div class="flex items-center gap-1.5">
+          <button onclick="toggleAutoNext()" id="btn-autonext"
+                  class="text-[10px] font-black px-2 py-0.5 rounded-lg bg-sky-500/20 border border-sky-400 text-sky-200">
+            🧭 تنقل تلقائي: شغال
+          </button>
+          <span id="top-stats-pill" class="text-[10px] font-black text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded-lg">
+            0/90 • أعطال: 0
+          </span>
+        </div>
       </div>
       <div id="floor-bar" class="grid grid-cols-6 gap-1"></div>
     </div>
@@ -198,15 +204,18 @@ HTML_APP = r"""<!DOCTYPE html>
     <div class="bg-[#0d1424] border border-white/10 rounded-2xl p-2 space-y-1">
       <div class="flex justify-between items-center text-[11px] px-1">
         <span id="floor-remaining-lbl" class="font-black text-sky-300">المتبقي في الدور: 19</span>
-        <button onclick="undoLastAction()" id="btn-undo" class="text-amber-300 font-black hidden">↩️ تراجع</button>
+        <div class="flex items-center gap-2">
+          <span id="walk-dir-lbl" class="text-[10px] text-slate-400 font-bold">اتجاه: تصاعدي ⬆️</span>
+          <button onclick="undoLastAction()" id="btn-undo" class="text-amber-300 font-black hidden">↩️ تراجع</button>
+        </div>
       </div>
       <div id="room-chips-row" class="flex gap-1.5 overflow-x-auto no-scrollbar py-0.5"></div>
     </div>
 
-    <!-- 4. بطاقة الغرفة الحالية (متلاصقة مباشرة مع الكشوفات والأزرار) -->
+    <!-- 4. بطاقة الغرفة الحالية -->
     <div id="center-room-stage"></div>
 
-    <!-- 5. أزرار الفحص السريعة بلمسة واحدة -->
+    <!-- 5. أزرار التسجيل السريع في متناول الإبهام (جميعها تنتقل ذكياً بعد التسجيل) -->
     <div id="thumb-controls" class="space-y-1.5"></div>
 
   </div>
@@ -282,7 +291,7 @@ HTML_APP = r"""<!DOCTYPE html>
 
     const INIT_ROOM = "__ROOM__";
     const INIT_ACTION = "__ACTION__";
-    const STORE_KEY = "sakan_u3_thumb_v18";
+    const STORE_KEY = "sakan_u3_smartnav_v18_2";
 
     function createDefaultData() {
       const rooms = {};
@@ -292,8 +301,8 @@ HTML_APP = r"""<!DOCTYPE html>
           rooms[code] = {
             code,
             floor: f.code,
-            status: "clean",
-            fault: null,
+            status: "clean", // clean | heater | basket | locked | violation
+            fault: null,     // { type: 'ac'|'pl'|'el', createdTs }
             checkedTs: 0
           };
         }
@@ -301,6 +310,8 @@ HTML_APP = r"""<!DOCTYPE html>
       return {
         floor: "3",
         room: "301",
+        walkDir: 1,       // 1 = تصاعدي في الممر، -1 = تنازلي في الممر
+        autoNext: true,   // التنقل الذكي التلقائي بعد كل تسجيل
         reportMode: "operator",
         rooms
       };
@@ -308,13 +319,18 @@ HTML_APP = r"""<!DOCTYPE html>
 
     let app = loadApp();
     let undoSnapshot = null;
+    let navTimer = null;
 
     function loadApp() {
       try {
         const raw = localStorage.getItem(STORE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (parsed && parsed.rooms && parsed.rooms["301"]) return parsed;
+          if (parsed && parsed.rooms && parsed.rooms["301"]) {
+            if (typeof parsed.walkDir !== "number") parsed.walkDir = 1;
+            if (typeof parsed.autoNext !== "boolean") parsed.autoNext = true;
+            return parsed;
+          }
         }
       } catch (e) {}
       return createDefaultData();
@@ -329,7 +345,7 @@ HTML_APP = r"""<!DOCTYPE html>
     function toast(text) {
       const el = document.getElementById("toast-msg");
       el.innerHTML = `<div class="bg-slate-900/95 border border-emerald-400 text-emerald-200 px-3.5 py-1.5 rounded-full text-xs font-black shadow-2xl whitespace-nowrap">${text}</div>`;
-      setTimeout(() => { if (el) el.innerHTML = ""; }, 1700);
+      setTimeout(() => { if (el) el.innerHTML = ""; }, 1600);
     }
 
     function isHidden5Days(rm) {
@@ -348,42 +364,84 @@ HTML_APP = r"""<!DOCTYPE html>
       return list;
     }
 
-    function jumpNearest(floorCode, fromCode) {
-      const rooms = getFloorRooms(floorCode).filter(r => !isHidden5Days(r) && r.code !== fromCode);
-      if (!rooms.length) {
-        const remainingSame = getFloorRooms(floorCode).filter(r => !isHidden5Days(r));
-        if (remainingSame.length) {
-          app.room = remainingSame[0].code;
+    function getNextIncompleteFloor(currentFloorCode) {
+      const order = ["3", "4", "5", "6", "2", "1"];
+      const startIdx = order.indexOf(currentFloorCode);
+      for (let step = 1; step < order.length; step++) {
+        const fc = order[(startIdx + step) % order.length];
+        const rem = getFloorRooms(fc).filter(r => !isHidden5Days(r));
+        if (rem.length) return FLOORS.find(x => x.code === fc);
+      }
+      return null;
+    }
+
+    // محرك التنقل الذكي حسب اتجاه مشيك في الممر
+    function jumpSmart(floorCode, fromCode) {
+      const remaining = getFloorRooms(floorCode).filter(r => !isHidden5Days(r) && r.code !== fromCode);
+      if (!remaining.length) {
+        const stillSame = getFloorRooms(floorCode).filter(r => !isHidden5Days(r));
+        if (stillSame.length) {
+          app.room = stillSame[0].code;
         } else {
           toast("🎉 اكتمل فحص هذا الدور بالكامل!");
         }
         return;
       }
+
       const curNum = parseInt(fromCode, 10);
-      rooms.sort((a, b) => Math.abs(parseInt(a.code, 10) - curNum) - Math.abs(parseInt(b.code, 10) - curNum));
-      app.room = rooms[0].code;
+      const dir = app.walkDir || 1;
+
+      // 1. ابحث أولاً عن أقرب غرفة غير مفحوصة أمامك في نفس اتجاه مشيك
+      const ahead = remaining.filter(r => {
+        const n = parseInt(r.code, 10);
+        return dir === 1 ? n > curNum : n < curNum;
+      });
+
+      if (ahead.length) {
+        ahead.sort((a, b) => Math.abs(parseInt(a.code, 10) - curNum) - Math.abs(parseInt(b.code, 10) - curNum));
+        app.room = ahead[0].code;
+      } else {
+        // 2. إذا وصلت لنهاية الممر وبقيت غرفة خلفك، اعكس الاتجاه والتقط الأقرب
+        app.walkDir = dir * -1;
+        remaining.sort((a, b) => Math.abs(parseInt(a.code, 10) - curNum) - Math.abs(parseInt(b.code, 10) - curNum));
+        app.room = remaining[0].code;
+      }
     }
 
-    function doRoomAction(action, moveNext = false) {
+    function toggleAutoNext() {
+      app.autoNext = !app.autoNext;
+      saveApp();
+      renderInspector();
+      toast(app.autoNext ? "🧭 تم تفعيل التنقل التلقائي بعد التسجيل" : "⏸️ تم إيقاف التنقل التلقائي (لتعدد الملاحظات)");
+    }
+
+    function doRoomAction(action) {
       const rm = app.rooms[app.room];
       if (!rm) return;
 
+      if (navTimer) {
+        clearTimeout(navTimer);
+        navTimer = null;
+      }
+
       undoSnapshot = JSON.stringify(app);
       document.getElementById("btn-undo").classList.remove("hidden");
+
+      const recordedCode = rm.code;
 
       if (action === "clean") {
         rm.status = "clean";
         rm.fault = null;
         rm.checkedTs = Date.now();
-        toast(`🌟 غرفة ${rm.code} نظيفة`);
+        toast(`🌟 ${recordedCode} نظيفة`);
       } else if (action === "locked") {
         rm.status = "locked";
         rm.checkedTs = Date.now();
-        toast(`🔒 غرفة ${rm.code} مقفلة`);
+        toast(`🔒 ${recordedCode} مقفلة`);
       } else if (action === "heater") {
         rm.status = rm.status === "heater" ? "basket" : "heater";
         rm.checkedTs = Date.now();
-        toast(rm.status === "heater" ? `🍳 سُجّل سخان في ${rm.code}` : `📥 سُلّم سخان ${rm.code} بالسبت`);
+        toast(rm.status === "heater" ? `🍳 سُجّل سخان في ${recordedCode}` : `📥 سُلّم سخان ${recordedCode} بالسبت`);
       } else if (action === "violation") {
         if (rm.fault) {
           toast(`🛡️ درع العدالة: لا مخالفة لوجود عطل مفتوح`);
@@ -391,50 +449,64 @@ HTML_APP = r"""<!DOCTYPE html>
         }
         rm.status = "violation";
         rm.checkedTs = Date.now();
-        toast(`🚨 مخالفة على غرفة ${rm.code}`);
+        toast(`🚨 مخالفة على ${recordedCode}`);
       } else if (action.startsWith("fault:")) {
         const fType = action.split(":")[1];
         if (rm.fault && rm.fault.type === fType) {
           rm.fault = null;
-          toast(`✅ أُغلق بلاغ ${FAULT_META[fType].label} في ${rm.code}`);
+          toast(`✅ أُغلق بلاغ ${FAULT_META[fType].label} في ${recordedCode}`);
         } else {
           rm.fault = { type: fType, createdTs: Date.now() };
-          toast(`🛠️ بلاغ ${FAULT_META[fType].label} في ${rm.code}`);
+          toast(`🛠️ بلاغ ${FAULT_META[fType].label} في ${recordedCode}`);
         }
         rm.checkedTs = Date.now();
       }
 
-      if (moveNext) {
-        jumpNearest(app.floor, rm.code);
-      }
-
       saveApp();
-      renderInspector();
+      renderInspector(true); // عرض التأكيد البصري على البطاقة فوراً
+
+      if (app.autoNext) {
+        navTimer = setTimeout(() => {
+          jumpSmart(app.floor, recordedCode);
+          saveApp();
+          renderInspector(false);
+        }, 320);
+      }
     }
 
     function undoLastAction() {
+      if (navTimer) {
+        clearTimeout(navTimer);
+        navTimer = null;
+      }
       if (!undoSnapshot) return;
       app = JSON.parse(undoSnapshot);
       undoSnapshot = null;
       document.getElementById("btn-undo").classList.add("hidden");
       saveApp();
-      renderInspector();
-      toast("↩️ تم التراجع عن آخر خطوة");
+      renderInspector(false);
+      toast("↩️ تم التراجع والعودة للغرفة السابقة");
     }
 
     function selectFloor(fc) {
+      if (navTimer) clearTimeout(navTimer);
       app.floor = fc;
+      app.walkDir = 1;
       const rooms = getFloorRooms(fc);
       const firstUnchecked = rooms.find(r => !isHidden5Days(r)) || rooms[0];
       app.room = firstUnchecked.code;
       saveApp();
-      renderInspector();
+      renderInspector(false);
     }
 
     function selectRoomChip(code) {
+      if (navTimer) clearTimeout(navTimer);
+      if (code !== app.room && app.rooms[code]?.floor === app.floor) {
+        app.walkDir = parseInt(code, 10) > parseInt(app.room, 10) ? 1 : -1;
+      }
       app.room = code;
       saveApp();
-      renderInspector();
+      renderInspector(false);
     }
 
     function openMainTab(tab) {
@@ -448,7 +520,7 @@ HTML_APP = r"""<!DOCTYPE html>
         reps.classList.add("hidden");
         b1.className = "py-2.5 rounded-2xl bg-emerald-500 text-slate-950 font-black text-sm";
         b2.className = "py-2.5 rounded-2xl bg-slate-900 text-slate-300 font-black text-sm";
-        renderInspector();
+        renderInspector(false);
       } else {
         insp.classList.add("hidden");
         reps.classList.remove("hidden");
@@ -458,11 +530,20 @@ HTML_APP = r"""<!DOCTYPE html>
       }
     }
 
-    function renderInspector() {
+    function renderInspector(justRecorded = false) {
       const allRooms = Object.values(app.rooms);
       const doneAll = allRooms.filter(isHidden5Days).length;
       const faultsAll = allRooms.filter(r => r.fault).length;
-      document.getElementById("top-stats-pill").textContent = `منجز: ${doneAll}/90 • أعطال: ${faultsAll}`;
+      document.getElementById("top-stats-pill").textContent = `${doneAll}/90 • أعطال: ${faultsAll}`;
+
+      const autoBtn = document.getElementById("btn-autonext");
+      if (app.autoNext) {
+        autoBtn.textContent = "🧭 تنقل تلقائي: شغال";
+        autoBtn.className = "text-[10px] font-black px-2 py-0.5 rounded-lg bg-sky-500/20 border border-sky-400 text-sky-200";
+      } else {
+        autoBtn.textContent = "⏸️ تنقل يدوي";
+        autoBtn.className = "text-[10px] font-black px-2 py-0.5 rounded-lg bg-amber-500/20 border border-amber-400 text-amber-200";
+      }
 
       document.getElementById("floor-bar").innerHTML = FLOORS.map(f => {
         const active = app.floor === f.code;
@@ -485,6 +566,7 @@ HTML_APP = r"""<!DOCTYPE html>
 
       const remaining = floorRooms.filter(r => !isHidden5Days(r));
       document.getElementById("floor-remaining-lbl").textContent = `${fl.name} • المتبقي: ${remaining.length} من ${fl.count}`;
+      document.getElementById("walk-dir-lbl").textContent = app.walkDir === 1 ? "اتجاه: تصاعدي ⬆️" : "اتجاه: تنازلي ⬇️";
 
       document.getElementById("room-chips-row").innerHTML = remaining.length
         ? remaining.map(r => {
@@ -492,65 +574,76 @@ HTML_APP = r"""<!DOCTYPE html>
             let bg = "bg-[#161f30] text-slate-200 border-white/10";
             if (r.fault) bg = "bg-sky-500/25 text-sky-200 border-sky-400/50";
             else if (r.status === "heater" || r.status === "violation") bg = "bg-amber-500/25 text-amber-200 border-amber-400/50";
-            else if (r.status === "locked") bg = "bg-slate-800 text-slate-400 border-slate-600";
+            else if (r.status === "locked") bg = "bg-emerald-950/50 text-emerald-300 border-emerald-500/40";
             const ring = sel ? "ring-2 ring-emerald-400 bg-emerald-500/25 text-white" : "";
             return `<button onclick="selectRoomChip('${r.code}')" class="${bg} ${ring} border rounded-xl px-2.5 py-1 text-xs font-black shrink-0">${r.code}</button>`;
           }).join("")
         : `<span class="text-xs font-black text-emerald-300 px-2">✅ تم فحص جميع غرف ${fl.name}</span>`;
 
       const rm = app.rooms[app.room];
+      const nextFloor = !remaining.length ? getNextIncompleteFloor(app.floor) : null;
+
       let statusBadge = `<span class="bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 px-3 py-0.5 rounded-full text-xs font-black">🌟 جاهزة للاعتماد</span>`;
       if (rm.fault) {
         const fm = FAULT_META[rm.fault.type];
-        statusBadge = `<span class="bg-sky-500/20 border border-sky-400 text-sky-200 px-3 py-0.5 rounded-full text-xs font-black">${fm.emoji} بلاغ ${fm.label} مفتوح (🛡️ محمية)</span>`;
+        statusBadge = `<span class="bg-sky-500/20 border border-sky-400 text-sky-200 px-3 py-0.5 rounded-full text-xs font-black">${fm.emoji} بلاغ ${fm.label} مسجّل (🛡️ محمية)</span>`;
       } else if (rm.status === "heater") {
         statusBadge = `<span class="bg-amber-500/20 border border-amber-400 text-amber-200 px-3 py-0.5 rounded-full text-xs font-black">🍳 سخان غير مسلّم</span>`;
       } else if (rm.status === "basket") {
         statusBadge = `<span class="bg-teal-500/20 border border-teal-400 text-teal-200 px-3 py-0.5 rounded-full text-xs font-black">📥 سُلّم السخان بالسبت</span>`;
       } else if (rm.status === "locked") {
-        statusBadge = `<span class="bg-slate-800 border border-slate-500 text-slate-300 px-3 py-0.5 rounded-full text-xs font-black">🔒 غرفة مقفلة</span>`;
+        statusBadge = `<span class="bg-emerald-500/20 border border-emerald-400 text-emerald-200 px-3 py-0.5 rounded-full text-xs font-black">🔒 غرفة مقفلة (مُنجزة)</span>`;
       } else if (rm.status === "violation") {
         statusBadge = `<span class="bg-rose-500/20 border border-rose-400 text-rose-200 px-3 py-0.5 rounded-full text-xs font-black">🚨 مخالفة مسجّلة</span>`;
       }
 
+      const cardFlash = justRecorded ? "border-emerald-400 bg-emerald-950/30 scale-[0.99]" : "border-white/15 bg-[#0d1424]";
+
       document.getElementById("center-room-stage").innerHTML = `
-        <div class="bg-[#0d1424] border border-white/15 rounded-2xl py-2.5 px-3 text-center space-y-1 shadow-lg">
+        <div class="${cardFlash} border rounded-2xl py-2.5 px-3 text-center space-y-1 shadow-lg transition-all">
           <div class="text-[11px] font-bold text-slate-400">${fl.name}</div>
           <div class="text-5xl font-black text-white leading-none py-0.5">${rm.code}</div>
           <div>${statusBadge}</div>
+          ${nextFloor ? `
+            <div class="pt-1.5">
+              <button onclick="selectFloor('${nextFloor.code}')" class="px-4 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">
+                انتقل للدور التالي (${nextFloor.name}) ➔
+              </button>
+            </div>
+          ` : ""}
         </div>
       `;
 
       document.getElementById("thumb-controls").innerHTML = `
         <div class="grid grid-cols-4 gap-1.5">
-          <button onclick="doRoomAction('heater', false)"
+          <button onclick="doRoomAction('heater')"
                   class="py-2.5 rounded-2xl font-black text-xs border ${rm.status === "heater" ? "bg-amber-500 text-slate-950 border-amber-300" : "bg-[#0d1424] border-white/15 text-amber-200"}">
             🍳 سخان
           </button>
-          <button onclick="doRoomAction('fault:ac', false)"
+          <button onclick="doRoomAction('fault:ac')"
                   class="py-2.5 rounded-2xl font-black text-xs border ${rm.fault?.type === "ac" ? "bg-sky-500 text-slate-950 border-sky-300" : "bg-[#0d1424] border-white/15 text-sky-200"}">
             ❄️ مكيف
           </button>
-          <button onclick="doRoomAction('fault:pl', false)"
+          <button onclick="doRoomAction('fault:pl')"
                   class="py-2.5 rounded-2xl font-black text-xs border ${rm.fault?.type === "pl" ? "bg-sky-500 text-slate-950 border-sky-300" : "bg-[#0d1424] border-white/15 text-sky-200"}">
             💧 سباكة
           </button>
-          <button onclick="doRoomAction('fault:el', false)"
+          <button onclick="doRoomAction('fault:el')"
                   class="py-2.5 rounded-2xl font-black text-xs border ${rm.fault?.type === "el" ? "bg-sky-500 text-slate-950 border-sky-300" : "bg-[#0d1424] border-white/15 text-sky-200"}">
             ⚡ كهرباء
           </button>
         </div>
 
         <div class="grid grid-cols-12 gap-1.5">
-          <button onclick="doRoomAction('violation', false)"
+          <button onclick="doRoomAction('violation')"
                   class="col-span-3 py-3.5 rounded-2xl bg-rose-500/20 border border-rose-400/50 text-rose-200 font-black text-xs">
             🚨 مخالفة
           </button>
-          <button onclick="doRoomAction('locked', true)"
-                  class="col-span-4 py-3.5 rounded-2xl bg-slate-800 border border-white/15 text-white font-black text-xs">
+          <button onclick="doRoomAction('locked')"
+                  class="col-span-4 py-3.5 rounded-2xl bg-emerald-950/60 border border-emerald-500/50 text-emerald-200 font-black text-xs">
             🔒 مقفلة ➔
           </button>
-          <button onclick="doRoomAction('clean', true)"
+          <button onclick="doRoomAction('clean')"
                   class="col-span-5 py-3.5 rounded-2xl bg-emerald-500 text-slate-950 font-black text-sm shadow-lg">
             🌟 نظيفة ➔
           </button>
@@ -702,7 +795,7 @@ HTML_APP = r"""<!DOCTYPE html>
       }
       renderResidentMode(INIT_ROOM);
     } else {
-      renderInspector();
+      renderInspector(false);
     }
   </script>
 </body>
