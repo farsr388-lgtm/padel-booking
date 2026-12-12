@@ -6,8 +6,8 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 # ==============================================================================
-# سكن جامعة 3 — النسخة الميدانية السهلة (Thumb-Zone Edition v18.0)
-# تصميم بيد واحدة للجوال • حفظ تلقائي • تقارير واتساب فورية للمشغّل وأ. باسم
+# سكن جامعة 3 — النسخة الميدانية المتراصة (Thumb-Zone Edition v18.1)
+# تصميم متقارب بدون فراغات • بيد واحدة للجوال • حفظ تلقائي • تقارير واتساب فورية
 # ==============================================================================
 
 
@@ -60,7 +60,7 @@ header[data-testid="stHeader"], #MainMenu, footer, div[data-testid="stToolbar"] 
 }
 iframe {
     width: 100% !important;
-    min-height: 98vh !important;
+    min-height: 92vh !important;
     border: none !important;
     display: block !important;
 }
@@ -161,7 +161,6 @@ HTML_APP = r"""<!DOCTYPE html>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
-      height: 100%;
       margin: 0;
       padding: 0;
       font-family: 'Cairo', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -174,78 +173,69 @@ HTML_APP = r"""<!DOCTYPE html>
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
   </style>
 </head>
-<body class="flex flex-col min-h-[100dvh] max-w-[480px] mx-auto px-2.5 pt-2 pb-20 justify-between">
+<body class="max-w-[480px] mx-auto px-2.5 pt-2 pb-16">
 
   <!-- ===================================================================== -->
-  <!-- الجزء العلوي: اختيار الدور + الغرف المتبقية في الدور الحالي          -->
+  <!-- شاشة الفحص الميداني المتراصة (بدون أي مسافات فارغة)                   -->
   <!-- ===================================================================== -->
-  <div id="inspector-screen" class="flex-1 flex flex-col justify-between space-y-2">
+  <div id="inspector-screen" class="space-y-2">
 
-    <div class="space-y-2">
-      <!-- شريط الأدوار الستة -->
-      <div class="bg-[#0d1424] border border-white/10 rounded-2xl p-2 space-y-2">
-        <div class="flex justify-between items-center px-1">
-          <span class="text-xs font-black text-slate-300">🏢 سكن جامعة 3</span>
-          <span id="top-stats-pill" class="text-[11px] font-black text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded-lg">
-            منجز: 0/90 • أعطال: 0
-          </span>
-        </div>
-        <div id="floor-bar" class="grid grid-cols-6 gap-1"></div>
+    <!-- 1. شريط الأدوار الستة -->
+    <div class="bg-[#0d1424] border border-white/10 rounded-2xl p-2 space-y-1.5">
+      <div class="flex justify-between items-center px-1">
+        <span class="text-xs font-black text-slate-300">🏢 سكن جامعة 3</span>
+        <span id="top-stats-pill" class="text-[11px] font-black text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded-lg">
+          منجز: 0/90 • أعطال: 0
+        </span>
       </div>
-
-      <!-- تنبيه السخانات غير المسلّمة في هذا الدور فقط -->
-      <div id="floor-heater-strip"></div>
-
-      <!-- شريط أرقام غرف الدور القابل للتمرير الأفقي السريع -->
-      <div class="bg-[#0d1424] border border-white/10 rounded-2xl p-2 space-y-1.5">
-        <div class="flex justify-between items-center text-[11px] px-1">
-          <span id="floor-remaining-lbl" class="font-black text-sky-300">المتبقي في الدور: 19</span>
-          <button onclick="undoLastAction()" id="btn-undo" class="text-amber-300 font-black hidden">↩️ تراجع</button>
-        </div>
-        <div id="room-chips-row" class="flex gap-1.5 overflow-x-auto no-scrollbar py-0.5"></div>
-      </div>
+      <div id="floor-bar" class="grid grid-cols-6 gap-1"></div>
     </div>
 
-    <!-- =================================================================== -->
-    <!-- المنتصف: بطاقة الغرفة الكبيرة الواضحة للعين                        -->
-    <!-- =================================================================== -->
-    <div id="center-room-stage" class="my-auto py-1"></div>
+    <!-- 2. تنبيه السخانات غير المسلّمة في هذا الدور فقط -->
+    <div id="floor-heater-strip"></div>
 
-    <!-- =================================================================== -->
-    <!-- الأسفل (منطقة الإبهام): أزرار الفحص الكبيرة بلمسة واحدة            -->
-    <!-- =================================================================== -->
-    <div id="thumb-controls" class="space-y-2 pt-1"></div>
+    <!-- 3. شريط أرقام غرف الدور المتبقية -->
+    <div class="bg-[#0d1424] border border-white/10 rounded-2xl p-2 space-y-1">
+      <div class="flex justify-between items-center text-[11px] px-1">
+        <span id="floor-remaining-lbl" class="font-black text-sky-300">المتبقي في الدور: 19</span>
+        <button onclick="undoLastAction()" id="btn-undo" class="text-amber-300 font-black hidden">↩️ تراجع</button>
+      </div>
+      <div id="room-chips-row" class="flex gap-1.5 overflow-x-auto no-scrollbar py-0.5"></div>
+    </div>
+
+    <!-- 4. بطاقة الغرفة الحالية (متلاصقة مباشرة مع الكشوفات والأزرار) -->
+    <div id="center-room-stage"></div>
+
+    <!-- 5. أزرار الفحص السريعة بلمسة واحدة -->
+    <div id="thumb-controls" class="space-y-1.5"></div>
 
   </div>
 
   <!-- ===================================================================== -->
   <!-- شاشة التقارير السريعة (واتساب للمشغّل ولأستاذ باسم)                  -->
   <!-- ===================================================================== -->
-  <div id="reports-screen" class="hidden flex-1 flex flex-col justify-between space-y-2.5">
-    <div class="space-y-2">
-      <div class="grid grid-cols-2 gap-1.5">
-        <button onclick="switchReport('operator')" id="rep-tab-op" class="py-3 rounded-2xl bg-purple-600 text-white font-black text-xs">
-          👷 1. أمر عمل المشغّل (أردو)
-        </button>
-        <button onclick="switchReport('basem')" id="rep-tab-bm" class="py-3 rounded-2xl bg-slate-800 text-slate-300 font-black text-xs">
-          🏛️ 2. تقرير أستاذ باسم
-        </button>
-      </div>
-
-      <pre id="wa-text-box" class="bg-[#0b1120] border border-white/15 rounded-2xl p-3 text-xs text-slate-100 whitespace-pre-wrap font-sans leading-relaxed max-h-[55dvh] overflow-y-auto"></pre>
+  <div id="reports-screen" class="hidden space-y-2">
+    <div class="grid grid-cols-2 gap-1.5">
+      <button onclick="switchReport('operator')" id="rep-tab-op" class="py-2.5 rounded-2xl bg-purple-600 text-white font-black text-xs">
+        👷 1. أمر عمل المشغّل (أردو)
+      </button>
+      <button onclick="switchReport('basem')" id="rep-tab-bm" class="py-2.5 rounded-2xl bg-slate-800 text-slate-300 font-black text-xs">
+        🏛️ 2. تقرير أستاذ باسم
+      </button>
     </div>
 
-    <!-- أزرار إرسال التقرير في متناول الإبهام -->
-    <div class="space-y-2">
+    <pre id="wa-text-box" class="bg-[#0b1120] border border-white/15 rounded-2xl p-3 text-xs text-slate-100 whitespace-pre-wrap font-sans leading-relaxed max-h-[52vh] overflow-y-auto"></pre>
+
+    <div class="space-y-1.5">
       <a id="btn-direct-wa" href="#" target="_blank"
-         class="block w-full py-3.5 rounded-2xl bg-[#25D366] text-slate-950 font-black text-sm text-center no-underline shadow-lg">
+         class="block w-full py-3 rounded-2xl bg-[#25D366] text-slate-950 font-black text-sm text-center no-underline shadow-lg">
         📲 إرسال عبر واتساب مباشرة
       </a>
       <div class="grid grid-cols-2 gap-1.5">
-        <button onclick="copyReportText()" class="py-3 rounded-2xl bg-slate-800 border border-white/15 text-white font-black text-xs">
+        <button onclick="copyReportText()" class="py-2.5 rounded-2xl bg-slate-800 border border-white/15 text-white font-black text-xs">
           📋 نسخ النص
         </button>
-        <button onclick="startNewCycle()" class="py-3 rounded-2xl bg-amber-500/20 border border-amber-400/50 text-amber-200 font-black text-xs">
+        <button onclick="startNewCycle()" class="py-2.5 rounded-2xl bg-amber-500/20 border border-amber-400/50 text-amber-200 font-black text-xs">
           🔄 بدء دورة 5 أيام جديدة
         </button>
       </div>
@@ -255,20 +245,20 @@ HTML_APP = r"""<!DOCTYPE html>
   <!-- ===================================================================== -->
   <!-- شاشة الساكن (تفتح تلقائياً عند دخول الرابط ?room=XXX)                 -->
   <!-- ===================================================================== -->
-  <div id="resident-screen" class="hidden flex-1 flex flex-col justify-center space-y-3"></div>
+  <div id="resident-screen" class="hidden space-y-2.5"></div>
 
   <!-- إشعار عائم خفيف -->
-  <div id="toast-msg" class="fixed top-3 left-1/2 -translate-x-1/2 z-50 pointer-events-none"></div>
+  <div id="toast-msg" class="fixed top-2.5 left-1/2 -translate-x-1/2 z-50 pointer-events-none"></div>
 
   <!-- ===================================================================== -->
-  <!-- شريط التنقل السفلي الثابت للإبهام (زران فقط!)                         -->
+  <!-- شريط التنقل السفلي الثابت للإبهام (زران فقط)                          -->
   <!-- ===================================================================== -->
   <nav class="fixed bottom-0 left-0 right-0 z-40 bg-[#090e1a]/95 backdrop-blur border-t border-white/15">
-    <div class="max-w-[480px] mx-auto grid grid-cols-2 gap-2 p-2">
-      <button onclick="openMainTab('inspector')" id="bnav-inspector" class="py-3 rounded-2xl bg-emerald-500 text-slate-950 font-black text-sm">
+    <div class="max-w-[480px] mx-auto grid grid-cols-2 gap-2 p-1.5">
+      <button onclick="openMainTab('inspector')" id="bnav-inspector" class="py-2.5 rounded-2xl bg-emerald-500 text-slate-950 font-black text-sm">
         🧭 الجولة السريعة
       </button>
-      <button onclick="openMainTab('reports')" id="bnav-reports" class="py-3 rounded-2xl bg-slate-900 text-slate-300 font-black text-sm">
+      <button onclick="openMainTab('reports')" id="bnav-reports" class="py-2.5 rounded-2xl bg-slate-900 text-slate-300 font-black text-sm">
         📲 تقارير واتساب
       </button>
     </div>
@@ -302,8 +292,8 @@ HTML_APP = r"""<!DOCTYPE html>
           rooms[code] = {
             code,
             floor: f.code,
-            status: "clean", // clean | heater | basket | locked | violation
-            fault: null,     // { type: 'ac'|'pl'|'el', createdTs }
+            status: "clean",
+            fault: null,
             checkedTs: 0
           };
         }
@@ -338,11 +328,10 @@ HTML_APP = r"""<!DOCTYPE html>
 
     function toast(text) {
       const el = document.getElementById("toast-msg");
-      el.innerHTML = `<div class="bg-slate-900/95 border border-emerald-400 text-emerald-200 px-4 py-2 rounded-full text-xs font-black shadow-2xl whitespace-nowrap">${text}</div>`;
-      setTimeout(() => { if (el) el.innerHTML = ""; }, 1800);
+      el.innerHTML = `<div class="bg-slate-900/95 border border-emerald-400 text-emerald-200 px-3.5 py-1.5 rounded-full text-xs font-black shadow-2xl whitespace-nowrap">${text}</div>`;
+      setTimeout(() => { if (el) el.innerHTML = ""; }, 1700);
     }
 
-    // إخفاء الغرف النظيفة المفحوصة خلال آخر 5 أيام
     function isHidden5Days(rm) {
       if (!rm.checkedTs) return false;
       const fiveDaysMs = 5 * 24 * 60 * 60 * 1000;
@@ -396,7 +385,6 @@ HTML_APP = r"""<!DOCTYPE html>
         rm.checkedTs = Date.now();
         toast(rm.status === "heater" ? `🍳 سُجّل سخان في ${rm.code}` : `📥 سُلّم سخان ${rm.code} بالسبت`);
       } else if (action === "violation") {
-        // درع العدالة يمنع المخالفة إذا كان هناك عطل مفتوح
         if (rm.fault) {
           toast(`🛡️ درع العدالة: لا مخالفة لوجود عطل مفتوح`);
           return;
@@ -458,14 +446,14 @@ HTML_APP = r"""<!DOCTYPE html>
       if (tab === "inspector") {
         insp.classList.remove("hidden");
         reps.classList.add("hidden");
-        b1.className = "py-3 rounded-2xl bg-emerald-500 text-slate-950 font-black text-sm";
-        b2.className = "py-3 rounded-2xl bg-slate-900 text-slate-300 font-black text-sm";
+        b1.className = "py-2.5 rounded-2xl bg-emerald-500 text-slate-950 font-black text-sm";
+        b2.className = "py-2.5 rounded-2xl bg-slate-900 text-slate-300 font-black text-sm";
         renderInspector();
       } else {
         insp.classList.add("hidden");
         reps.classList.remove("hidden");
-        b2.className = "py-3 rounded-2xl bg-emerald-500 text-slate-950 font-black text-sm";
-        b1.className = "py-3 rounded-2xl bg-slate-900 text-slate-300 font-black text-sm";
+        b2.className = "py-2.5 rounded-2xl bg-emerald-500 text-slate-950 font-black text-sm";
+        b1.className = "py-2.5 rounded-2xl bg-slate-900 text-slate-300 font-black text-sm";
         renderReports();
       }
     }
@@ -476,11 +464,10 @@ HTML_APP = r"""<!DOCTYPE html>
       const faultsAll = allRooms.filter(r => r.fault).length;
       document.getElementById("top-stats-pill").textContent = `منجز: ${doneAll}/90 • أعطال: ${faultsAll}`;
 
-      // شريط الأدوار
       document.getElementById("floor-bar").innerHTML = FLOORS.map(f => {
         const active = app.floor === f.code;
         return `<button onclick="selectFloor('${f.code}')"
-                        class="py-2 rounded-xl font-black text-xs border ${active ? "border-emerald-400 bg-emerald-500 text-slate-950" : "border-white/10 bg-[#070b14] text-slate-300"}">
+                        class="py-1.5 rounded-xl font-black text-xs border ${active ? "border-emerald-400 bg-emerald-500 text-slate-950" : "border-white/10 bg-[#070b14] text-slate-300"}">
                   ${f.short}
                 </button>`;
       }).join("");
@@ -488,16 +475,14 @@ HTML_APP = r"""<!DOCTYPE html>
       const fl = FLOORS.find(x => x.code === app.floor);
       const floorRooms = getFloorRooms(app.floor);
 
-      // حصر السخانات الخاص بالدور الحالي فقط
       const floorHeaters = floorRooms.filter(r => r.status === "heater" || r.status === "violation").map(r => r.code);
       document.getElementById("floor-heater-strip").innerHTML = floorHeaters.length
-        ? `<div class="bg-amber-500/15 border border-amber-400/50 rounded-xl px-3 py-1.5 text-xs font-black text-amber-200 flex justify-between">
+        ? `<div class="bg-amber-500/15 border border-amber-400/50 rounded-xl px-3 py-1 text-xs font-black text-amber-200 flex justify-between">
             <span>🔥 سخانات غير مسلّمة (${fl.name}):</span>
             <span>${floorHeaters.join(" ، ")}</span>
            </div>`
         : "";
 
-      // شريط أرقام غرف الدور
       const remaining = floorRooms.filter(r => !isHidden5Days(r));
       document.getElementById("floor-remaining-lbl").textContent = `${fl.name} • المتبقي: ${remaining.length} من ${fl.count}`;
 
@@ -508,78 +493,71 @@ HTML_APP = r"""<!DOCTYPE html>
             if (r.fault) bg = "bg-sky-500/25 text-sky-200 border-sky-400/50";
             else if (r.status === "heater" || r.status === "violation") bg = "bg-amber-500/25 text-amber-200 border-amber-400/50";
             else if (r.status === "locked") bg = "bg-slate-800 text-slate-400 border-slate-600";
-            const ring = sel ? "ring-2 ring-emerald-400 scale-105 bg-emerald-500/20 text-white" : "";
-            return `<button onclick="selectRoomChip('${r.code}')" class="${bg} ${ring} border rounded-xl px-3 py-1.5 text-xs font-black shrink-0">${r.code}</button>`;
+            const ring = sel ? "ring-2 ring-emerald-400 bg-emerald-500/25 text-white" : "";
+            return `<button onclick="selectRoomChip('${r.code}')" class="${bg} ${ring} border rounded-xl px-2.5 py-1 text-xs font-black shrink-0">${r.code}</button>`;
           }).join("")
         : `<span class="text-xs font-black text-emerald-300 px-2">✅ تم فحص جميع غرف ${fl.name}</span>`;
 
-      // بطاقة الغرفة المركزية الكبيرة
       const rm = app.rooms[app.room];
-      let statusBadge = `<span class="bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 px-3 py-1 rounded-full text-xs font-black">🌟 جاهزة للاعتماد</span>`;
+      let statusBadge = `<span class="bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 px-3 py-0.5 rounded-full text-xs font-black">🌟 جاهزة للاعتماد</span>`;
       if (rm.fault) {
         const fm = FAULT_META[rm.fault.type];
-        statusBadge = `<span class="bg-sky-500/20 border border-sky-400 text-sky-200 px-3 py-1 rounded-full text-xs font-black">${fm.emoji} بلاغ ${fm.label} مفتوح (🛡️ محمية)</span>`;
+        statusBadge = `<span class="bg-sky-500/20 border border-sky-400 text-sky-200 px-3 py-0.5 rounded-full text-xs font-black">${fm.emoji} بلاغ ${fm.label} مفتوح (🛡️ محمية)</span>`;
       } else if (rm.status === "heater") {
-        statusBadge = `<span class="bg-amber-500/20 border border-amber-400 text-amber-200 px-3 py-1 rounded-full text-xs font-black">🍳 سخان غير مسلّم</span>`;
+        statusBadge = `<span class="bg-amber-500/20 border border-amber-400 text-amber-200 px-3 py-0.5 rounded-full text-xs font-black">🍳 سخان غير مسلّم</span>`;
       } else if (rm.status === "basket") {
-        statusBadge = `<span class="bg-teal-500/20 border border-teal-400 text-teal-200 px-3 py-1 rounded-full text-xs font-black">📥 سُلّم السخان بالسبت</span>`;
+        statusBadge = `<span class="bg-teal-500/20 border border-teal-400 text-teal-200 px-3 py-0.5 rounded-full text-xs font-black">📥 سُلّم السخان بالسبت</span>`;
       } else if (rm.status === "locked") {
-        statusBadge = `<span class="bg-slate-800 border border-slate-500 text-slate-300 px-3 py-1 rounded-full text-xs font-black">🔒 غرفة مقفلة</span>`;
+        statusBadge = `<span class="bg-slate-800 border border-slate-500 text-slate-300 px-3 py-0.5 rounded-full text-xs font-black">🔒 غرفة مقفلة</span>`;
       } else if (rm.status === "violation") {
-        statusBadge = `<span class="bg-rose-500/20 border border-rose-400 text-rose-200 px-3 py-1 rounded-full text-xs font-black">🚨 مخالفة مسجّلة</span>`;
+        statusBadge = `<span class="bg-rose-500/20 border border-rose-400 text-rose-200 px-3 py-0.5 rounded-full text-xs font-black">🚨 مخالفة مسجّلة</span>`;
       }
 
       document.getElementById("center-room-stage").innerHTML = `
-        <div class="bg-[#0d1424] border border-white/15 rounded-3xl p-4 text-center space-y-2 shadow-xl">
-          <div class="text-xs font-bold text-slate-400">${fl.name}</div>
-          <div class="text-6xl font-black text-white tracking-tight">${rm.code}</div>
+        <div class="bg-[#0d1424] border border-white/15 rounded-2xl py-2.5 px-3 text-center space-y-1 shadow-lg">
+          <div class="text-[11px] font-bold text-slate-400">${fl.name}</div>
+          <div class="text-5xl font-black text-white leading-none py-0.5">${rm.code}</div>
           <div>${statusBadge}</div>
         </div>
       `;
 
-      // أزرار التحكم السفلية في متناول الإبهام
       document.getElementById("thumb-controls").innerHTML = `
-        <!-- صف الأعطال والسخان (لمسة واحدة للتشغيل أو الإغلاق) -->
         <div class="grid grid-cols-4 gap-1.5">
           <button onclick="doRoomAction('heater', false)"
-                  class="py-3 rounded-2xl font-black text-xs border ${rm.status === "heater" ? "bg-amber-500 text-slate-950 border-amber-300" : "bg-[#0d1424] border-white/15 text-amber-200"}">
+                  class="py-2.5 rounded-2xl font-black text-xs border ${rm.status === "heater" ? "bg-amber-500 text-slate-950 border-amber-300" : "bg-[#0d1424] border-white/15 text-amber-200"}">
             🍳 سخان
           </button>
           <button onclick="doRoomAction('fault:ac', false)"
-                  class="py-3 rounded-2xl font-black text-xs border ${rm.fault?.type === "ac" ? "bg-sky-500 text-slate-950 border-sky-300" : "bg-[#0d1424] border-white/15 text-sky-200"}">
+                  class="py-2.5 rounded-2xl font-black text-xs border ${rm.fault?.type === "ac" ? "bg-sky-500 text-slate-950 border-sky-300" : "bg-[#0d1424] border-white/15 text-sky-200"}">
             ❄️ مكيف
           </button>
           <button onclick="doRoomAction('fault:pl', false)"
-                  class="py-3 rounded-2xl font-black text-xs border ${rm.fault?.type === "pl" ? "bg-sky-500 text-slate-950 border-sky-300" : "bg-[#0d1424] border-white/15 text-sky-200"}">
+                  class="py-2.5 rounded-2xl font-black text-xs border ${rm.fault?.type === "pl" ? "bg-sky-500 text-slate-950 border-sky-300" : "bg-[#0d1424] border-white/15 text-sky-200"}">
             💧 سباكة
           </button>
           <button onclick="doRoomAction('fault:el', false)"
-                  class="py-3 rounded-2xl font-black text-xs border ${rm.fault?.type === "el" ? "bg-sky-500 text-slate-950 border-sky-300" : "bg-[#0d1424] border-white/15 text-sky-200"}">
+                  class="py-2.5 rounded-2xl font-black text-xs border ${rm.fault?.type === "el" ? "bg-sky-500 text-slate-950 border-sky-300" : "bg-[#0d1424] border-white/15 text-sky-200"}">
             ⚡ كهرباء
           </button>
         </div>
 
-        <!-- صف الانتقال السريع الكبير للإبهام -->
         <div class="grid grid-cols-12 gap-1.5">
           <button onclick="doRoomAction('violation', false)"
-                  class="col-span-3 py-4 rounded-2xl bg-rose-500/20 border border-rose-400/50 text-rose-200 font-black text-xs">
+                  class="col-span-3 py-3.5 rounded-2xl bg-rose-500/20 border border-rose-400/50 text-rose-200 font-black text-xs">
             🚨 مخالفة
           </button>
           <button onclick="doRoomAction('locked', true)"
-                  class="col-span-4 py-4 rounded-2xl bg-slate-800 border border-white/15 text-white font-black text-xs">
+                  class="col-span-4 py-3.5 rounded-2xl bg-slate-800 border border-white/15 text-white font-black text-xs">
             🔒 مقفلة ➔
           </button>
           <button onclick="doRoomAction('clean', true)"
-                  class="col-span-5 py-4 rounded-2xl bg-emerald-500 text-slate-950 font-black text-sm shadow-lg">
+                  class="col-span-5 py-3.5 rounded-2xl bg-emerald-500 text-slate-950 font-black text-sm shadow-lg">
             🌟 نظيفة ➔
           </button>
         </div>
       `;
     }
 
-    // =========================================================================
-    // التقارير العلمية المباشرة لواتساب
-    // =========================================================================
     function switchReport(mode) {
       app.reportMode = mode;
       saveApp();
@@ -590,11 +568,11 @@ HTML_APP = r"""<!DOCTYPE html>
       const bOp = document.getElementById("rep-tab-op");
       const bBm = document.getElementById("rep-tab-bm");
       if (app.reportMode === "operator") {
-        bOp.className = "py-3 rounded-2xl bg-purple-600 text-white font-black text-xs";
-        bBm.className = "py-3 rounded-2xl bg-slate-800 text-slate-300 font-black text-xs";
+        bOp.className = "py-2.5 rounded-2xl bg-purple-600 text-white font-black text-xs";
+        bBm.className = "py-2.5 rounded-2xl bg-slate-800 text-slate-300 font-black text-xs";
       } else {
-        bBm.className = "py-3 rounded-2xl bg-amber-500 text-slate-950 font-black text-xs";
-        bOp.className = "py-3 rounded-2xl bg-slate-800 text-slate-300 font-black text-xs";
+        bBm.className = "py-2.5 rounded-2xl bg-amber-500 text-slate-950 font-black text-xs";
+        bOp.className = "py-2.5 rounded-2xl bg-slate-800 text-slate-300 font-black text-xs";
       }
 
       const all = Object.values(app.rooms);
@@ -669,9 +647,6 @@ HTML_APP = r"""<!DOCTYPE html>
       toast("🔄 بدأت دورة فحص جديدة (5 أيام)");
     }
 
-    // =========================================================================
-    // وضع الساكن (?room=XXX) — 3 أزرار كبيرة فقط بدون أي تعقيد
-    // =========================================================================
     function renderResidentMode(roomCode) {
       document.getElementById("inspector-screen").classList.add("hidden");
       document.getElementById("reports-screen").classList.add("hidden");
@@ -684,20 +659,20 @@ HTML_APP = r"""<!DOCTYPE html>
       const fl = FLOORS.find(x => x.code === rm.floor);
 
       resEl.innerHTML = `
-        <div class="bg-[#0d1424] border border-white/15 rounded-3xl p-5 text-center space-y-3">
+        <div class="bg-[#0d1424] border border-white/15 rounded-2xl p-4 text-center space-y-1.5">
           <div class="text-xs text-slate-400">سكن جامعة 3 • بوابة الغرفة</div>
-          <div class="text-6xl font-black text-white">${rm.code}</div>
+          <div class="text-5xl font-black text-white">${rm.code}</div>
           <div class="text-xs text-emerald-300 font-bold">${fl.name} • ${fl.urdu}</div>
         </div>
 
-        <div class="space-y-2.5">
-          <button onclick="residentTap('${rm.code}','ac')" class="w-full py-4 rounded-2xl bg-sky-500 text-slate-950 font-black text-sm">
+        <div class="space-y-2">
+          <button onclick="residentTap('${rm.code}','ac')" class="w-full py-3.5 rounded-2xl bg-sky-500 text-slate-950 font-black text-sm">
             ❄️ بلاغ تكييف (AC Issue)
           </button>
-          <button onclick="residentTap('${rm.code}','pl')" class="w-full py-4 rounded-2xl bg-sky-500/20 border border-sky-400 text-sky-100 font-black text-sm">
+          <button onclick="residentTap('${rm.code}','pl')" class="w-full py-3.5 rounded-2xl bg-sky-500/20 border border-sky-400 text-sky-100 font-black text-sm">
             💧 بلاغ سباكة (Plumbing)
           </button>
-          <button onclick="residentTap('${rm.code}','basket')" class="w-full py-4 rounded-2xl bg-amber-500 text-slate-950 font-black text-sm">
+          <button onclick="residentTap('${rm.code}','basket')" class="w-full py-3.5 rounded-2xl bg-amber-500 text-slate-950 font-black text-sm">
             📥 وضعت السخان في سبت المُسلّم
           </button>
         </div>
@@ -717,7 +692,6 @@ HTML_APP = r"""<!DOCTYPE html>
       saveApp();
     }
 
-    // التشغيل الأولي
     if (INIT_ROOM && app.rooms[INIT_ROOM]) {
       if (INIT_ACTION === "basket") {
         app.rooms[INIT_ROOM].status = "basket";
@@ -752,6 +726,6 @@ PAGE = (
 )
 
 if hasattr(st, "iframe"):
-    st.iframe(PAGE, height=860)
+    st.iframe(PAGE, height=680)
 else:
-    components.html(PAGE, height=860, scrolling=False)
+    components.html(PAGE, height=680, scrolling=False)
