@@ -2,7 +2,7 @@
 """
 البيع المتجول والتجزئة — منتجات حماية السيارة
 تطبيق Streamlit عربي (RTL) بواجهة إبهام واحد، يقيس الزمن والمواقع تلقائياً.
-التشغيل:  streamlit run retail_app.py
+التشغيل:  streamlit run app.py
 """
 import copy
 import csv
