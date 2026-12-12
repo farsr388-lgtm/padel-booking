@@ -45,7 +45,7 @@ st.set_page_config(
 )
 
 st.markdown(
-    """
+    '''
 <style>
 header[data-testid="stHeader"], #MainMenu, footer, div[data-testid="stToolbar"] {
     display: none !important;
@@ -76,7 +76,7 @@ div[data-testid="stExpander"] input { background: #1e293b !important; color: #ff
 div[data-testid="stExpander"] button { background: #10b981 !important; color: #022c22 !important; font-weight: 900; border: 0; }
 div[data-testid="stExpander"] button * { color: #022c22 !important; }
 </style>
-""",
+''',
     unsafe_allow_html=True,
 )
 
@@ -714,9 +714,7 @@ HTML_APP = r"""<!DOCTYPE html>
         positiveStreaks: true
       },
 
-      // محرك نظريات الألعاب الحر وغير المقيد (v15.0)
       gameTheory: {
-        // أوزان مصفوفة الودّ (قابلة للتعديل التفاعلي)
         R: 10,
         T: 14,
         P: -6,
@@ -725,10 +723,8 @@ HTML_APP = r"""<!DOCTYPE html>
         goodwillScore: 90,
         goodwillGestures: 3,
 
-        // الوكيل والموكل
         avgRepairCost: 65,
 
-        // معاملات المزاد الهولندي والمنافسين الافتراضيين (قابلة للتعديل التفاعلي)
         tuningOpen: false,
         alpha: 45,
         beta: 35,
@@ -741,7 +737,6 @@ HTML_APP = r"""<!DOCTYPE html>
           { id: "sniper",    name: "🤖 قناص اللقطات (راكان)", dropPct: 75, probPct: 45 }
         ],
 
-        // صيد الأيل في مقسوم
         stagTimerBoost: false,
         maqWaitHours: 2
       },
@@ -866,14 +861,10 @@ HTML_APP = r"""<!DOCTYPE html>
       setTimeout(() => { if (box) box.innerHTML = ""; }, 3500);
     }
 
-    // =========================================================================
-    // محرك نظريات الألعاب الحر (الودّ + الوكيل/الموكل + المزاد الهولندي + صيد الأيل)
-    // =========================================================================
     function computeGameTheoryState() {
       const m = computeSimMetrics();
       const GT = state.gameTheory;
 
-      // 1. فحص شرطي توازن ناش التعاوني (T > R > P > S و 2R > T + S)
       const isNashOrderOk = (GT.T > GT.R) && (GT.R > GT.P) && (GT.P > GT.S);
       const isNashSumOk = (2 * GT.R) > (GT.T + GT.S);
       const isNashStable = isNashOrderOk && isNashSumOk;
@@ -899,12 +890,10 @@ HTML_APP = r"""<!DOCTYPE html>
         cellTitle = "فخ الاحتكاك والشكاوى (Lose-Lose Defect-Defect)";
       }
 
-      // 2. مشكلة الوكيل والموكل (Principal-Agent) للمقاول
       const twoDayPenalty = state.contract.penaltyPerDay * 2;
       const isDominantRepair = GT.avgRepairCost < twoDayPenalty;
       const deterrenceRatio = (twoDayPenalty / Math.max(1, GT.avgRepairCost)).toFixed(1);
 
-      // 3. المزاد الهولندي ونقطة التوقف المثلى (Dutch Auction & Optimal Stopping)
       const L = state.laqta;
       const left = Math.max(0, L.stock - L.claimed);
       const totalDrop = Math.max(1, L.startPrice - L.floorPrice);
@@ -919,7 +908,6 @@ HTML_APP = r"""<!DOCTYPE html>
         ? Math.round(L.claimsLog.reduce((acc, c) => acc + c.price, 0) / L.claimsLog.length)
         : L.currentPrice;
 
-      // 4. لعبة التنسيق صيد الأيل (Stag Hunt) في مقسوم
       const maq = state.maqsoom;
       const paidCount = maq.seats.filter(s => s.paid).length;
       const unpaidCount = maq.seats.filter(s => !s.paid).length;
@@ -945,7 +933,6 @@ HTML_APP = r"""<!DOCTYPE html>
       };
     }
 
-    // تحديث فوري لأوزان مصفوفة الودّ أثناء تحريك المنزلقات
     function updateGoodwillWeight(key, val) {
       const num = parseFloat(val);
       if (Number.isNaN(num)) return;
@@ -995,7 +982,6 @@ HTML_APP = r"""<!DOCTYPE html>
       renderAll();
     }
 
-    // تحديث فوري لمعاملات المزاد الهولندي والمنافسين الافتراضيين
     function toggleLaqtaTuning() {
       state.gameTheory.tuningOpen = !state.gameTheory.tuningOpen;
       const panel = document.getElementById("laqta-tuning-panel");
@@ -1106,7 +1092,6 @@ HTML_APP = r"""<!DOCTYPE html>
       const totalDrop = Math.max(1, L.startPrice - L.floorPrice);
       const dropPctNow = ((L.startPrice - L.currentPrice) / totalDrop) * 100;
 
-      // قاعدة حماية آخر قطعة للمستخدم
       if (GT.lastUnitFairChance && left === 1) {
         const stepsToFloor = Math.ceil(totalDrop / Math.max(1, L.stepSar));
         const stepsAtFloor = Math.max(0, stepsElapsed - stepsToFloor);
@@ -1154,9 +1139,6 @@ HTML_APP = r"""<!DOCTYPE html>
       renderAll();
     }
 
-    // =========================================================================
-    // محرك المزاد التنازلي وبطاقة امسح واربح (لقطة | LAQTA)
-    // =========================================================================
     function updateLaqtaTick() {
       const L = state.laqta;
       const left = Math.max(0, L.stock - L.claimed);
@@ -1383,9 +1365,6 @@ HTML_APP = r"""<!DOCTYPE html>
       canvas.ontouchend = () => { drawing = false; };
     }
 
-    // =========================================================================
-    // محرك المحاكاة الزمنية وسلوك الوكلاء
-    // =========================================================================
     let simTimer = null;
 
     function toggleSimPlay() {
@@ -1880,7 +1859,6 @@ HTML_APP = r"""<!DOCTYPE html>
         • <b>حالة التوازن الاستراتيجي:</b> ${gt.cellTitle} | <b>الشكاوى المتراكمة:</b> ${state.complaintsCount} شكوى.
       `;
 
-      // بطاقة مصفوفة الودّ وتوازن ناش الحرة (Unbound Generous Tit-for-Tat)
       const cellClass = (code) => gt.activeCell === code
         ? "border-2 border-teal-400 bg-teal-500/20 text-white shadow-lg"
         : "border border-white/10 bg-[#090e1a] text-slate-400";
@@ -1894,7 +1872,6 @@ HTML_APP = r"""<!DOCTYPE html>
           </div>
         </div>
 
-        <!-- منزلقات الضبط الحر لأوزان المصفوفة -->
         <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5 text-[10px] bg-[#070b14] border border-white/10 rounded-xl p-2">
           <div>
             <div class="flex justify-between text-slate-300"><span>ودّ متبادل R</span><b id="gw-val-R" class="text-emerald-300">+${GT.R}</b></div>
@@ -1949,7 +1926,6 @@ HTML_APP = r"""<!DOCTYPE html>
 
       updateGoodwillCardSummary();
 
-      // بطاقة مشكلة الوكيل والموكل ونظرية الإشارات (Principal-Agent)
       document.getElementById("principal-agent-box").innerHTML = `
         <div class="flex flex-wrap justify-between items-center gap-2">
           <h4 class="font-black text-xs sm:text-sm text-amber-300">⚖️ الوكيل والموكل (ردع المقاول + إشارة ?verify=1)</h4>
@@ -2004,314 +1980,4 @@ HTML_APP = r"""<!DOCTYPE html>
     function drawSimChart() {
       const canvas = document.getElementById("sim-chart-canvas");
       if (!canvas) return;
-      const rect = canvas.parentElement.getBoundingClientRect();
-      canvas.width = rect.width || 520;
-      canvas.height = 210;
-      const ctx = canvas.getContext("2d");
-      const data = state.historySeries;
-
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      const pad = 28;
-      const w = canvas.width - pad * 2;
-      const h = canvas.height - pad * 2;
-
-      ctx.strokeStyle = "rgba(255,255,255,0.08)";
-      ctx.lineWidth = 1;
-      for (let i = 0; i <= 4; i++) {
-        const y = pad + (h / 4) * i;
-        ctx.beginPath();
-        ctx.moveTo(pad, y);
-        ctx.lineTo(pad + w, y);
-        ctx.stroke();
-      }
-
-      if (data.length < 2) {
-        ctx.fillStyle = "#94a3b8";
-        ctx.font = "bold 12px Cairo, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText("اضغط «⏭️ +6 ساعات» أو «▶️ تشغيل الزمن» لرسم منحنيات المحاكاة", canvas.width / 2, canvas.height / 2);
-        return;
-      }
-
-      function plotLine(vals, maxV, color) {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        vals.forEach((v, idx) => {
-          const x = pad + (idx / (vals.length - 1)) * w;
-          const y = pad + h - (Math.min(maxV, v) / maxV) * h;
-          if (idx === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        });
-        ctx.stroke();
-      }
-
-      plotLine(data.map(d => d.compliance), 100, "#10b981");
-      plotLine(data.map(d => d.goodwill || 90), 100, "#2dd4bf");
-      plotLine(data.map(d => Math.min(100, d.complaints * 10)), 100, "#f43f5e");
-      plotLine(data.map(d => Math.min(1000, d.cash)), 1000, "#38bdf8");
-
-      ctx.font = "bold 11px Cairo, sans-serif";
-      ctx.textAlign = "right";
-      ctx.fillStyle = "#10b981"; ctx.fillText("● الالتزام %", canvas.width - 12, 16);
-      ctx.fillStyle = "#2dd4bf"; ctx.fillText("● الودّ %", canvas.width - 90, 16);
-      ctx.fillStyle = "#f43f5e"; ctx.fillText("● الشكاوى", canvas.width - 155, 16);
-      ctx.fillStyle = "#38bdf8"; ctx.fillText("● الكاش", canvas.width - 225, 16);
-    }
-
-    function updateCommerceConfig() {
-      const newP = Number(document.getElementById("sim-maq-price").value) || 44;
-      const newC = Number(document.getElementById("sim-maq-cost").value) || 132;
-      const newFrame = document.getElementById("sim-maq-frame").value;
-      const carP = Number(document.getElementById("sim-car-price").value) || 60;
-      const carCap = Number(document.getElementById("sim-car-cap").value) || 300;
-      const carShare = Number(document.getElementById("sim-car-share").value) || 60;
-
-      const applyAll = () => {
-        state.maqsoom.seatPrice = newP;
-        state.maqsoom.bundleCost = newC;
-        state.maqsoom.frame = newFrame;
-        state.retail.packPrice = carP;
-        state.retail.capital = carCap;
-        state.retail.farisSharePct = carShare;
-        renderAll();
-      };
-
-      if (newP !== state.maqsoom.seatPrice) {
-        openSystem2Gate(
-          `تعديل سعر مقعد مَقسوم إلى ${newP} ريال`,
-          [
-            `هامش المساهمة للمقعد سيصبح ${(newP - (newC / 4)).toFixed(1)} ريال قبل التغليف`,
-            `الخصم الحقيقي للعميل مقارنة بسعر المتجر (66 ريال) هو ${Math.round((1 - newP / 66) * 100)}%`,
-            "تم التحقق من سعر المورد وتوفر الكمية اليوم"
-          ],
-          applyAll
-        );
-      } else {
-        applyAll();
-      }
-    }
-
-    function simMaqCustomerJoin() {
-      const m = state.maqsoom;
-      if (m.seats.length >= m.capacity) {
-        showToast("السلة مكتملة 4/4! اضغط إغلاق السلة", "warn");
-        return;
-      }
-      const names = ["أبو عصمت", "مجدي", "أبو داحم", "فيصل", "عمر"];
-      m.seats.push({ name: names[m.seats.length % names.length], paid: true });
-      playTone(620, 0.07);
-      pushFeed("🧴", `انضم مشتري جديد لسلة مَقسوم (${m.seats.length}/${m.capacity})`, "indigo");
-      renderAll();
-    }
-
-    function simMaqCloseCycle() {
-      const m = state.maqsoom;
-      if (m.seats.length < m.capacity) {
-        showToast("⛔ حارس السيولة: ممنوع الطلب قبل اكتمال 4/4 مقاعد كاش!", "err");
-        return;
-      }
-      openSystem2Gate(
-        "إغلاق سلة مَقسوم واعتماد الطلب للمورد",
-        [
-          `تم تحصيل ${m.seatPrice * 4} ريال كاش بالكامل (نسبة السيولة >= 1)`,
-          `المورد أكد توفر الباقة بتكلفة ${m.bundleCost} ريال`,
-          "تم تخصيص حصة Profit First (الربح أولاً) قبل أي صرف"
-        ],
-        () => {
-          const profit = (m.seatPrice * 4) - m.bundleCost;
-          m.realizedProfit += Math.max(0, profit);
-          m.completedCycles += 1;
-          m.seats = [];
-          state.gameTheory.stagTimerBoost = false;
-          state.gameTheory.maqWaitHours = 0;
-          playTone(780, 0.1);
-          pushFeed("🔐", `أُغلقت سلة مَقسوم بنجاح! ربح الدورة +${profit} ريال`, "emerald");
-          renderAll();
-        }
-      );
-    }
-
-    function simCarSellPack() {
-      const r = state.retail;
-      if (r.soldPacks >= r.totalPacks) {
-        showToast("🎉 مبروك! تم بيع جميع البكجات الـ 10 بالكامل!", "ok");
-        return;
-      }
-      r.soldPacks += 1;
-      playTone(700, 0.08);
-      pushFeed("🛍️", `بيع بكج حماية سيارة بـ ${r.packPrice} ريال (${r.soldPacks}/${r.totalPacks})`, "emerald");
-      renderAll();
-    }
-
-    function simCarAddFuel(amt) {
-      state.retail.fuelSpent += amt;
-      pushFeed("⛽", `قُيّد مصروف بنزين ${amt} ريال على مشروع السيارة`, "rose");
-      renderAll();
-    }
-
-    function simCarAddHour() {
-      state.retail.hoursSpent += 1;
-      pushFeed("⏱️", `أُضيفت ساعة عمل ميداني (الإجمالي ${state.retail.hoursSpent} ساعة)`, "sky");
-      renderAll();
-    }
-
-    function renderCommerceView() {
-      const L = state.laqta;
-      const left = Math.max(0, L.stock - L.claimed);
-      document.getElementById("laqta-stock-badge").textContent = `🔥 متبقي ${left} من ${L.stock}`;
-      document.getElementById("laqta-title").textContent = L.title;
-      document.getElementById("laqta-subtitle").textContent = L.subtitle;
-      document.getElementById("laqta-anchor-price").textContent = `بدلاً من ${L.startPrice + 15} ريال`;
-      document.getElementById("laqta-profit-badge").textContent = `أرباح لقطة: +${L.realizedProfit} ريال`;
-
-      if (state.gameTheory.tuningOpen) {
-        renderLaqtaTuningPanel();
-      }
-
-      const claimsEl = document.getElementById("laqta-claims-list");
-      claimsEl.innerHTML = L.claimsLog.length
-        ? L.claimsLog.map(c => `<div class="bg-[#111827] rounded-lg px-2 py-1 text-slate-200 flex justify-between"><span>✅ <b>${c.buyer}</b> (${c.price} ر) — ${c.reward}</span><span class="font-mono text-amber-300">${c.claimId}</span></div>`).join("")
-        : `<div>لم تُقتنص أي لقطة بعد — العداد ينزل الآن!</div>`;
-
-      updateLaqtaTick();
-
-      const m = state.maqsoom;
-      const gt = computeGameTheoryState();
-      const unitCost = m.bundleCost / m.capacity;
-      const unitMargin = m.seatPrice - unitCost;
-      const discPct = Math.round((1 - m.seatPrice / m.retailPrice) * 100);
-      const saveSar = m.retailPrice - m.seatPrice;
-      const shareCopy = m.frame === "loss"
-        ? `⏳ لا تخسر ${saveSar} ريال! باقي ${m.capacity - m.seats.length} مقاعد وتُغلق السلة بـ ${m.seatPrice} ريال بدل ${m.retailPrice}`
-        : `🎁 وفّر ${saveSar} ريال (${discPct}%)! احجز مقعدك بـ ${m.seatPrice} ريال بدل ${m.retailPrice}`;
-
-      document.getElementById("maq-live-visual").innerHTML = `
-        <div class="bg-[#090e1a] border border-indigo-400/40 rounded-xl p-2.5 text-xs space-y-1.5">
-          <div class="flex justify-between">
-            <span>المقاعد: <b>${m.seats.length}/${m.capacity}</b> (مدفوع: ${gt.paidCount} | معلق: ${gt.unpaidCount})</span>
-            <span>هامش المقعد: <b class="${unitMargin > 0 ? "text-emerald-300" : "text-rose-300"}">${unitMargin.toFixed(1)} ريال</b></span>
-          </div>
-          <div class="flex gap-1">
-            ${Array.from({ length: m.capacity }, (_, i) => {
-              const s = m.seats[i];
-              const col = !s ? "bg-slate-700" : (s.paid ? "bg-emerald-400" : "bg-amber-400 animate-pulse");
-              return `<div class="flex-1 h-2.5 rounded-full ${col}"></div>`;
-            }).join("")}
-          </div>
-          <div class="flex justify-between items-center text-[11px] bg-indigo-950/60 border border-indigo-400/30 rounded-lg px-2 py-1">
-            <span class="text-indigo-200">🦌 ثقة توازن صيد الأيل (Stag Hunt):</span>
-            <b class="${gt.stagTrustPct >= 75 ? "text-emerald-300" : "text-amber-300"}">${gt.stagTrustPct}%</b>
-          </div>
-          <div class="text-[11px] text-amber-200 bg-amber-500/10 rounded-lg p-1.5">${shareCopy}</div>
-          <div class="text-[11px] text-slate-300">السلال المكتملة: <b>${m.completedCycles}</b> | صافي الربح المحقق: <b class="text-emerald-300">${m.realizedProfit} ريال</b></div>
-        </div>
-      `;
-
-      const r = state.retail;
-      const gross = r.soldPacks * r.packPrice;
-      const recPct = Math.min(100, Math.round((gross / r.capital) * 100));
-      const netProfit = gross - r.capital - r.fuelSpent;
-      const bePacks = Math.ceil(r.capital / r.packPrice);
-      const hourly = r.hoursSpent > 0 ? (gross / r.hoursSpent).toFixed(1) : 0;
-      const distributable = Math.max(0, netProfit);
-      const farisProfit = Math.round(distributable * (r.farisSharePct / 100));
-      const partnerProfit = distributable - farisProfit;
-
-      document.getElementById("car-recovery-pill").textContent = `استرداد رأس المال: ${recPct}%`;
-      document.getElementById("car-live-visual").innerHTML = `
-        <div class="bg-[#090e1a] border border-amber-400/40 rounded-xl p-2.5 text-xs space-y-1.5">
-          <div class="flex justify-between">
-            <span>المباع: <b>${r.soldPacks}/${r.totalPacks} بكجات</b> (التعادل عند ${bePacks})</span>
-            <span>العائد/ساعة: <b class="text-sky-300">${hourly} ريال</b></span>
-          </div>
-          <div class="w-full bg-slate-800 rounded-full h-2.5 overflow-hidden">
-            <div class="bg-emerald-400 h-2.5" style="width:${recPct}%"></div>
-          </div>
-          <div class="grid grid-cols-2 gap-1 text-[11px] pt-1">
-            <div>الكاش المحصّل: <b>${gross} ريال</b></div>
-            <div>البنزين: <b class="text-rose-300">${r.fuelSpent} ريال</b></div>
-            <div>صافي الربح: <b class="${netProfit >= 0 ? "text-emerald-300" : "text-amber-300"}">${netProfit >= 0 ? "+" + netProfit : netProfit} ريال</b></div>
-            <div>تصفية الشريك (${100 - r.farisSharePct}%): <b class="text-emerald-300">${partnerProfit} ريال</b></div>
-          </div>
-        </div>
-      `;
-    }
-
-    function renderOpsView() {
-      const sel = document.getElementById("nfc-room-select");
-      if (!sel.options.length) {
-        Object.keys(state.rooms).sort().forEach(rc => {
-          const opt = document.createElement("option");
-          opt.value = rc;
-          opt.textContent = `غرفة ${rc}`;
-          sel.appendChild(opt);
-        });
-      }
-      sel.value = state.selectedRoom;
-      document.getElementById("nfc-room-lbl").textContent = state.selectedRoom;
-
-      const rm = state.rooms[state.selectedRoom];
-      const fl = FLOORS.find(x => x.code === rm.floor);
-      const stg = rm.fault ? rm.fault.stage : 0;
-      const stages = ["1. تم الاستلام", "2. وُجّه للفني", "3. جاري الإصلاح", "4. تأكيدك ?verify=1"];
-
-      document.getElementById("nfc-portal-card").innerHTML = `
-        <div class="bg-[#090e1a] border-2 border-emerald-400/50 rounded-3xl p-4 text-center space-y-3">
-          <div>
-            <div class="text-[11px] text-slate-400">مرحباً يا ساكن غرفة</div>
-            <div class="text-4xl font-black text-white">${rm.code}</div>
-            <div class="text-xs text-slate-400">${fl ? fl.name + " • " + fl.urdu : ""}</div>
-          </div>
-
-          ${rm.fault ? `
-            <div class="bg-sky-500/10 border border-sky-400/40 rounded-2xl p-2.5 space-y-2">
-              <div class="text-xs font-black text-sky-200">👁️ الشفافية التشغيلية لبلاغك (${rm.fault.item}):</div>
-              <div class="grid grid-cols-4 gap-1">
-                ${stages.map((s, idx) => `<div class="text-[9px] font-black p-1 rounded-lg ${idx < stg ? "bg-emerald-500 text-slate-950" : "bg-slate-800 text-slate-400"}">${s}</div>`).join("")}
-              </div>
-              ${stg === 4 ? `<button onclick="roomAction('${rm.code}','advance_fault')" class="w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">👍 أؤكد أن الإصلاح ضبط 100%</button>` : ""}
-            </div>
-          ` : ""}
-
-          <div class="grid grid-cols-1 gap-2">
-            <button onclick="roomAction('${rm.code}','fault:المكيف')" class="py-3 rounded-2xl bg-sky-500 text-slate-950 font-black text-sm">🛠️ أبلّغ عن عطل (تكييف / سباكة)</button>
-            <button onclick="roomAction('${rm.code}','basket')" class="py-3 rounded-2xl bg-amber-500 text-slate-950 font-black text-sm">🔥 حطيت السخان بالسبت (?basket=1)</button>
-          </div>
-          <div class="text-[10px] text-slate-500">🔐 بدون تسجيل دخول • لا نحفظ اسمك أو رقم جوالك (PDPL)</div>
-        </div>
-      `;
-
-      generateReport(state.selectedReport);
-    }
-
-    function generateReport(kind) {
-      state.selectedReport = kind;
-      const out = document.getElementById("wa-report-output");
-      const m = computeSimMetrics();
-      const gt = computeGameTheoryState();
-
-      if (kind === "operator") {
-        const faults = Object.values(state.rooms).filter(r => r.fault);
-        const lines = [
-          "السلام عليكم ورحمة الله وبركاته 🌹",
-          "🏢 *سكن جامعة 3* | *یونیورسٹی ہاسٹل 3*",
-          "المشرف: *فارس العصيمي*",
-          "────────────────────"
-        ];
-        faults.forEach(r => {
-          const fl = FLOORS.find(x => x.code === r.floor);
-          const meta = FAULT_TYPES.find(x => x.item === r.fault.item) || FAULT_TYPES[0];
-          lines.push(`• ${meta.emoji} غرفة *${r.code}* (${fl ? fl.urdu : ""}) : *${r.fault.item}* (${meta.urdu}) — ✅ نعم | ❌ لا`);
-        });
-        if (!faults.length) lines.push("✅ لا توجد أعطال مفتوحة حالياً.");
-        out.textContent = lines.join("\n");
-      } else if (kind === "basem") {
-        const cleanCodes = Object.values(state.rooms).filter(r => r.status === "clean" && !r.fault).map(r => Number(r.code)).sort((a, b) => a - b);
-        out.textContent = [
-          `سعادة *${state.contract.manager}* المحترم`,
-          "السلام عليكم ورحمة الله وبركاته 🌹",
-          "📊 *ملخص التشغيل ومستخلص المقاول — سكن جامعة 3*",
-          "────────────────────",
-          `• نسبة التزام الغرف: *${m.compliancePct}%* | مؤشر الودّ والتعاون: *${gt.goodwillScore}%*`,
-          `• الأع
+      const rect = canvas.parent
