@@ -6,8 +6,8 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 # ==============================================================================
-# منظومة فارس العصيمي المتكاملة 2026 — الإصدار v15.0
-# التوأم الرقمي الحي + محرك نظريات الألعاب (الودّ وتصميم الآليات) + منصة لقطة (LAQTA)
+# منظومة فارس العصيمي المتكاملة 2026 — الإصدار v15.0 (تفاعلي ومستقل بالكامل)
+# التوأم الرقمي الحي + محرك نظريات الألعاب المرن + منصة المزاد التنازلي (لقطة | LAQTA)
 # ==============================================================================
 
 
@@ -186,6 +186,7 @@ HTML_APP = r"""<!DOCTYPE html>
       overflow-x: hidden;
     }
     button:active { transform: scale(0.96); }
+    input[type="range"] { accent-color: #2dd4bf; cursor: pointer; }
     .glass-panel {
       background: rgba(15, 23, 42, 0.85);
       backdrop-filter: blur(12px);
@@ -227,7 +228,7 @@ HTML_APP = r"""<!DOCTYPE html>
         <div class="flex items-center gap-2 flex-wrap">
           <span class="text-base sm:text-lg font-black text-white">🌐 التوأم الرقمي الحي <span class="text-[11px] bg-emerald-500/20 border border-emerald-400 text-emerald-200 px-2 py-0.5 rounded-full">v15.0</span></span>
           <span id="sim-clock-badge" class="bg-sky-500/20 border border-sky-400/50 text-sky-200 px-2.5 py-0.5 rounded-xl text-xs font-black">📅 اليوم 1 • 08:00 ص</span>
-          <span class="bg-amber-500/20 border border-amber-400/50 text-amber-200 px-2.5 py-0.5 rounded-xl text-xs font-black">♟️ نظريات الألعاب + لقطة</span>
+          <span class="bg-amber-500/20 border border-amber-400/50 text-amber-200 px-2.5 py-0.5 rounded-xl text-xs font-black">♟️ نظريات الألعاب الحرة + لقطة</span>
         </div>
 
         <!-- أزرار آلة الزمن -->
@@ -281,7 +282,7 @@ HTML_APP = r"""<!DOCTYPE html>
       <!-- شريط الأثر اللحظي -->
       <div id="ripple-ticker" class="bg-[#070b14] border border-white/10 rounded-xl px-3 py-1.5 text-[11px] sm:text-xs font-bold text-slate-200 flex items-center gap-2">
         <span class="text-amber-400 font-black shrink-0">⚡ نبض النظام:</span>
-        <span id="ripple-msg" class="truncate">محرك نظريات الألعاب (v15.0) نشط — اختبر مصفوفة الودّ أو نافس المشترين الأذكياء في لقطة!</span>
+        <span id="ripple-msg" class="truncate">محرك نظريات الألعاب الحر (v15.0) جاهز — عدّل أوزان الودّ ومعاملات المزاد الهولندي بحرية تامة!</span>
       </div>
     </header>
 
@@ -361,7 +362,7 @@ HTML_APP = r"""<!DOCTYPE html>
     </section>
 
     <!-- =================================================================== -->
-    <!-- العدسة 2: مختبر نظريات الألعاب (الودّ + الوكيل/الموكل) وكانيمان      -->
+    <!-- العدسة 2: مختبر نظريات الألعاب (مصفوفة الودّ الحرة + الوكيل/الموكل) -->
     <!-- =================================================================== -->
     <section id="view-lab" class="lens-view hidden space-y-3">
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
@@ -385,7 +386,7 @@ HTML_APP = r"""<!DOCTYPE html>
         </div>
       </div>
 
-      <!-- الصف الجديد: محركا نظريات الألعاب (مصفوفة الودّ + الوكيل والموكل) -->
+      <!-- محركا نظريات الألعاب القابلان للضبط التفاعلي الحر -->
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
         <div id="goodwill-matrix-box" class="glass-panel rounded-2xl p-3 space-y-2.5 border border-teal-400/40"></div>
         <div id="principal-agent-box" class="glass-panel rounded-2xl p-3 space-y-2.5 border border-amber-400/40"></div>
@@ -398,11 +399,11 @@ HTML_APP = r"""<!DOCTYPE html>
     </section>
 
     <!-- =================================================================== -->
-    <!-- العدسة 3: محاكي الاقتصاد المزدوج + المزاد التنازلي (لقطة | LAQTA)   -->
+    <!-- العدسة 3: محاكي الاقتصاد المزدوج + المزاد الهولندي الحر (لقطة)     -->
     <!-- =================================================================== -->
     <section id="view-commerce" class="lens-view hidden space-y-3">
 
-      <!-- البطاقة المبتكرة الكبرى: محرك المزاد الهولندي الحي + المنافسون الأذكياء + امسح واربح -->
+      <!-- البطاقة المبتكرة الكبرى: محرك المزاد الهولندي الحي + لوحة الضبط الحرة -->
       <div class="laqta-card rounded-3xl p-4 shadow-2xl space-y-3">
         <div class="flex flex-wrap justify-between items-center gap-2">
           <div class="flex items-center gap-2 flex-wrap">
@@ -414,6 +415,9 @@ HTML_APP = r"""<!DOCTYPE html>
             </span>
             <button onclick="toggleLaqtaAiBidders()" id="btn-laqta-ai" class="px-2.5 py-0.5 rounded-full bg-purple-600/30 border border-purple-400 text-purple-200 text-xs font-black">
               🤖 منافسون أذكياء: OFF
+            </button>
+            <button onclick="toggleLaqtaTuning()" id="btn-laqta-tune" class="px-2.5 py-0.5 rounded-full bg-sky-500/20 border border-sky-400 text-sky-200 text-xs font-black">
+              🎛️ ضبط المعادلات والمنافسين
             </button>
           </div>
 
@@ -433,6 +437,9 @@ HTML_APP = r"""<!DOCTYPE html>
             </button>
           </div>
         </div>
+
+        <!-- لوحة الضبط الحرة القابلة للطي لمعادلات المزاد والمنافسين الافتراضيين -->
+        <div id="laqta-tuning-panel" class="hidden bg-[#070b14] border border-sky-400/40 rounded-2xl p-3 space-y-2.5 text-xs"></div>
 
         <!-- شريط نظرية التوقف الأمثل (Optimal Stopping & Snatch Risk) -->
         <div id="laqta-game-telemetry" class="bg-[#080d19]/90 border border-purple-400/30 rounded-2xl px-3 py-2 grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs"></div>
@@ -684,12 +691,6 @@ HTML_APP = r"""<!DOCTYPE html>
       { label: "🏆 الجائزة الكبرى: خصم 10 ريال إضافي على سعرك!", weight: 5, prefix: "JACK" }
     ];
 
-    const AI_BIDDER_PROFILES = [
-      { name: "🤖 منافس مندفع (سعد)", dropRatio: 0.18, probPerSec: 0.16 },
-      { name: "🤖 منافس متوازن (نايف)", dropRatio: 0.48, probPerSec: 0.24 },
-      { name: "🤖 قناص الأسعار (راكان)", dropRatio: 0.80, probPerSec: 0.35 }
-    ];
-
     const INIT_ROOM = "__ROOM__";
     const INIT_VIEW = "__START__";
     const WA_PHONE = "966566261868";
@@ -713,13 +714,34 @@ HTML_APP = r"""<!DOCTYPE html>
         positiveStreaks: true
       },
 
-      // محرك نظريات الألعاب (الإصدار v15.0)
+      // محرك نظريات الألعاب الحر وغير المقيد (v15.0)
       gameTheory: {
+        // أوزان مصفوفة الودّ (قابلة للتعديل التفاعلي)
+        R: 10,
+        T: 14,
+        P: -6,
+        S: -3,
+        dailyRecovery: 1.0,
         goodwillScore: 90,
         goodwillGestures: 3,
+
+        // الوكيل والموكل
         avgRepairCost: 65,
+
+        // معاملات المزاد الهولندي والمنافسين الافتراضيين (قابلة للتعديل التفاعلي)
+        tuningOpen: false,
+        alpha: 45,
+        beta: 35,
         aiBiddersActive: false,
+        lastUnitFairChance: true,
         lastAiEvalSec: 0,
+        aiBidders: [
+          { id: "impulsive", name: "🤖 المندفع (سعد)", dropPct: 15, probPct: 18 },
+          { id: "balanced",  name: "🤖 المتوازن (نايف)", dropPct: 45, probPct: 28 },
+          { id: "sniper",    name: "🤖 قناص اللقطات (راكان)", dropPct: 75, probPct: 45 }
+        ],
+
+        // صيد الأيل في مقسوم
         stagTimerBoost: false,
         maqWaitHours: 2
       },
@@ -845,40 +867,36 @@ HTML_APP = r"""<!DOCTYPE html>
     }
 
     // =========================================================================
-    // محرك نظريات الألعاب (الودّ + الوكيل/الموكل + المزاد الهولندي + صيد الأيل)
+    // محرك نظريات الألعاب الحر (الودّ + الوكيل/الموكل + المزاد الهولندي + صيد الأيل)
     // =========================================================================
     function computeGameTheoryState() {
       const m = computeSimMetrics();
       const GT = state.gameTheory;
 
-      // 1. مصفوفة الودّ وتوازن ناش التعاوني (Generous Tit-for-Tat)
+      // 1. فحص شرطي توازن ناش التعاوني (T > R > P > S و 2R > T + S)
+      const isNashOrderOk = (GT.T > GT.R) && (GT.R > GT.P) && (GT.P > GT.S);
+      const isNashSumOk = (2 * GT.R) > (GT.T + GT.S);
+      const isNashStable = isNashOrderOk && isNashSumOk;
+
       const supCoop = state.policies.justiceShield && state.policies.basketReturn;
       const resCoop = m.compliancePct >= 88 && GT.goodwillScore >= 70;
-      let activeCell = "CC"; // Cooperate-Cooperate (Win-Win)
+      let activeCell = "CC";
       let cellTitle = "توازن ناش التعاوني (ودّ وثقة متبادلة Win-Win)";
-      let resPayoff = "+10";
-      let supPayoff = "+10";
 
       if (supCoop && resCoop) {
         activeCell = "CC";
-        cellTitle = "توازن ناش التعاوني (ودّ وثقة متبادلة Win-Win)";
-        resPayoff = "+10";
-        supPayoff = "+10";
+        cellTitle = isNashStable
+          ? "توازن ناش التعاوني المستقر (ودّ وثقة متبادلة Win-Win)"
+          : "تعاون نشط (تنبيه: الأوزان الحالية خارج شرط استقرار ناش)";
       } else if (supCoop && !resCoop) {
         activeCell = "CD";
         cellTitle = "تسامح كريم (Generous Tit-for-Tat) — احتواء بدون تصعيد";
-        resPayoff = "+6";
-        supPayoff = "-2";
       } else if (!supCoop && resCoop) {
         activeCell = "DC";
         cellTitle = "تشدد إداري رغم التزام السكان (خطر تآكل الودّ)";
-        resPayoff = "-4";
-        supPayoff = "+3";
       } else {
         activeCell = "DD";
         cellTitle = "فخ الاحتكاك والشكاوى (Lose-Lose Defect-Defect)";
-        resPayoff = "-8";
-        supPayoff = "-5";
       }
 
       // 2. مشكلة الوكيل والموكل (Principal-Agent) للمقاول
@@ -895,8 +913,8 @@ HTML_APP = r"""<!DOCTYPE html>
       const scarcityFactor = L.stock > 0 ? (1 - (left / L.stock)) : 1;
       const snatchRiskPct = left === 0
         ? 100
-        : Math.min(96, Math.round((dropProgress * 55) + (scarcityFactor * 30) + (GT.aiBiddersActive ? 15 : 5)));
-      const optimalStopPrice = Math.round(L.floorPrice + totalDrop * (left <= 2 ? 0.55 : 0.38));
+        : Math.min(95, Math.max(5, Math.round((GT.alpha * dropProgress) + (GT.beta * scarcityFactor) + (GT.aiBiddersActive ? 15 : 0) + 5)));
+      const optimalStopPrice = Math.round(L.floorPrice + totalDrop * (0.30 + 0.25 * ((L.stock - left + 1) / Math.max(1, L.stock))));
       const avgClosedPrice = L.claimsLog.length
         ? Math.round(L.claimsLog.reduce((acc, c) => acc + c.price, 0) / L.claimsLog.length)
         : L.currentPrice;
@@ -910,10 +928,11 @@ HTML_APP = r"""<!DOCTYPE html>
 
       return {
         goodwillScore: Math.max(10, Math.min(100, Math.round(GT.goodwillScore))),
+        isNashStable,
+        isNashOrderOk,
+        isNashSumOk,
         activeCell,
         cellTitle,
-        resPayoff,
-        supPayoff,
         isDominantRepair,
         deterrenceRatio,
         twoDayPenalty,
@@ -926,17 +945,140 @@ HTML_APP = r"""<!DOCTYPE html>
       };
     }
 
+    // تحديث فوري لأوزان مصفوفة الودّ أثناء تحريك المنزلقات
+    function updateGoodwillWeight(key, val) {
+      const num = parseFloat(val);
+      if (Number.isNaN(num)) return;
+      state.gameTheory[key] = num;
+      const lbl = document.getElementById(`gw-val-${key}`);
+      if (lbl) lbl.textContent = (num > 0 ? `+${num}` : `${num}`) + (key === "dailyRecovery" ? "%" : "");
+      updateGoodwillCardSummary();
+    }
+
+    function updateGoodwillCardSummary() {
+      const GT = state.gameTheory;
+      const gt = computeGameTheoryState();
+      const statusEl = document.getElementById("gw-nash-status");
+      if (statusEl) {
+        statusEl.className = `rounded-xl p-2 text-[11px] font-bold border ${gt.isNashStable ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-200" : "border-amber-400/50 bg-amber-500/15 text-amber-200"}`;
+        statusEl.innerHTML = gt.isNashStable
+          ? `✅ <b>توازن ناش التعاوني مستقر:</b> الترتيب (${GT.T} > ${GT.R} > ${GT.P} > ${GT.S}) وشرط المجموع (2R=${2 * GT.R} > T+S=${GT.T + GT.S}) محققان.`
+          : `⚠️ <b>تنبيه رياضي:</b> لكي يظل الودّ خياراً مستقراً يجب أن يكون (T > R > P > S) و (2R=${2 * GT.R} > T+S=${GT.T + GT.S}).`;
+      }
+      const ccVal = document.getElementById("gw-cell-cc");
+      if (ccVal) ccVal.textContent = `+${GT.R} / +${GT.R}`;
+      const cdVal = document.getElementById("gw-cell-cd");
+      if (cdVal) cdVal.textContent = `+${GT.T} / ${GT.S >= 0 ? "+" + GT.S : GT.S}`;
+      const dcVal = document.getElementById("gw-cell-dc");
+      if (dcVal) dcVal.textContent = `${GT.S >= 0 ? "+" + GT.S : GT.S} / +${GT.T}`;
+      const ddVal = document.getElementById("gw-cell-dd");
+      if (ddVal) ddVal.textContent = `${GT.P >= 0 ? "+" + GT.P : GT.P} / ${GT.P >= 0 ? "+" + GT.P : GT.P}`;
+    }
+
+    function resetGoodwillWeights() {
+      Object.assign(state.gameTheory, { R: 10, T: 14, P: -6, S: -3, dailyRecovery: 1.0 });
+      renderLabView();
+      showToast("🔄 أُعيدت أوزان مصفوفة الودّ إلى التوازن الافتراضي");
+    }
+
     function triggerGoodwillGesture() {
-      state.gameTheory.goodwillScore = Math.min(100, state.gameTheory.goodwillScore + 8);
+      const boost = Math.max(4, Math.round(state.gameTheory.R * 0.8));
+      state.gameTheory.goodwillScore = Math.min(100, state.gameTheory.goodwillScore + boost);
       state.gameTheory.goodwillGestures += 1;
       state.peakMoments += 2;
       Object.keys(state.floorStreaks).forEach(fc => {
         state.floorStreaks[fc] += 1;
       });
       playTone(740, 0.1);
-      pushFeed("🤝", "بادرة ودّ استباقية (Generous Tit-for-Tat): تثبيت الثقة وتمديد سلاسل التزام الأدوار!", "emerald");
-      showToast("🤝 ارتفع مؤشر الودّ والتعاون التبادلي في السكن!");
+      pushFeed("🤝", `بادرة ودّ استباقية (Generous Tit-for-Tat): +${boost}% ثقة وتمديد سلاسل التزام الأدوار!`, "emerald");
+      showToast(`🤝 ارتفع مؤشر الودّ والتعاون التبادلي بمقدار +${boost}%!`);
       renderAll();
+    }
+
+    // تحديث فوري لمعاملات المزاد الهولندي والمنافسين الافتراضيين
+    function toggleLaqtaTuning() {
+      state.gameTheory.tuningOpen = !state.gameTheory.tuningOpen;
+      const panel = document.getElementById("laqta-tuning-panel");
+      if (panel) {
+        panel.classList.toggle("hidden", !state.gameTheory.tuningOpen);
+        if (state.gameTheory.tuningOpen) renderLaqtaTuningPanel();
+      }
+    }
+
+    function updateLaqtaFormulaParam(key, val) {
+      const num = parseFloat(val);
+      if (Number.isNaN(num)) return;
+      state.gameTheory[key] = num;
+      const lbl = document.getElementById(`lqt-param-${key}`);
+      if (lbl) lbl.textContent = num;
+      renderLaqtaTelemetry();
+    }
+
+    function updateAiBidderParam(idx, field, val) {
+      const num = parseFloat(val);
+      if (Number.isNaN(num) || !state.gameTheory.aiBidders[idx]) return;
+      state.gameTheory.aiBidders[idx][field] = num;
+      const lbl = document.getElementById(`ai-b-${idx}-${field}`);
+      if (lbl) lbl.textContent = `${num}%`;
+    }
+
+    function renderLaqtaTuningPanel() {
+      const panel = document.getElementById("laqta-tuning-panel");
+      if (!panel) return;
+      const GT = state.gameTheory;
+      panel.innerHTML = `
+        <div class="flex flex-wrap justify-between items-center gap-2 border-b border-white/10 pb-2">
+          <span class="font-black text-sky-300">🎛️ لوحة الضبط الحرة لمعادلات المزاد الهولندي والمنافسين الأذكياء</span>
+          <label class="flex items-center gap-1.5 cursor-pointer text-[11px] font-bold text-amber-200">
+            <input type="checkbox" ${GT.lastUnitFairChance ? "checked" : ""}
+                   onchange="state.gameTheory.lastUnitFairChance=this.checked;" />
+            🛡️ حماية آخر قطعة (مهلة دورتين عند القاع للمستخدم)
+          </label>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="bg-[#0b1120] border border-white/10 rounded-xl p-2 space-y-1">
+            <div class="flex justify-between text-[11px]">
+              <span class="text-slate-300">وزن هبوط السعر (α) في خطر الاقتناص</span>
+              <b id="lqt-param-alpha" class="text-sky-300">${GT.alpha}</b>
+            </div>
+            <input type="range" min="10" max="70" step="1" value="${GT.alpha}"
+                   oninput="updateLaqtaFormulaParam('alpha', this.value)" class="w-full" />
+          </div>
+          <div class="bg-[#0b1120] border border-white/10 rounded-xl p-2 space-y-1">
+            <div class="flex justify-between text-[11px]">
+              <span class="text-slate-300">وزن ندرة المخزون (β) في خطر الاقتناص</span>
+              <b id="lqt-param-beta" class="text-amber-300">${GT.beta}</b>
+            </div>
+            <input type="range" min="10" max="70" step="1" value="${GT.beta}"
+                   oninput="updateLaqtaFormulaParam('beta', this.value)" class="w-full" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          ${GT.aiBidders.map((b, idx) => `
+            <div class="bg-[#0b1120] border border-purple-400/25 rounded-xl p-2 space-y-1.5">
+              <div class="font-black text-[11px] text-purple-200">${b.name}</div>
+              <div>
+                <div class="flex justify-between text-[10px] text-slate-400">
+                  <span>عتبة الدخول (هبوط %)</span>
+                  <b id="ai-b-${idx}-dropPct" class="text-white">${b.dropPct}%</b>
+                </div>
+                <input type="range" min="5" max="90" step="5" value="${b.dropPct}"
+                       oninput="updateAiBidderParam(${idx}, 'dropPct', this.value)" class="w-full" />
+              </div>
+              <div>
+                <div class="flex justify-between text-[10px] text-slate-400">
+                  <span>احتمال الاقتناص %</span>
+                  <b id="ai-b-${idx}-probPct" class="text-emerald-300">${b.probPct}%</b>
+                </div>
+                <input type="range" min="5" max="90" step="5" value="${b.probPct}"
+                       oninput="updateAiBidderParam(${idx}, 'probPct', this.value)" class="w-full" />
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      `;
     }
 
     function toggleLaqtaAiBidders() {
@@ -946,7 +1088,7 @@ HTML_APP = r"""<!DOCTYPE html>
         btn.textContent = "🤖 منافسون أذكياء: ON 🔥";
         btn.classList.remove("bg-purple-600/30", "text-purple-200");
         btn.classList.add("bg-purple-500", "text-slate-950");
-        pushFeed("🤖", "تم تفعيل 3 منافسين أذكياء في مزاد لقطة (مندفع، متوازن، قناص)!", "purple");
+        pushFeed("🤖", "تم تفعيل المنافسين الأذكياء في مزاد لقطة وفق عتباتك المضبوطة!", "purple");
       } else {
         btn.textContent = "🤖 منافسون أذكياء: OFF";
         btn.classList.remove("bg-purple-500", "text-slate-950");
@@ -955,30 +1097,44 @@ HTML_APP = r"""<!DOCTYPE html>
       renderCommerceView();
     }
 
-    function simulateAiBidderSnatch() {
+    function simulateAiBidderSnatch(stepsElapsed) {
       const L = state.laqta;
-      if (L.claimed >= L.stock) return;
-      const totalDrop = Math.max(1, L.startPrice - L.floorPrice);
-      const dropRatio = (L.startPrice - L.currentPrice) / totalDrop;
+      const GT = state.gameTheory;
+      const left = L.stock - L.claimed;
+      if (left <= 0) return;
 
-      for (const bot of AI_BIDDER_PROFILES) {
-        if (dropRatio >= bot.dropRatio && Math.random() < bot.probPerSec) {
-          const lockedPrice = L.currentPrice;
-          const claimId = "AI-" + Math.random().toString(36).substring(2, 6).toUpperCase();
-          const netGain = Math.max(0, lockedPrice - L.unitCost);
-          L.claimed += 1;
-          L.realizedProfit += netGain;
-          L.claimsLog.unshift({
-            buyer: bot.name,
-            price: lockedPrice,
-            claimId,
-            reward: "⚡ اقتناص آلي سريع",
-            code: claimId
-          });
-          playTone(390, 0.09, "triangle");
-          pushFeed("🤖", `${bot.name} اقتنص لقطة عند ${lockedPrice} ريال! متبقي ${L.stock - L.claimed} قطع فقط`, "amber");
-          renderAll();
-          break;
+      const totalDrop = Math.max(1, L.startPrice - L.floorPrice);
+      const dropPctNow = ((L.startPrice - L.currentPrice) / totalDrop) * 100;
+
+      // قاعدة حماية آخر قطعة للمستخدم
+      if (GT.lastUnitFairChance && left === 1) {
+        const stepsToFloor = Math.ceil(totalDrop / Math.max(1, L.stepSar));
+        const stepsAtFloor = Math.max(0, stepsElapsed - stepsToFloor);
+        if (stepsAtFloor < 2) return;
+      }
+
+      for (const bot of GT.aiBidders) {
+        if (dropPctNow >= bot.dropPct) {
+          const boost = left <= 2 ? 15 : 0;
+          const perSecChance = Math.min(0.85, ((bot.probPct + boost) / 100) * 0.35);
+          if (Math.random() < perSecChance) {
+            const lockedPrice = L.currentPrice;
+            const claimId = "AI-" + Math.random().toString(36).substring(2, 6).toUpperCase();
+            const netGain = Math.max(0, lockedPrice - L.unitCost);
+            L.claimed += 1;
+            L.realizedProfit += netGain;
+            L.claimsLog.unshift({
+              buyer: bot.name,
+              price: lockedPrice,
+              claimId,
+              reward: "⚡ اقتناص آلي سريع",
+              code: claimId
+            });
+            playTone(390, 0.09, "triangle");
+            pushFeed("🤖", `${bot.name} اقتنص لقطة عند ${lockedPrice} ريال! متبقي ${L.stock - L.claimed} قطع فقط`, "amber");
+            renderAll();
+            break;
+          }
         }
       }
     }
@@ -1044,10 +1200,9 @@ HTML_APP = r"""<!DOCTYPE html>
         if (ringEl) ringEl.style.strokeDashoffset = (326.7 * (1 - ratio)).toFixed(1);
       }
 
-      // تقييم المنافسين الأذكياء مرة كل ثانية
       if (state.gameTheory.aiBiddersActive && Math.floor(nowSec) > state.gameTheory.lastAiEvalSec) {
         state.gameTheory.lastAiEvalSec = Math.floor(nowSec);
-        simulateAiBidderSnatch();
+        simulateAiBidderSnatch(steps);
       }
       renderLaqtaTelemetry();
     }
@@ -1234,4 +1389,929 @@ HTML_APP = r"""<!DOCTYPE html>
     let simTimer = null;
 
     function toggleSimPlay() {
-      state.playing = !state.playing
+      state.playing = !state.playing;
+      const btn = document.getElementById("btn-sim-play");
+      if (state.playing) {
+        btn.textContent = "⏸️ إيقاف مؤقت";
+        btn.classList.remove("bg-emerald-500");
+        btn.classList.add("bg-amber-400");
+        startLoop();
+      } else {
+        btn.textContent = "▶️ تشغيل الزمن";
+        btn.classList.remove("bg-amber-400");
+        btn.classList.add("bg-emerald-500");
+        clearInterval(simTimer);
+      }
+    }
+
+    function cycleSimSpeed() {
+      const speeds = [1, 4, 12];
+      const idx = (speeds.indexOf(state.speed) + 1) % speeds.length;
+      state.speed = speeds[idx];
+      document.getElementById("btn-sim-speed").textContent = `⏩ ${state.speed}x`;
+      if (state.playing) startLoop();
+    }
+
+    function startLoop() {
+      clearInterval(simTimer);
+      const ms = Math.max(220, Math.round(1100 / state.speed));
+      simTimer = setInterval(() => stepSimHours(1), ms);
+    }
+
+    function stepSimHours(hoursToAdvance) {
+      for (let h = 0; h < hoursToAdvance; h++) {
+        tickOneHour();
+      }
+      renderAll();
+    }
+
+    function tickOneHour() {
+      state.simHours += 1;
+      const hourOfDay = state.simHours % 24;
+      const dayNum = Math.floor(state.simHours / 24) + 1;
+      const roomCodes = Object.keys(state.rooms);
+      const GT = state.gameTheory;
+
+      roomCodes.forEach(rc => {
+        const rm = state.rooms[rc];
+        if (rm.fault) {
+          rm.fault.hoursOpen += 1;
+          if (rm.fault.hoursOpen >= 2 && rm.fault.stage === 1) rm.fault.stage = 2;
+          if (rm.fault.hoursOpen >= 8 && rm.fault.stage === 2) rm.fault.stage = 3;
+          if (hourOfDay >= 9 && hourOfDay <= 18 && rm.fault.stage === 3 && Math.random() < 0.28) {
+            rm.fault.stage = 4;
+            pushFeed("🔧", `الفني أنهى إصلاح ${rm.fault.item} في ${rc} ⬅️ بانتظار تأكيد الساكن`, "sky");
+          } else if (rm.fault.stage === 4 && Math.random() < 0.45) {
+            const item = rm.fault.item;
+            rm.fault = null;
+            state.peakMoments += 1;
+            GT.goodwillScore = Math.min(100, GT.goodwillScore + Math.max(0.5, GT.R * 0.1));
+            playTone(660, 0.07);
+            pushFeed("👍", `ساكن ${rc} أكد إصلاح ${item} (?verify=1) — إغلاق حلقة الجودة ورفع الودّ!`, "emerald");
+          }
+        }
+      });
+
+      if (hourOfDay >= 19 && hourOfDay <= 23 && Math.random() < 0.35) {
+        const pick = roomCodes[Math.floor(Math.random() * roomCodes.length)];
+        const rm = state.rooms[pick];
+        if (rm.status === "clean" && !rm.fault) {
+          rm.status = "cooking";
+          pushFeed("🍳", `رصد استخدام سخان في غرفة ${pick}`, "amber");
+        }
+      }
+
+      roomCodes.forEach(rc => {
+        const rm = state.rooms[rc];
+        if (rm.status === "cooking" && Math.random() < 0.32) {
+          if (state.policies.basketReturn) {
+            rm.status = "basket";
+            state.peakMoments += 1;
+            const delta = Math.max(0.5, (GT.T - GT.R) * 0.25);
+            GT.goodwillScore = Math.min(100, GT.goodwillScore + delta);
+            pushFeed("📥", `ساكن ${rc} وضع السخان طوعاً في «سبت المُسلّم» (?basket=1) — تسامح كريم (+${delta.toFixed(1)}%)!`, "emerald");
+          } else {
+            rm.status = "violation";
+            state.floorStreaks[rm.floor] = 0;
+            state.floorViolations30d[rm.floor] = (state.floorViolations30d[rm.floor] || 0) + 1;
+            state.painMoments += 1;
+            state.complaintsCount += 1;
+            const penalty = Math.max(2, Math.abs(GT.P) * 0.8);
+            GT.goodwillScore = Math.max(10, GT.goodwillScore - penalty);
+            pushFeed("⚠️", `مخالفة سخان في ${rc} (فخ الاحتكاك: انخفض الودّ -${penalty.toFixed(1)}% وارتفعت الشكاوى)`, "rose");
+          }
+        }
+      });
+
+      if (state.policies.paretoPrevent && hourOfDay === 11) {
+        const hotspot = detectParetoHotspot();
+        if (hotspot) {
+          hotspot.rooms.forEach(rc => {
+            if (state.rooms[rc].fault) state.rooms[rc].fault.stage = 3;
+          });
+          pushFeed("🔮", `باريتو الوقائي: تجميع أعطال ${hotspot.item} في ${hotspot.floorName} بمسار فني واحد!`, "purple");
+        }
+      }
+
+      if (state.maqsoom.seats.some(s => !s.paid)) {
+        GT.maqWaitHours += 1;
+      }
+
+      if (hourOfDay === 0) {
+        let cleanFloors = 0;
+        Object.keys(state.floorStreaks).forEach(fc => {
+          const hasViol = Object.values(state.rooms).some(r => r.floor === fc && r.status === "violation");
+          if (!hasViol) {
+            state.floorStreaks[fc] += 1;
+            cleanFloors += 1;
+          }
+        });
+        if (cleanFloors > 0 && GT.dailyRecovery > 0) {
+          GT.goodwillScore = Math.min(100, GT.goodwillScore + (cleanFloors / 6) * GT.dailyRecovery);
+        }
+
+        Object.values(state.rooms).forEach(r => {
+          if (r.status === "basket") r.status = "clean";
+        });
+
+        if (state.maqsoom.seats.length < state.maqsoom.capacity && Math.random() < 0.65) {
+          const names = ["نايف", "تركي", "بندر", "عبدالله", "راكان", "زياد"];
+          const nm = names[Math.floor(Math.random() * names.length)];
+          state.maqsoom.seats.push({ name: nm, paid: true });
+          if (state.maqsoom.seats.length === state.maqsoom.capacity) {
+            const profit = (state.maqsoom.seatPrice * state.maqsoom.capacity) - state.maqsoom.bundleCost;
+            state.maqsoom.realizedProfit += Math.max(0, profit);
+            state.maqsoom.completedCycles += 1;
+            state.maqsoom.seats = [];
+            GT.maqWaitHours = 0;
+            pushFeed("🧴", `اكتملت سلة مَقسوم 4/4 كاش! صافي ربح السلة +${profit} ريال`, "emerald");
+          }
+        }
+
+        const metrics = computeSimMetrics();
+        const gt = computeGameTheoryState();
+        state.historySeries.push({
+          day: dayNum,
+          compliance: metrics.compliancePct,
+          goodwill: gt.goodwillScore,
+          complaints: state.complaintsCount,
+          cash: metrics.totalNetCash
+        });
+        if (state.historySeries.length > 30) state.historySeries.shift();
+      }
+    }
+
+    function injectScenario(type) {
+      playTone(440, 0.09, "triangle");
+      if (type === "heatwave") {
+        ["302", "309", "504"].forEach(rc => {
+          state.rooms[rc].fault = { item: "المكيف", emoji: "❄️", hoursOpen: 3, stage: 1, repeat: 1 };
+          state.assetFaults[`AC-${rc}`] = (state.assetFaults[`AC-${rc}`] || 0) + 1;
+        });
+        pushFeed("🌡️", "موجة حر مفاجئة! 3 بلاغات تكييف جديدة — درع العدالة 🛡️ يفعّل الحماية تلقائياً", "rose");
+      } else if (type === "plumbing_hotspot") {
+        ["402", "411", "415"].forEach(rc => {
+          state.rooms[rc].fault = { item: "تهريب خفيف", emoji: "💧", hoursOpen: 4, stage: 2, repeat: 1 };
+          state.assetFaults[`PL-${rc}`] = (state.assetFaults[`PL-${rc}`] || 0) + 1;
+        });
+        pushFeed("💧", "بؤرة سباكة في الدور الثاني (402, 411, 415) — كاشف باريتو يوصي بمسح صوبر شامل!", "sky");
+      } else if (type === "cooking_wave") {
+        ["104", "202", "305", "408", "502", "601"].forEach(rc => {
+          if (!state.rooms[rc].fault) state.rooms[rc].status = "cooking";
+        });
+        pushFeed("🍳", "موجة طبخ مسائية في 6 غرف — راقب استجابة السكان لسبت المُسلّم!", "amber");
+      } else if (type === "payday_boom") {
+        state.retail.soldPacks = Math.min(state.retail.totalPacks, state.retail.soldPacks + 2);
+        state.maqsoom.completedCycles += 1;
+        state.maqsoom.realizedProfit += Math.max(0, (state.maqsoom.seatPrice * 4) - state.maqsoom.bundleCost);
+        pushFeed("💸", "موسم الرواتب (26–30): قفزة في مبيعات بكجات حماية السيارة وسلال مَقسوم!", "emerald");
+      }
+      renderAll();
+    }
+
+    function selectRoom(code) {
+      state.selectedRoom = code;
+      playTone(580, 0.04);
+      renderAll();
+    }
+
+    function roomAction(code, action) {
+      const rm = state.rooms[code];
+      const GT = state.gameTheory;
+      if (!rm) return;
+
+      if (action === "clean") {
+        rm.status = "clean";
+        rm.fault = null;
+        state.peakMoments += 1;
+        GT.goodwillScore = Math.min(100, GT.goodwillScore + Math.max(0.5, GT.R * 0.15));
+        playTone(720, 0.08);
+        pushFeed("🌟", `غرفة ${code} نظيفة ومعتمدة`, "emerald");
+      } else if (action === "cooking") {
+        rm.status = "cooking";
+        pushFeed("🍳", `غرفة ${code} تطبخ — بانتظار تسليم السخان في السبت`, "amber");
+      } else if (action === "basket") {
+        rm.status = "basket";
+        state.peakMoments += 1;
+        const boost = Math.max(1, GT.R * 0.2);
+        GT.goodwillScore = Math.min(100, GT.goodwillScore + boost);
+        playTone(680, 0.08);
+        pushFeed("📥", `غرفة ${code} سلّمت السخان في السبت (?basket=1) — ودّ متبادل (+${boost.toFixed(1)}%)`, "emerald");
+      } else if (action === "violation") {
+        if (state.policies.justiceShield && rm.fault) {
+          GT.goodwillScore = Math.min(100, GT.goodwillScore + 2);
+          playTone(220, 0.14, "sawtooth");
+          showToast(`🛡️ درع العدالة منع مخالفة غرفة ${code} لأن لديها عطل (${rm.fault.item}) لم يُصلح بعد!`, "warn");
+          pushFeed("🛡️", `درع العدالة منع مخالفة ظالمة على غرفة ${code} (عطل ${rm.fault.item} مفتوح)`, "sky");
+          renderAll();
+          return;
+        }
+        rm.status = "violation";
+        state.floorStreaks[rm.floor] = 0;
+        state.floorViolations30d[rm.floor] = (state.floorViolations30d[rm.floor] || 0) + 1;
+        state.painMoments += 1;
+        state.complaintsCount += 1;
+        const drop = Math.max(2, Math.abs(GT.S) * 1.2);
+        GT.goodwillScore = Math.max(10, GT.goodwillScore - drop);
+        playTone(260, 0.1);
+        pushFeed("🚨", `تسجيل مخالفة على غرفة ${code} (انكسرت سلسلة الدور وانخفض الودّ -${drop.toFixed(1)}%)`, "rose");
+      } else if (action.startsWith("fault:")) {
+        const fItem = action.split(":")[1];
+        const fMeta = FAULT_TYPES.find(x => x.item === fItem) || FAULT_TYPES[0];
+        rm.fault = { item: fMeta.item, emoji: fMeta.emoji, hoursOpen: 1, stage: 1, repeat: 1 };
+        const aid = `${fMeta.prefix}-${code}`;
+        state.assetFaults[aid] = (state.assetFaults[aid] || 0) + 1;
+        playTone(480, 0.07);
+        pushFeed("🛠️", `بلاغ ${fMeta.item} في ${code} (الأصل ${aid}) — تفعيل درع العدالة 🛡️`, "sky");
+      } else if (action === "advance_fault" && rm.fault) {
+        if (rm.fault.stage < 4) {
+          rm.fault.stage += 1;
+          pushFeed("⚙️", `تحديث مرحلة ${rm.fault.item} في ${code} إلى المرحلة ${rm.fault.stage}/4`, "sky");
+        } else {
+          rm.fault = null;
+          state.peakMoments += 1;
+          GT.goodwillScore = Math.min(100, GT.goodwillScore + Math.max(1, GT.R * 0.2));
+          playTone(760, 0.09);
+          pushFeed("👍", `تأكيد الساكن وإغلاق بلاغ ${code} بنجاح!`, "emerald");
+        }
+      }
+      renderAll();
+    }
+
+    function detectParetoHotspot() {
+      const counts = {};
+      Object.values(state.rooms).forEach(r => {
+        if (r.fault) {
+          const key = `${r.floor}|${r.fault.item}`;
+          counts[key] = (counts[key] || []).concat(r.code);
+        }
+      });
+      for (const [k, rms] of Object.entries(counts)) {
+        if (rms.length >= 2) {
+          const [fc, item] = k.split("|");
+          const fl = FLOORS.find(x => x.code === fc);
+          return { floor: fc, floorName: fl ? fl.name : fc, item, rooms: rms };
+        }
+      }
+      return null;
+    }
+
+    function computeSimMetrics() {
+      const all = Object.values(state.rooms);
+      const viols = all.filter(r => r.status === "violation").length;
+      const compliancePct = Math.round(((all.length - viols) / all.length) * 100);
+
+      let openFaults = 0;
+      let slaBreaches = 0;
+      let lateDays = 0;
+      all.forEach(r => {
+        if (r.fault) {
+          openFaults += 1;
+          if (r.fault.hoursOpen > state.contract.slaHours) {
+            slaBreaches += 1;
+            lateDays += Math.ceil((r.fault.hoursOpen - state.contract.slaHours) / 24);
+          }
+        }
+      });
+      const deduction = Math.min(state.contract.monthlyCap, lateDays * state.contract.penaltyPerDay);
+
+      const maqNet = state.maqsoom.realizedProfit;
+      const carGross = state.retail.soldPacks * state.retail.packPrice;
+      const carNet = carGross - state.retail.capital - state.retail.fuelSpent;
+      const laqtaNet = state.laqta.realizedProfit;
+      const totalNetCash = maqNet + Math.max(0, carNet) + laqtaNet;
+
+      const totalEndings = Math.max(1, state.peakMoments + state.painMoments);
+      const peakEndPct = Math.round((state.peakMoments / totalEndings) * 100);
+
+      return { compliancePct, openFaults, slaBreaches, deduction, maqNet, carGross, carNet, laqtaNet, totalNetCash, peakEndPct };
+    }
+
+    function openSystem2Gate(title, checks, onConfirm) {
+      if (!state.policies.system2Gate) {
+        onConfirm();
+        return;
+      }
+      state.gate = { title, checks, ok: checks.map(() => false), onConfirm };
+      renderGateModal();
+    }
+
+    function renderGateModal() {
+      const el = document.getElementById("gate-modal");
+      const G = state.gate;
+      if (!G) {
+        el.classList.add("hidden");
+        el.innerHTML = "";
+        return;
+      }
+      const ready = G.ok.every(Boolean);
+      el.classList.remove("hidden");
+      el.innerHTML = `
+        <div class="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3">
+          <div class="w-full max-w-md bg-[#0f172a] border-2 border-purple-400 rounded-3xl p-4 space-y-3 shadow-2xl">
+            <div class="font-black text-base text-purple-200">🐢 بوابة التمهّل (النظام 2 لكانيمان): ${G.title}</div>
+            <p class="text-xs text-slate-300">عقلك السريع اتخذ القرار. راجع هذه الحقائق الثلاث قبل التنفيذ:</p>
+            <div class="space-y-1.5">
+              ${G.checks.map((txt, i) => `
+                <button onclick="state.gate.ok[${i}]=!state.gate.ok[${i}]; renderGateModal();"
+                        class="w-full text-right rounded-xl border p-2.5 text-xs font-bold ${G.ok[i] ? "border-emerald-400 bg-emerald-500/15 text-emerald-100" : "border-white/15 bg-[#161f30] text-slate-200"}">
+                  ${G.ok[i] ? "☑️" : "⬜"} ${txt}
+                </button>
+              `).join("")}
+            </div>
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <button onclick="confirmSystem2Gate()" class="py-2.5 rounded-xl font-black text-xs ${ready ? "bg-emerald-500 text-slate-950" : "bg-slate-800 text-slate-500"}">
+                ✅ اعتماد وتنفيذ
+              </button>
+              <button onclick="state.gate=null; renderGateModal();" class="py-2.5 rounded-xl bg-rose-500/20 text-rose-200 font-black text-xs">
+                ↩️ تراجع
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function confirmSystem2Gate() {
+      if (!state.gate || !state.gate.ok.every(Boolean)) {
+        showToast("🧠 أكمل النقاط الثلاث لتفعيل القرار", "warn");
+        return;
+      }
+      const fn = state.gate.onConfirm;
+      state.gate = null;
+      renderGateModal();
+      fn();
+    }
+
+    function setView(v) {
+      state.view = v;
+      document.querySelectorAll(".lens-view").forEach(el => el.classList.add("hidden"));
+      document.getElementById(`view-${v}`).classList.remove("hidden");
+      document.querySelectorAll(".view-tab").forEach(btn => {
+        btn.classList.remove("border-2", "border-emerald-400", "bg-emerald-500/20", "text-white");
+        btn.classList.add("border", "border-white/15", "bg-[#0f172a]", "text-slate-300");
+      });
+      const activeBtn = document.getElementById(`tab-btn-${v}`);
+      activeBtn.classList.remove("border", "border-white/15", "bg-[#0f172a]", "text-slate-300");
+      activeBtn.classList.add("border-2", "border-emerald-400", "bg-emerald-500/20", "text-white");
+      renderAll();
+    }
+
+    function renderTwinView() {
+      const hotspot = detectParetoHotspot();
+      const bContainer = document.getElementById("building-twin-container");
+
+      bContainer.innerHTML = FLOORS.map(f => {
+        const floorRooms = [];
+        for (let i = 1; i <= f.count; i++) {
+          floorRooms.push(state.rooms[String(parseInt(f.code, 10) * 100 + i)]);
+        }
+        const streak = state.floorStreaks[f.code] || 0;
+        const badge = streak >= 30 ? "🥇" : (streak >= 14 ? "🥈" : (streak >= 7 ? "🥉" : "🔥"));
+        const isHotFloor = hotspot && hotspot.floor === f.code;
+
+        return `
+          <div class="rounded-2xl border ${isHotFloor ? "border-rose-400 bg-rose-950/20" : "border-white/10 bg-[#090e1a]"} p-2">
+            <div class="flex justify-between items-center mb-1.5 text-[11px] font-black">
+              <span class="text-slate-200">${f.name} (${f.short}) ${isHotFloor ? '<span class="text-rose-300 animate-pulse">⚠️ بؤرة باريتو</span>' : ""}</span>
+              <span class="text-amber-300">${badge} سلسلة الالتزام: ${streak} يوم</span>
+            </div>
+            <div class="grid grid-cols-7 sm:grid-cols-10 gap-1">
+              ${floorRooms.map(r => {
+                let cls = "bg-emerald-500/15 border-emerald-500/40 text-emerald-200";
+                let icon = "";
+                if (r.fault) {
+                  const late = r.fault.hoursOpen > state.contract.slaHours;
+                  cls = late ? "bg-rose-500/30 border-rose-400 text-white animate-pulse" : "bg-sky-500/25 border-sky-400 text-sky-100";
+                  icon = state.policies.justiceShield ? "🛡️" : r.fault.emoji;
+                } else if (r.status === "violation") {
+                  cls = "bg-rose-500/25 border-rose-400 text-rose-200";
+                  icon = "🚨";
+                } else if (r.status === "cooking") {
+                  cls = "bg-amber-500/25 border-amber-400 text-amber-200";
+                  icon = "🍳";
+                } else if (r.status === "basket") {
+                  cls = "bg-teal-500/25 border-teal-400 text-teal-100";
+                  icon = "📥";
+                } else if (r.status === "locked") {
+                  cls = "bg-slate-800 border-slate-600 text-slate-400";
+                  icon = "🔒";
+                }
+                const selRing = r.code === state.selectedRoom ? "ring-2 ring-white scale-105" : "";
+                return `<button onclick="selectRoom('${r.code}')" class="${cls} ${selRing} border rounded-lg py-1 text-[10px] font-black transition-all">${icon}${r.code}</button>`;
+              }).join("")}
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      document.getElementById("pareto-live-banner").innerHTML = hotspot
+        ? `<div class="bg-purple-950/60 border border-amber-400 rounded-xl p-2.5 text-xs flex flex-wrap justify-between items-center gap-2">
+            <div><b class="text-amber-300">🔮 تنبيه باريتو الوقائي (80/20):</b> رُصدت ${hotspot.rooms.length} أعطال <b>${hotspot.item}</b> في <b>${hotspot.floorName}</b> (${hotspot.rooms.join("، ")}).</div>
+            <button onclick="setView('ops'); generateReport('operator');" class="px-3 py-1 rounded-lg bg-amber-400 text-slate-950 font-black text-[11px]">📲 أرسل خطة المسح للفني</button>
+           </div>`
+        : "";
+
+      const rm = state.rooms[state.selectedRoom];
+      const fl = FLOORS.find(x => x.code === rm.floor);
+      const shieldActive = state.policies.justiceShield && Boolean(rm.fault);
+      document.getElementById("selected-room-inspector").innerHTML = `
+        <div class="flex justify-between items-center">
+          <div>
+            <div class="text-base font-black text-white">🚪 غرفة ${rm.code} <span class="text-xs text-slate-400">(${fl ? fl.name : ""})</span></div>
+            <div class="text-[11px] font-bold ${rm.fault ? "text-sky-300" : "text-emerald-300"}">
+              ${rm.fault ? `${rm.fault.emoji} عطل ${rm.fault.item} (${rm.fault.hoursOpen}س — مرحلة ${rm.fault.stage}/4)` : `الحالة: ${rm.status === "clean" ? "🌟 نظيفة" : rm.status === "cooking" ? "🍳 يطبخ" : rm.status === "basket" ? "📥 في السبت" : rm.status === "violation" ? "🚨 مخالفة" : "🔒 مقفلة"}`}
+            </div>
+          </div>
+          ${shieldActive ? '<span class="bg-sky-500/20 border border-sky-400 text-sky-200 px-2 py-1 rounded-xl text-[10px] font-black">🛡️ محمية بالدرع</span>' : ""}
+        </div>
+
+        <div class="grid grid-cols-2 gap-1.5 pt-1">
+          <button onclick="roomAction('${rm.code}','clean')" class="py-2 rounded-xl bg-emerald-500/20 border border-emerald-400 text-emerald-200 font-black text-xs">🌟 نظيفة</button>
+          <button onclick="roomAction('${rm.code}','basket')" class="py-2 rounded-xl bg-teal-500/20 border border-teal-400 text-teal-200 font-black text-xs">📥 سبت المُسلّم</button>
+          <button onclick="roomAction('${rm.code}','cooking')" class="py-2 rounded-xl bg-amber-500/20 border border-amber-400 text-amber-200 font-black text-xs">🍳 يطبخ</button>
+          <button onclick="roomAction('${rm.code}','violation')" class="py-2 rounded-xl bg-rose-500/20 border border-rose-400 text-rose-200 font-black text-xs">🚨 مخالفة</button>
+        </div>
+
+        <div class="grid grid-cols-3 gap-1.5">
+          <button onclick="roomAction('${rm.code}','fault:المكيف')" class="py-1.5 rounded-xl bg-sky-500/15 border border-sky-400/50 text-sky-200 font-black text-[11px]">❄️ مكيف</button>
+          <button onclick="roomAction('${rm.code}','fault:تهريب خفيف')" class="py-1.5 rounded-xl bg-sky-500/15 border border-sky-400/50 text-sky-200 font-black text-[11px]">💧 سباكة</button>
+          <button onclick="roomAction('${rm.code}','fault:كهرباء / فيش')" class="py-1.5 rounded-xl bg-sky-500/15 border border-sky-400/50 text-sky-200 font-black text-[11px]">⚡ كهرباء</button>
+        </div>
+
+        ${rm.fault ? `<button onclick="roomAction('${rm.code}','advance_fault')" class="w-full py-2 rounded-xl bg-sky-500 text-slate-950 font-black text-xs">⏭️ تقدّم مرحلة الإصلاح (${rm.fault.stage}/4)</button>` : ""}
+      `;
+
+      document.getElementById("event-count-badge").textContent = `${state.feed.length} حدث`;
+      document.getElementById("live-feed-list").innerHTML = state.feed.length
+        ? state.feed.map(ev => `<div class="bg-[#090e1a] border border-white/10 rounded-xl px-2.5 py-1.5 flex justify-between gap-2"><span class="text-slate-200">${ev.icon} ${ev.text}</span><span class="text-[10px] text-slate-500 shrink-0 font-mono">${ev.stamp}</span></div>`).join("")
+        : `<div class="text-center text-slate-500 py-6">اضغط «▶️ تشغيل الزمن» لمشاهدة تفاعل السكان والفني تلقائياً</div>`;
+    }
+
+    function renderLabView() {
+      const switches = [
+        ["justiceShield", "🛡️ درع العدالة (Poka-Yoke)", "يمنع مخالفة الغرف المتضررة من أعطال الصيانة"],
+        ["basketReturn", "📥 سبت المُسلّم (?basket=1)", "يمنح الساكن خياراً كريماً لتسليم السخان طوعاً"],
+        ["paretoPrevent", "🔮 الصيانة الوقائية (باريتو 80/20)", "يعالج أعطال الدور المتكررة في مسار واحد"],
+        ["system2Gate", "🐢 بوابة التمهّل (النظام 2 لكانيمان)", "يستدعي التفكير البطيء قبل القرارات المالية المكلفة"],
+        ["positiveStreaks", "🔥 سلاسل التزام الأدوار (5:1)", "يعزز السلوك الإيجابي بالأقران بدل التشهير"]
+      ];
+      document.getElementById("policy-switches-list").innerHTML = switches.map(([k, title, desc]) => {
+        const on = state.policies[k];
+        return `
+          <button onclick="state.policies.${k}=!state.policies.${k}; renderAll();"
+                  class="w-full text-right rounded-2xl border p-2.5 transition-all ${on ? "border-emerald-400 bg-emerald-500/15" : "border-rose-400/50 bg-rose-950/20"}">
+            <div class="flex justify-between items-center">
+              <b class="text-xs text-white">${title}</b>
+              <span class="text-xs font-black ${on ? "text-emerald-300" : "text-rose-300"}">${on ? "ON ✅" : "OFF ❌"}</span>
+            </div>
+            <div class="text-[11px] text-slate-400 mt-0.5">${desc}</div>
+          </button>
+        `;
+      }).join("");
+
+      const m = computeSimMetrics();
+      const GT = state.gameTheory;
+      const gt = computeGameTheoryState();
+
+      document.getElementById("kahneman-diagnosis-box").innerHTML = `
+        <b class="text-purple-300">🧠 التشخيص السلوكي الحي (كانيمان + نظرية الألعاب):</b><br>
+        • <b>الذات المتذكرة (Peak-End):</b> ${m.peakEndPct >= 80 ? `مرتفعة (${m.peakEndPct}%) بفضل إغلاق البلاغات بتأكيد الساكن وسبت المُسلّم.` : `منخفضة (${m.peakEndPct}%) — فعّل درع العدالة وسبت المُسلّم لتقليل اللحظات السلبية.`}<br>
+        • <b>حالة التوازن الاستراتيجي:</b> ${gt.cellTitle} | <b>الشكاوى المتراكمة:</b> ${state.complaintsCount} شكوى.
+      `;
+
+      // بطاقة مصفوفة الودّ وتوازن ناش الحرة (Unbound Generous Tit-for-Tat)
+      const cellClass = (code) => gt.activeCell === code
+        ? "border-2 border-teal-400 bg-teal-500/20 text-white shadow-lg"
+        : "border border-white/10 bg-[#090e1a] text-slate-400";
+
+      document.getElementById("goodwill-matrix-box").innerHTML = `
+        <div class="flex flex-wrap justify-between items-center gap-2">
+          <h4 class="font-black text-xs sm:text-sm text-teal-300">🤝 مصفوفة الودّ وتوازن ناش الحرة (Generous Tit-for-Tat)</h4>
+          <div class="flex items-center gap-1.5">
+            <span class="bg-teal-500/20 border border-teal-400 text-teal-200 px-2 py-0.5 rounded-lg text-xs font-black">الودّ: ${gt.goodwillScore}%</span>
+            <button onclick="resetGoodwillWeights()" class="px-2 py-0.5 rounded-lg bg-slate-800 border border-white/15 text-[10px] font-bold text-slate-300">↺ ضبط</button>
+          </div>
+        </div>
+
+        <!-- منزلقات الضبط الحر لأوزان المصفوفة -->
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5 text-[10px] bg-[#070b14] border border-white/10 rounded-xl p-2">
+          <div>
+            <div class="flex justify-between text-slate-300"><span>ودّ متبادل R</span><b id="gw-val-R" class="text-emerald-300">+${GT.R}</b></div>
+            <input type="range" min="5" max="20" step="1" value="${GT.R}" oninput="updateGoodwillWeight('R', this.value)" class="w-full" />
+          </div>
+          <div>
+            <div class="flex justify-between text-slate-300"><span>تسامح T</span><b id="gw-val-T" class="text-sky-300">+${GT.T}</b></div>
+            <input type="range" min="6" max="25" step="1" value="${GT.T}" oninput="updateGoodwillWeight('T', this.value)" class="w-full" />
+          </div>
+          <div>
+            <div class="flex justify-between text-slate-300"><span>احتكاك P</span><b id="gw-val-P" class="text-rose-300">${GT.P}</b></div>
+            <input type="range" min="-15" max="0" step="1" value="${GT.P}" oninput="updateGoodwillWeight('P', this.value)" class="w-full" />
+          </div>
+          <div>
+            <div class="flex justify-between text-slate-300"><span>تشدد S</span><b id="gw-val-S" class="text-amber-300">${GT.S}</b></div>
+            <input type="range" min="-15" max="5" step="1" value="${GT.S}" oninput="updateGoodwillWeight('S', this.value)" class="w-full" />
+          </div>
+          <div class="col-span-2 sm:col-span-1">
+            <div class="flex justify-between text-slate-300"><span>تعافي/يوم</span><b id="gw-val-dailyRecovery" class="text-teal-300">+${GT.dailyRecovery}%</b></div>
+            <input type="range" min="0" max="5" step="0.5" value="${GT.dailyRecovery}" oninput="updateGoodwillWeight('dailyRecovery', this.value)" class="w-full" />
+          </div>
+        </div>
+
+        <div id="gw-nash-status"></div>
+
+        <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+          <div class="${cellClass('CC')} rounded-xl p-2">
+            <div class="font-black text-emerald-300">🌟 ودّ متبادل (CC: سبت + درع)</div>
+            <div>الساكن / المشرف: <b id="gw-cell-cc">+${GT.R} / +${GT.R}</b></div>
+            <div class="text-[10px] opacity-80">توازن ناش التعاوني المستدام</div>
+          </div>
+          <div class="${cellClass('CD')} rounded-xl p-2">
+            <div class="font-black text-sky-300">🕊️ تسامح كريم (CD: احتواء)</div>
+            <div>الساكن / المشرف: <b id="gw-cell-cd">+${GT.T} / ${GT.S >= 0 ? "+" + GT.S : GT.S}</b></div>
+            <div class="text-[10px] opacity-80">يمتص الغضب ويمنع الشكاوى</div>
+          </div>
+          <div class="${cellClass('DC')} rounded-xl p-2">
+            <div class="font-black text-amber-300">⚡ تشدد إداري (DC)</div>
+            <div>الساكن / المشرف: <b id="gw-cell-dc">${GT.S >= 0 ? "+" + GT.S : GT.S} / +${GT.T}</b></div>
+            <div class="text-[10px] opacity-80">يستنزف رصيد الثقة تدريجياً</div>
+          </div>
+          <div class="${cellClass('DD')} rounded-xl p-2">
+            <div class="font-black text-rose-300">🔥 فخ الاحتكاك (DD)</div>
+            <div>الساكن / المشرف: <b id="gw-cell-dd">${GT.P} / ${GT.P}</b></div>
+            <div class="text-[10px] opacity-80">خسارة للطرفين وتصعيد</div>
+          </div>
+        </div>
+        <button onclick="triggerGoodwillGesture()" class="w-full py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-black text-xs">
+          🤝 إطلاق بادرة ودّ استباقية (+${Math.max(4, Math.round(GT.R * 0.8))}% ثقة وتعاون)
+        </button>
+      `;
+
+      updateGoodwillCardSummary();
+
+      // بطاقة مشكلة الوكيل والموكل ونظرية الإشارات (Principal-Agent)
+      document.getElementById("principal-agent-box").innerHTML = `
+        <div class="flex flex-wrap justify-between items-center gap-2">
+          <h4 class="font-black text-xs sm:text-sm text-amber-300">⚖️ الوكيل والموكل (ردع المقاول + إشارة ?verify=1)</h4>
+          <span class="px-2 py-0.5 rounded-lg text-[10px] font-black ${gt.isDominantRepair ? "bg-emerald-500/20 border border-emerald-400 text-emerald-200" : "bg-rose-500/20 border border-rose-400 text-rose-200"}">
+            ${gt.isDominantRepair ? "✅ الإصلاح الفوري استراتيجية مهيمنة" : "⚠️ خطر مماطلة المقاول"}
+          </span>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div>
+            <label class="text-slate-400 block text-[10px]">حسم التأخير اليومي (ريال)</label>
+            <input type="number" value="${state.contract.penaltyPerDay}" min="20" max="500"
+                   onchange="state.contract.penaltyPerDay=Math.max(20, Number(this.value)||100); renderAll();"
+                   class="w-full bg-[#161f30] border border-white/15 rounded-lg px-2 py-1 text-white font-black" />
+          </div>
+          <div>
+            <label class="text-slate-400 block text-[10px]">متوسط تكلفة الإصلاح على المقاول</label>
+            <input type="number" value="${GT.avgRepairCost}" min="20" max="400"
+                   onchange="state.gameTheory.avgRepairCost=Math.max(20, Number(this.value)||65); renderAll();"
+                   class="w-full bg-[#161f30] border border-white/15 rounded-lg px-2 py-1 text-white font-black" />
+          </div>
+        </div>
+        <div class="bg-[#090e1a] border border-white/10 rounded-xl p-2 text-[11px] text-slate-300 leading-relaxed">
+          • <b>معادلة الردع:</b> حسم يومين تأخير (<b>${gt.twoDayPenalty} ريال</b>) يساوي <b>${gt.deterrenceRatio}x</b> تكلفة الإصلاح الفوري (<b>${GT.avgRepairCost} ريال</b>).<br>
+          • <b>إشارة التحقق (?verify=1):</b> تمنع الإغلاق الصوري للبلاغات وتجعل الالتزام بالـ ${state.contract.slaHours} ساعة الخيار الأربح للمقاول.
+        </div>
+      `;
+
+      const actualTop = Object.entries(state.floorViolations30d).sort((a, b) => b[1] - a[1])[0];
+      const topFl = FLOORS.find(x => x.code === actualTop[0]);
+      document.getElementById("availability-game-box").innerHTML = `
+        <h4 class="font-black text-xs sm:text-sm text-pink-300">🎯 اختبار تحيز الإتاحة (Availability Heuristic)</h4>
+        <p class="text-[11px] text-slate-300">بدون النظر للأرقام: أي دور برأيك سجل أكبر عدد مخالفات في آخر 30 يوماً؟</p>
+        <div class="grid grid-cols-6 gap-1">
+          ${FLOORS.slice().reverse().map(f => `<button onclick="state.availGuess='${f.code}'; renderLabView();" class="py-1.5 rounded-lg border font-black text-xs ${state.availGuess === f.code ? "border-pink-400 bg-pink-500/25 text-white" : "border-white/15 bg-[#161f30] text-slate-300"}">${f.short}</button>`).join("")}
+        </div>
+        ${state.availGuess ? `<div class="text-xs font-bold ${state.availGuess === actualTop[0] ? "text-emerald-300" : "text-amber-300"}">${state.availGuess === actualTop[0] ? `✅ صحيح! ${topFl.name} (${actualTop[1]} مخالفات).` : `⚠️ البيانات الفعلية تقول: ${topFl.name} (${actualTop[1]} مخالفات) — دماغك تذكر الحادثة الأحدث لا الإحصاء!`}</div>` : ""}
+      `;
+
+      document.getElementById("regression-radar-box").innerHTML = `
+        <h4 class="font-black text-xs sm:text-sm text-sky-300">📉 قاعدة الانحدار نحو المتوسط (Regression to the Mean)</h4>
+        <p class="text-[11px] text-slate-300 leading-relaxed">
+          عندما يسجل دورٌ ما أسبوعاً شاذّاً (5 مخالفات دفعة واحدة)، فإن عودته للأسبوع التالي بـ 1 مخالفة هي <b>رجوع طبيعي للمتوسط الإحصائي</b> وليست بالضرورة نتيجة الصراخ أو العقاب. لذلك نعتمد <b>متوسط 30 يوماً</b> وسلاسل الالتزام التراكمية.
+        </p>
+        <div class="bg-[#090e1a] rounded-xl p-2 text-[11px] text-emerald-300 font-bold">
+          🏆 الدور المتصدر حالياً: ${FLOORS.slice().sort((a, b) => state.floorStreaks[b.code] - state.floorStreaks[a.code])[0].name} (${Math.max(...Object.values(state.floorStreaks))} يوم نظيف)
+        </div>
+      `;
+
+      drawSimChart();
+    }
+
+    function drawSimChart() {
+      const canvas = document.getElementById("sim-chart-canvas");
+      if (!canvas) return;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      canvas.width = rect.width || 520;
+      canvas.height = 210;
+      const ctx = canvas.getContext("2d");
+      const data = state.historySeries;
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const pad = 28;
+      const w = canvas.width - pad * 2;
+      const h = canvas.height - pad * 2;
+
+      ctx.strokeStyle = "rgba(255,255,255,0.08)";
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 4; i++) {
+        const y = pad + (h / 4) * i;
+        ctx.beginPath();
+        ctx.moveTo(pad, y);
+        ctx.lineTo(pad + w, y);
+        ctx.stroke();
+      }
+
+      if (data.length < 2) {
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "bold 12px Cairo, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("اضغط «⏭️ +6 ساعات» أو «▶️ تشغيل الزمن» لرسم منحنيات المحاكاة", canvas.width / 2, canvas.height / 2);
+        return;
+      }
+
+      function plotLine(vals, maxV, color) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        vals.forEach((v, idx) => {
+          const x = pad + (idx / (vals.length - 1)) * w;
+          const y = pad + h - (Math.min(maxV, v) / maxV) * h;
+          if (idx === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      }
+
+      plotLine(data.map(d => d.compliance), 100, "#10b981");
+      plotLine(data.map(d => d.goodwill || 90), 100, "#2dd4bf");
+      plotLine(data.map(d => Math.min(100, d.complaints * 10)), 100, "#f43f5e");
+      plotLine(data.map(d => Math.min(1000, d.cash)), 1000, "#38bdf8");
+
+      ctx.font = "bold 11px Cairo, sans-serif";
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#10b981"; ctx.fillText("● الالتزام %", canvas.width - 12, 16);
+      ctx.fillStyle = "#2dd4bf"; ctx.fillText("● الودّ %", canvas.width - 90, 16);
+      ctx.fillStyle = "#f43f5e"; ctx.fillText("● الشكاوى", canvas.width - 155, 16);
+      ctx.fillStyle = "#38bdf8"; ctx.fillText("● الكاش", canvas.width - 225, 16);
+    }
+
+    function updateCommerceConfig() {
+      const newP = Number(document.getElementById("sim-maq-price").value) || 44;
+      const newC = Number(document.getElementById("sim-maq-cost").value) || 132;
+      const newFrame = document.getElementById("sim-maq-frame").value;
+      const carP = Number(document.getElementById("sim-car-price").value) || 60;
+      const carCap = Number(document.getElementById("sim-car-cap").value) || 300;
+      const carShare = Number(document.getElementById("sim-car-share").value) || 60;
+
+      const applyAll = () => {
+        state.maqsoom.seatPrice = newP;
+        state.maqsoom.bundleCost = newC;
+        state.maqsoom.frame = newFrame;
+        state.retail.packPrice = carP;
+        state.retail.capital = carCap;
+        state.retail.farisSharePct = carShare;
+        renderAll();
+      };
+
+      if (newP !== state.maqsoom.seatPrice) {
+        openSystem2Gate(
+          `تعديل سعر مقعد مَقسوم إلى ${newP} ريال`,
+          [
+            `هامش المساهمة للمقعد سيصبح ${(newP - (newC / 4)).toFixed(1)} ريال قبل التغليف`,
+            `الخصم الحقيقي للعميل مقارنة بسعر المتجر (66 ريال) هو ${Math.round((1 - newP / 66) * 100)}%`,
+            "تم التحقق من سعر المورد وتوفر الكمية اليوم"
+          ],
+          applyAll
+        );
+      } else {
+        applyAll();
+      }
+    }
+
+    function simMaqCustomerJoin() {
+      const m = state.maqsoom;
+      if (m.seats.length >= m.capacity) {
+        showToast("السلة مكتملة 4/4! اضغط إغلاق السلة", "warn");
+        return;
+      }
+      const names = ["أبو عصمت", "مجدي", "أبو داحم", "فيصل", "عمر"];
+      m.seats.push({ name: names[m.seats.length % names.length], paid: true });
+      playTone(620, 0.07);
+      pushFeed("🧴", `انضم مشتري جديد لسلة مَقسوم (${m.seats.length}/${m.capacity})`, "indigo");
+      renderAll();
+    }
+
+    function simMaqCloseCycle() {
+      const m = state.maqsoom;
+      if (m.seats.length < m.capacity) {
+        showToast("⛔ حارس السيولة: ممنوع الطلب قبل اكتمال 4/4 مقاعد كاش!", "err");
+        return;
+      }
+      openSystem2Gate(
+        "إغلاق سلة مَقسوم واعتماد الطلب للمورد",
+        [
+          `تم تحصيل ${m.seatPrice * 4} ريال كاش بالكامل (نسبة السيولة >= 1)`,
+          `المورد أكد توفر الباقة بتكلفة ${m.bundleCost} ريال`,
+          "تم تخصيص حصة Profit First (الربح أولاً) قبل أي صرف"
+        ],
+        () => {
+          const profit = (m.seatPrice * 4) - m.bundleCost;
+          m.realizedProfit += Math.max(0, profit);
+          m.completedCycles += 1;
+          m.seats = [];
+          state.gameTheory.stagTimerBoost = false;
+          state.gameTheory.maqWaitHours = 0;
+          playTone(780, 0.1);
+          pushFeed("🔐", `أُغلقت سلة مَقسوم بنجاح! ربح الدورة +${profit} ريال`, "emerald");
+          renderAll();
+        }
+      );
+    }
+
+    function simCarSellPack() {
+      const r = state.retail;
+      if (r.soldPacks >= r.totalPacks) {
+        showToast("🎉 مبروك! تم بيع جميع البكجات الـ 10 بالكامل!", "ok");
+        return;
+      }
+      r.soldPacks += 1;
+      playTone(700, 0.08);
+      pushFeed("🛍️", `بيع بكج حماية سيارة بـ ${r.packPrice} ريال (${r.soldPacks}/${r.totalPacks})`, "emerald");
+      renderAll();
+    }
+
+    function simCarAddFuel(amt) {
+      state.retail.fuelSpent += amt;
+      pushFeed("⛽", `قُيّد مصروف بنزين ${amt} ريال على مشروع السيارة`, "rose");
+      renderAll();
+    }
+
+    function simCarAddHour() {
+      state.retail.hoursSpent += 1;
+      pushFeed("⏱️", `أُضيفت ساعة عمل ميداني (الإجمالي ${state.retail.hoursSpent} ساعة)`, "sky");
+      renderAll();
+    }
+
+    function renderCommerceView() {
+      const L = state.laqta;
+      const left = Math.max(0, L.stock - L.claimed);
+      document.getElementById("laqta-stock-badge").textContent = `🔥 متبقي ${left} من ${L.stock}`;
+      document.getElementById("laqta-title").textContent = L.title;
+      document.getElementById("laqta-subtitle").textContent = L.subtitle;
+      document.getElementById("laqta-anchor-price").textContent = `بدلاً من ${L.startPrice + 15} ريال`;
+      document.getElementById("laqta-profit-badge").textContent = `أرباح لقطة: +${L.realizedProfit} ريال`;
+
+      if (state.gameTheory.tuningOpen) {
+        renderLaqtaTuningPanel();
+      }
+
+      const claimsEl = document.getElementById("laqta-claims-list");
+      claimsEl.innerHTML = L.claimsLog.length
+        ? L.claimsLog.map(c => `<div class="bg-[#111827] rounded-lg px-2 py-1 text-slate-200 flex justify-between"><span>✅ <b>${c.buyer}</b> (${c.price} ر) — ${c.reward}</span><span class="font-mono text-amber-300">${c.claimId}</span></div>`).join("")
+        : `<div>لم تُقتنص أي لقطة بعد — العداد ينزل الآن!</div>`;
+
+      updateLaqtaTick();
+
+      const m = state.maqsoom;
+      const gt = computeGameTheoryState();
+      const unitCost = m.bundleCost / m.capacity;
+      const unitMargin = m.seatPrice - unitCost;
+      const discPct = Math.round((1 - m.seatPrice / m.retailPrice) * 100);
+      const saveSar = m.retailPrice - m.seatPrice;
+      const shareCopy = m.frame === "loss"
+        ? `⏳ لا تخسر ${saveSar} ريال! باقي ${m.capacity - m.seats.length} مقاعد وتُغلق السلة بـ ${m.seatPrice} ريال بدل ${m.retailPrice}`
+        : `🎁 وفّر ${saveSar} ريال (${discPct}%)! احجز مقعدك بـ ${m.seatPrice} ريال بدل ${m.retailPrice}`;
+
+      document.getElementById("maq-live-visual").innerHTML = `
+        <div class="bg-[#090e1a] border border-indigo-400/40 rounded-xl p-2.5 text-xs space-y-1.5">
+          <div class="flex justify-between">
+            <span>المقاعد: <b>${m.seats.length}/${m.capacity}</b> (مدفوع: ${gt.paidCount} | معلق: ${gt.unpaidCount})</span>
+            <span>هامش المقعد: <b class="${unitMargin > 0 ? "text-emerald-300" : "text-rose-300"}">${unitMargin.toFixed(1)} ريال</b></span>
+          </div>
+          <div class="flex gap-1">
+            ${Array.from({ length: m.capacity }, (_, i) => {
+              const s = m.seats[i];
+              const col = !s ? "bg-slate-700" : (s.paid ? "bg-emerald-400" : "bg-amber-400 animate-pulse");
+              return `<div class="flex-1 h-2.5 rounded-full ${col}"></div>`;
+            }).join("")}
+          </div>
+          <div class="flex justify-between items-center text-[11px] bg-indigo-950/60 border border-indigo-400/30 rounded-lg px-2 py-1">
+            <span class="text-indigo-200">🦌 ثقة توازن صيد الأيل (Stag Hunt):</span>
+            <b class="${gt.stagTrustPct >= 75 ? "text-emerald-300" : "text-amber-300"}">${gt.stagTrustPct}%</b>
+          </div>
+          <div class="text-[11px] text-amber-200 bg-amber-500/10 rounded-lg p-1.5">${shareCopy}</div>
+          <div class="text-[11px] text-slate-300">السلال المكتملة: <b>${m.completedCycles}</b> | صافي الربح المحقق: <b class="text-emerald-300">${m.realizedProfit} ريال</b></div>
+        </div>
+      `;
+
+      const r = state.retail;
+      const gross = r.soldPacks * r.packPrice;
+      const recPct = Math.min(100, Math.round((gross / r.capital) * 100));
+      const netProfit = gross - r.capital - r.fuelSpent;
+      const bePacks = Math.ceil(r.capital / r.packPrice);
+      const hourly = r.hoursSpent > 0 ? (gross / r.hoursSpent).toFixed(1) : 0;
+      const distributable = Math.max(0, netProfit);
+      const farisProfit = Math.round(distributable * (r.farisSharePct / 100));
+      const partnerProfit = distributable - farisProfit;
+
+      document.getElementById("car-recovery-pill").textContent = `استرداد رأس المال: ${recPct}%`;
+      document.getElementById("car-live-visual").innerHTML = `
+        <div class="bg-[#090e1a] border border-amber-400/40 rounded-xl p-2.5 text-xs space-y-1.5">
+          <div class="flex justify-between">
+            <span>المباع: <b>${r.soldPacks}/${r.totalPacks} بكجات</b> (التعادل عند ${bePacks})</span>
+            <span>العائد/ساعة: <b class="text-sky-300">${hourly} ريال</b></span>
+          </div>
+          <div class="w-full bg-slate-800 rounded-full h-2.5 overflow-hidden">
+            <div class="bg-emerald-400 h-2.5" style="width:${recPct}%"></div>
+          </div>
+          <div class="grid grid-cols-2 gap-1 text-[11px] pt-1">
+            <div>الكاش المحصّل: <b>${gross} ريال</b></div>
+            <div>البنزين: <b class="text-rose-300">${r.fuelSpent} ريال</b></div>
+            <div>صافي الربح: <b class="${netProfit >= 0 ? "text-emerald-300" : "text-amber-300"}">${netProfit >= 0 ? "+" + netProfit : netProfit} ريال</b></div>
+            <div>تصفية الشريك (${100 - r.farisSharePct}%): <b class="text-emerald-300">${partnerProfit} ريال</b></div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderOpsView() {
+      const sel = document.getElementById("nfc-room-select");
+      if (!sel.options.length) {
+        Object.keys(state.rooms).sort().forEach(rc => {
+          const opt = document.createElement("option");
+          opt.value = rc;
+          opt.textContent = `غرفة ${rc}`;
+          sel.appendChild(opt);
+        });
+      }
+      sel.value = state.selectedRoom;
+      document.getElementById("nfc-room-lbl").textContent = state.selectedRoom;
+
+      const rm = state.rooms[state.selectedRoom];
+      const fl = FLOORS.find(x => x.code === rm.floor);
+      const stg = rm.fault ? rm.fault.stage : 0;
+      const stages = ["1. تم الاستلام", "2. وُجّه للفني", "3. جاري الإصلاح", "4. تأكيدك ?verify=1"];
+
+      document.getElementById("nfc-portal-card").innerHTML = `
+        <div class="bg-[#090e1a] border-2 border-emerald-400/50 rounded-3xl p-4 text-center space-y-3">
+          <div>
+            <div class="text-[11px] text-slate-400">مرحباً يا ساكن غرفة</div>
+            <div class="text-4xl font-black text-white">${rm.code}</div>
+            <div class="text-xs text-slate-400">${fl ? fl.name + " • " + fl.urdu : ""}</div>
+          </div>
+
+          ${rm.fault ? `
+            <div class="bg-sky-500/10 border border-sky-400/40 rounded-2xl p-2.5 space-y-2">
+              <div class="text-xs font-black text-sky-200">👁️ الشفافية التشغيلية لبلاغك (${rm.fault.item}):</div>
+              <div class="grid grid-cols-4 gap-1">
+                ${stages.map((s, idx) => `<div class="text-[9px] font-black p-1 rounded-lg ${idx < stg ? "bg-emerald-500 text-slate-950" : "bg-slate-800 text-slate-400"}">${s}</div>`).join("")}
+              </div>
+              ${stg === 4 ? `<button onclick="roomAction('${rm.code}','advance_fault')" class="w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">👍 أؤكد أن الإصلاح ضبط 100%</button>` : ""}
+            </div>
+          ` : ""}
+
+          <div class="grid grid-cols-1 gap-2">
+            <button onclick="roomAction('${rm.code}','fault:المكيف')" class="py-3 rounded-2xl bg-sky-500 text-slate-950 font-black text-sm">🛠️ أبلّغ عن عطل (تكييف / سباكة)</button>
+            <button onclick="roomAction('${rm.code}','basket')" class="py-3 rounded-2xl bg-amber-500 text-slate-950 font-black text-sm">🔥 حطيت السخان بالسبت (?basket=1)</button>
+          </div>
+          <div class="text-[10px] text-slate-500">🔐 بدون تسجيل دخول • لا نحفظ اسمك أو رقم جوالك (PDPL)</div>
+        </div>
+      `;
+
+      generateReport(state.selectedReport);
+    }
+
+    function generateReport(kind) {
+      state.selectedReport = kind;
+      const out = document.getElementById("wa-report-output");
+      const m = computeSimMetrics();
+      const gt = computeGameTheoryState();
+
+      if (kind === "operator") {
+        const faults = Object.values(state.rooms).filter(r => r.fault);
+        const lines = [
+          "السلام عليكم ورحمة الله وبركاته 🌹",
+          "🏢 *سكن جامعة 3* | *یونیورسٹی ہاسٹل 3*",
+          "المشرف: *فارس العصيمي*",
+          "────────────────────"
+        ];
+        faults.forEach(r => {
+          const fl = FLOORS.find(x => x.code === r.floor);
+          const meta = FAULT_TYPES.find(x => x.item === r.fault.item) || FAULT_TYPES[0];
+          lines.push(`• ${meta.emoji} غرفة *${r.code}* (${fl ? fl.urdu : ""}) : *${r.fault.item}* (${meta.urdu}) — ✅ نعم | ❌ لا`);
+        });
+        if (!faults.length) lines.push("✅ لا توجد أعطال مفتوحة حالياً.");
+        out.textContent = lines.join("\n");
+      } else if (kind === "basem") {
+        const cleanCodes = Object.values(state.rooms).filter(r => r.status === "clean" && !r.fault).map(r => Number(r.code)).sort((a, b) => a - b);
+        out.textContent = [
+          `سعادة *${state.contract.manager}* المحترم`,
+          "السلام عليكم ورحمة الله وبركاته 🌹",
+          "📊 *ملخص التشغيل ومستخلص المقاول — سكن جامعة 3*",
+          "────────────────────",
+          `• نسبة التزام الغرف: *${m.compliancePct}%* | مؤشر الودّ والتعاون: *${gt.goodwillScore}%*`,
+          `• الأع
