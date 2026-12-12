@@ -1,141 +1,160 @@
-from datetime import datetime, timedelta, timezone
+"""
+لقطة+ | LAQTA PLUS — «مزاد الأعصاب»
+مزاد تنازلي حي: السعر ينزل مع الوقت، والكمية محدودة، والخوف من أن يسبقك غيرك هو اللعبة.
+الجديد مقارنة بنسخة «لقطة» الأولى:
+  1) الخادم هو الحَكَم: السعر والمقاعد تُحسب بساعة الخادم لا بساعة جوال المشتري.
+  2) «احجز لي عند سعر»: تحدد سعرك وتغادر، والنظام ينفّذ طلبك تلقائياً لحظة وصول السعر.
+  3) حائط الجمهور: ترى على منحنى السعر أين ينتظر الآخرون (بدون أسماء) وكم مقعداً قبلك.
+  4) كود حجز موقّع (HMAC) لا يمكن تزويره، والهدية تُحسب من الكود نفسه فلا تتغير بإعادة التحميل.
+  5) لا «سعر قبل» وهمي: السعر المعتاد يظهر فقط إذا أدخله التاجر.
+"""
 import hashlib
 import hmac
+import html
 import json
+import math
 import os
-import random
 import threading
 import time
 import uuid
+from urllib.parse import quote
+
 import streamlit as st
 import streamlit.components.v1 as components
 
+
 # ==============================================================================
-# 1. إعدادات النظام والمخزن الدائم (لقطة | LAQTA — محرك المزاد التنازلي الحي)
+# 1. الإعدادات والمنطق الصافي (بدون واجهة — قابل للاختبار)
 # ==============================================================================
-KSA_TZ = timezone(timedelta(hours=3))
-DATA_FILE = "laqta_drops.json"
-ADMIN_PIN = str(st.secrets.get("LAQTA_PIN", "5050")).strip()
-WHATSAPP_PHONE = "966566261868"
+def _secret(name, default):
+    try:
+        return str(st.secrets.get(name, default)).strip()
+    except Exception:
+        return str(default)
+
+
+DATA_FILE = "laqta_plus.json"
+ADMIN_PIN = _secret("LAQTA_PIN", "5050")
+SIGN_KEY = _secret("LAQTA_SECRET", "laqta-" + ADMIN_PIN).encode()
+WHATSAPP_PHONE = _secret("LAQTA_PHONE", "966566261868")
+MAX_ORDERS_PER_SESSION = 3
 
 PRESETS = {
-    "car": {
-        "title": "🚗 بكج حماية السيارة (4 قطع + كيس باللوجو)",
-        "subtitle": "مقاومة الخدوش والحرارة — تسليم فوري الآن",
-        "start_price": 75,
-        "floor_price": 45,
-        "step_sar": 1,
-        "step_sec": 20,
-        "stock": 5,
-    },
-    "padel": {
-        "title": "🎾 مقعد بادل طارئ — قروب 99 (90 دقيقة)",
-        "subtitle": "ملعب مكيف جاهز — السعر ينزل حتى يكتمل العدد",
-        "start_price": 45,
-        "floor_price": 20,
-        "step_sar": 1,
-        "step_sec": 15,
-        "stock": 2,
-    },
-    "perfume": {
-        "title": "🧴 باقة عطور النخبة (عرض تشاركي سريع)",
-        "subtitle": "أصلي ومضمون — السعر ينزل كل 25 ثانية",
-        "start_price": 65,
-        "floor_price": 44,
-        "step_sar": 1,
-        "step_sec": 25,
-        "stock": 4,
-    },
+    "car": dict(title="🚗 بكج حماية السيارة (4 قطع + كيس باللوجو)",
+                subtitle="مقاومة الخدوش والحرارة — تسليم فوري",
+                start_price=75, floor_price=45, step_sar=1, step_sec=20, stock=5, orig_price=0),
+    "padel": dict(title="🎾 مقعد بادل طارئ — قروب 99 (90 دقيقة)",
+                  subtitle="ملعب مكيف جاهز — السعر ينزل حتى يكتمل العدد",
+                  start_price=45, floor_price=20, step_sar=1, step_sec=15, stock=2, orig_price=0),
+    "perfume": dict(title="🧴 باقة عطور النخبة",
+                    subtitle="أصلي ومضمون — السعر ينزل كل 25 ثانية",
+                    start_price=65, floor_price=44, step_sar=1, step_sec=25, stock=4, orig_price=0),
 }
 
 REWARDS_POOL = [
-    {"label": "🎁 قطعة حماية إضافية مجاناً مع طلبك!", "weight": 45, "code_prefix": "GIFT"},
-    {"label": "🤝 خصم 15 ريال لصديقك إذا حجز معك الآن!", "weight": 35, "code_prefix": "DUO"},
-    {"label": "⚡ تغليف فاخر + أولوية تسليم فورية!", "weight": 15, "code_prefix": "VIP"},
-    {"label": "🏆 الجائزة الكبرى: خصم 10 ريال إضافي على سعرك!", "weight": 5, "code_prefix": "JACK"},
+    {"label": "🎁 قطعة إضافية مجاناً مع طلبك", "weight": 45, "prefix": "GIFT"},
+    {"label": "🤝 خصم 15 ريال لصديقك إذا حجز معك", "weight": 35, "prefix": "DUO"},
+    {"label": "⚡ تغليف فاخر + أولوية تسليم", "weight": 15, "prefix": "VIP"},
+    {"label": "🏆 الجائزة الكبرى: خصم 10 ريال إضافي", "weight": 5, "prefix": "JACK"},
 ]
 
-st.set_page_config(
-    page_title="لقطة | السعر ينزل قدامك",
-    page_icon="⚡",
-    layout="centered",
-    initial_sidebar_state="collapsed",
-)
 
-st.markdown(
-    """
-<style>
-header[data-testid="stHeader"], #MainMenu, footer, div[data-testid="stToolbar"] {
-    display: none !important;
-}
-.stApp {
-    background-color: #070b14 !important;
-}
-.block-container {
-    max-width: 460px !important;
-    padding: 0.4rem 0.5rem 2rem 0.5rem !important;
-    margin: 0 auto !important;
-}
-iframe {
-    width: 100% !important;
-    border: none !important;
-    display: block !important;
-}
-div[data-testid="stExpander"] {
-    background: #111827 !important;
-    border: 1px solid rgba(251, 191, 36, 0.4) !important;
-    border-radius: 14px !important;
-    margin-top: 8px !important;
-}
-div[data-testid="stExpander"] * {
-    color: #f8fafc !important;
-    font-family: 'Cairo', sans-serif !important;
-}
-div[data-testid="stExpander"] input {
-    background: #1e293b !important;
-    color: #ffffff !important;
-}
-div[data-testid="stExpander"] button {
-    background: #f59e0b !important;
-    color: #090d16 !important;
-    font-weight: 900 !important;
-    border: none !important;
-    border-radius: 10px !important;
-}
-</style>
-""",
-    unsafe_allow_html=True,
-)
+def new_drop(preset=None):
+    p = dict(PRESETS["car"] if preset is None else preset)
+    p.update(drop_id=uuid.uuid4().hex[:6].upper(), start_ts=time.time(), seq=0, orders=[])
+    return p
 
 
-def default_drop() -> dict:
-    p = PRESETS["car"]
-    return {
-        "drop_id": uuid.uuid4().hex[:6].upper(),
-        "title": p["title"],
-        "subtitle": p["subtitle"],
-        "start_price": p["start_price"],
-        "floor_price": p["floor_price"],
-        "step_sar": p["step_sar"],
-        "step_sec": p["step_sec"],
-        "stock": p["stock"],
-        "claimed": 0,
-        "start_ts": time.time(),
-        "active": True,
-        "claims": [],
-    }
+def price_at(d, t):
+    if t <= d["start_ts"]:
+        return d["start_price"]
+    steps = int((t - d["start_ts"] + 1e-6) // d["step_sec"])
+    return max(d["floor_price"], d["start_price"] - steps * d["step_sar"])
 
 
-def load_db() -> dict:
+def steps_to(d, price):
+    if price >= d["start_price"]:
+        return 0
+    return math.ceil((d["start_price"] - price) / d["step_sar"])
+
+
+def trigger_ts(d, o):
+    """اللحظة التي يتحقق فيها شرط الطلب (الآن، أو وصول السعر إلى الهدف)."""
+    c = o["created"]
+    if o["kind"] == "now" or price_at(d, c) <= o["target"]:
+        return c
+    return max(c, d["start_ts"] + steps_to(d, o["target"]) * d["step_sec"] + 0.001)
+
+
+def settle(d, now):
+    """تسوية حتمية كسولة: ترتّب الطلبات بحسب لحظة التنفيذ ثم الأسبق، وأول «stock» يفوزون.
+    الفائز لا يُسحب منه فوزه أبداً (أي طلب جديد يتحقق شرطه الآن لا يسبق من تحقق قبله)."""
+    rows = sorted(((trigger_ts(d, o), o["n"], o) for o in d["orders"]), key=lambda r: (r[0], r[1]))
+    res, won = {}, 0
+    for idx, (trig, _, o) in enumerate(rows):
+        if idx < d["stock"]:
+            if trig <= now:
+                won += 1
+                res[o["code"]] = dict(status="won", trigger=trig, paid=price_at(d, trig), rank=idx + 1)
+            else:
+                res[o["code"]] = dict(status="waiting", trigger=trig, paid=None, rank=idx + 1)
+        else:
+            res[o["code"]] = dict(status="outside", trigger=trig, paid=None, rank=idx + 1)
+    return res, won
+
+
+def preview_rank(d, now, kind, target):
+    """كم مقعداً سيسبقك لو حجزت الآن بهذا الهدف (بحسب الطلبات الحالية فقط)."""
+    fake = dict(kind=kind, target=target, created=now, n=10**9, code="?")
+    tt = trigger_ts(d, fake)
+    ahead = sum(1 for o in d["orders"] if (trigger_ts(d, o), o["n"]) < (tt, fake["n"]))
+    return tt, ahead
+
+
+def sign_code(drop_id, n, name):
+    mac = hmac.new(SIGN_KEY, f"{drop_id}|{n}|{name}".encode(), hashlib.sha256).hexdigest()
+    return f"LQ{n:02d}-{mac[:4].upper()}"
+
+
+def reward_for(code, drop_id):
+    h = int(hashlib.sha256(f"{code}|{drop_id}".encode()).hexdigest(), 16)
+    total = sum(r["weight"] for r in REWARDS_POOL)
+    pick = h % total
+    acc = 0
+    for r in REWARDS_POOL:
+        acc += r["weight"]
+        if pick < acc:
+            return dict(label=r["label"], code=f"{r['prefix']}-{(h >> 20) % 65536:04X}")
+    return dict(label=REWARDS_POOL[0]["label"], code="GIFT-0000")
+
+
+def clean_name(s):
+    s = "".join(ch for ch in str(s or "") if ch.isprintable()).strip()
+    s = " ".join(s.split())[:25]
+    return s or "عميل لقطة"
+
+
+def fmt_dur(s):
+    s = int(max(0, s))
+    m, sec = divmod(s, 60)
+    return f"{m}:{sec:02d}"
+
+
+# ==== UI ====
+st.set_page_config(page_title="لقطة+ | مزاد الأعصاب", page_icon="⚡", layout="centered",
+                   initial_sidebar_state="collapsed")
+
+
+def load_db():
     if os.path.exists(DATA_FILE):
         try:
             with open(DATA_FILE, "r", encoding="utf-8") as f:
                 data = json.load(f)
-                if isinstance(data, dict) and "title" in data:
-                    return data
+            if isinstance(data, dict) and "orders" in data and "start_ts" in data:
+                return data
         except Exception:
             pass
-    return default_drop()
+    return new_drop()
 
 
 @st.cache_resource
@@ -150,350 +169,406 @@ def save_db():
     try:
         tmp = f"{DATA_FILE}.tmp"
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(shared["drop"], f, ensure_ascii=False, indent=2)
+            json.dump(shared["drop"], f, ensure_ascii=False, indent=1)
         os.replace(tmp, DATA_FILE)
     except Exception:
         pass
 
 
-def pick_weighted_reward() -> dict:
-    total_w = sum(r["weight"] for r in REWARDS_POOL)
-    pick = random.uniform(0, total_w)
-    acc = 0.0
-    for r in REWARDS_POOL:
-        acc += r["weight"]
-        if pick <= acc:
-            token = hashlib.sha256(f"{uuid.uuid4()}".encode()).hexdigest()[:4].upper()
-            return {"label": r["label"], "code": f"{r['code_prefix']}-{token}"}
-    return {"label": REWARDS_POOL[0]["label"], "code": "GIFT-9900"}
+def place_order(kind, name, target):
+    """يُنشئ الطلب على الخادم بساعة الخادم. يعيد (code|None, رسالة)."""
+    with shared["lock"]:
+        d = shared["drop"]
+        now = time.time()
+        _, won = settle(d, now)
+        if won >= d["stock"]:
+            return None, "نفدت الكمية قبل لحظات."
+        if kind == "target":
+            if not (d["floor_price"] <= target <= d["start_price"]):
+                return None, "هدف خارج النطاق."
+        d["seq"] += 1
+        n = d["seq"]
+        code = sign_code(d["drop_id"], n, name)
+        d["orders"].append(dict(n=n, code=code, name=name, kind=kind,
+                                target=int(target) if kind == "target" else None,
+                                created=now, delivered=False))
+        save_db()
+        return code, "تم"
 
 
-# ==============================================================================
-# 2. واجهة العميل الغامرة (عداد تنازلي حي + بطاقة امسح واربح HTML5 Canvas)
-# ==============================================================================
-drop = shared["drop"]
-reward_obj = pick_weighted_reward()
-remaining_stock = max(0, int(drop["stock"]) - int(drop["claimed"]))
+def cancel_order(code):
+    with shared["lock"]:
+        d = shared["drop"]
+        res, _ = settle(d, time.time())
+        if res.get(code, {}).get("status") in ("waiting", "outside"):
+            d["orders"] = [o for o in d["orders"] if o["code"] != code]
+            save_db()
 
-CLIENT_HTML = f"""<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@700;800;900&display=swap" rel="stylesheet">
-  <style>
-    * {{ box-sizing: border-box; user-select: none; -webkit-user-select: none; }}
-    body {{
-      font-family: 'Cairo', sans-serif;
-      background: #070b14;
-      color: #f8fafc;
-      margin: 0;
-      padding: 6px;
-    }}
-    @keyframes pulseGlow {{
-      0%, 100% {{ box-shadow: 0 0 18px rgba(16, 185, 129, 0.35); }}
-      50% {{ box-shadow: 0 0 32px rgba(245, 158, 11, 0.65); }}
-    }}
-    .live-card {{
-      background: radial-gradient(circle at top, #131c31 0%, #0b101d 100%);
-      border: 2px solid rgba(245, 158, 11, 0.55);
-      border-radius: 24px;
-      animation: pulseGlow 2.8s infinite;
-    }}
-    .lock-btn {{
-      background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-      color: #022c22;
-      transition: transform 0.1s ease;
-    }}
-    .lock-btn:active {{ transform: scale(0.95); }}
-    #scratch-canvas {{
-      border-radius: 16px;
-      touch-action: none;
-      cursor: pointer;
-    }}
-  </style>
-</head>
-<body>
-  <div class="live-card p-4 space-y-3 text-center">
-    <!-- شريط الحالة والندرة -->
-    <div class="flex justify-between items-center text-xs font-black">
-      <span class="bg-rose-500/20 border border-rose-400/60 text-rose-200 px-2.5 py-1 rounded-full flex items-center gap-1.5">
-        <span class="w-2 h-2 rounded-full bg-rose-400 animate-ping"></span> بث حي الآن
-      </span>
-      <span class="bg-amber-500/20 border border-amber-400/60 text-amber-200 px-2.5 py-1 rounded-full">
-        🔥 متبقي {remaining_stock} من {drop['stock']} فقط
-      </span>
-    </div>
 
-    <!-- عنوان العرض -->
-    <div>
-      <h1 class="text-lg font-black text-white leading-snug">{drop['title']}</h1>
-      <p class="text-xs text-slate-300 mt-0.5">{drop['subtitle']}</p>
-    </div>
+# ---------- التنسيق ----------
+st.markdown("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@600;800;900&display=swap');
+header[data-testid="stHeader"], #MainMenu, footer, div[data-testid="stToolbar"]{display:none!important}
+.stApp{background:#070b14!important;direction:rtl}
+html,body,.stApp,.stApp p,.stApp label,.stApp div,.stApp button,.stApp input,.stApp a,.lq-card span{font-family:'Cairo',system-ui,sans-serif}
+.block-container{max-width:480px!important;padding:.6rem .7rem 3rem!important}
+.stApp label,.stApp p,.stApp span,.stApp li{color:#e8eefc}
+.lq-card{background:radial-gradient(circle at 50% 0,#14203a 0,#0b1120 70%);border:1.5px solid rgba(215,255,58,.35);
+ border-radius:22px;padding:14px;text-align:center}
+.lq-row{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:12px;font-weight:800}
+.lq-pill{padding:3px 10px;border-radius:99px;border:1px solid}
+.lq-live{color:#ffd2cd;border-color:#ff5a4e;background:rgba(255,90,78,.15)}
+.lq-stock{color:#f4ffb8;border-color:#d7ff3a;background:rgba(215,255,58,.1)}
+.lq-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#ff5a4e;margin-left:6px;animation:lqp 1s infinite}
+@keyframes lqp{50%{opacity:.25}}
+.lq-title{font-size:18px;font-weight:900;color:#fff;line-height:1.35;margin:8px 0 2px}
+.lq-sub{font-size:12px;color:#9fb0d0}
+.lq-ring{position:relative;width:190px;height:190px;margin:6px auto}
+.lq-ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.lq-ring .mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.lq-price{font-size:46px;font-weight:900;color:#d7ff3a;line-height:1}
+.lq-cur{font-size:13px;color:#eaffa0;font-weight:800}
+.lq-tick{font-size:12px;font-weight:800;color:#ffd98a;background:rgba(255,176,32,.1);border:1px solid rgba(255,176,32,.3);
+ border-radius:12px;padding:6px 8px;margin:4px 0 8px}
+.lq-seats{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:6px 0}
+.lq-seat{width:26px;height:26px;border-radius:8px;border:2px solid #334155}
+.s-sold{background:#ffb020;border-color:#ffb020}.s-wait{border-color:#d7ff3a;background:rgba(215,255,58,.18)}
+.lq-leg{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;font-size:11px;color:#9fb0d0;margin-top:2px}
+.lq-leg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-left:4px;vertical-align:-1px}
+.lq-note{font-size:11px;color:#8fa0bf;margin-top:6px}
+.lq-box,.lq-card{color:#e8eefc}
+.lq-box{border-radius:14px;padding:10px 12px;margin:8px 0;font-size:13px;font-weight:700;text-align:right}
+.b-ok{background:rgba(16,185,129,.14);border:1.5px solid #10b981}
+.b-wait{background:rgba(215,255,58,.08);border:1.5px solid rgba(215,255,58,.5)}
+.b-bad{background:rgba(255,90,78,.1);border:1.5px solid rgba(255,90,78,.6)}
+.lq-big{font-size:26px;font-weight:900;color:#fff}
+.lq-code{font-family:monospace;color:#ffd98a;font-weight:900;letter-spacing:1px}
+div[data-testid="stButton"] button,div[data-testid="stLinkButton"] a{min-height:52px;border-radius:14px;font-weight:900;font-size:16px}
+div[data-testid="stButton"] button[kind="primary"]{background:#d7ff3a;border:none}
+div[data-testid="stButton"] button[kind="primary"] *{color:#0a1000!important}
+div[data-testid="stExpander"]{background:#0e1526;border:1px solid rgba(255,176,32,.35);border-radius:14px}
+iframe{width:100%!important;border:none!important}
+</style>""", unsafe_allow_html=True)
 
-    <!-- مرحلة 1: شاشة المزاد التنازلي الحي -->
-    <div id="stage-auction" class="space-y-3">
-      <div class="relative w-44 h-44 mx-auto flex items-center justify-center">
-        <svg class="w-full h-full -rotate-90" viewBox="0 0 120 120">
-          <circle cx="60" cy="60" r="52" stroke="#1e293b" stroke-width="8" fill="none" />
-          <circle id="ring-progress" cx="60" cy="60" r="52" stroke="#f59e0b" stroke-width="8"
-                  stroke-dasharray="326.7" stroke-dashoffset="0" stroke-linecap="round" fill="none" />
-        </svg>
-        <div class="absolute inset-0 flex flex-col items-center justify-center">
-          <span class="text-[11px] text-slate-400 font-bold">السعر الحالي</span>
-          <div class="flex items-baseline gap-1">
-            <span id="live-price" class="text-4xl font-black text-emerald-300">{drop['start_price']}</span>
-            <span class="text-sm font-black text-emerald-200">ريال</span>
-          </div>
-          <span class="text-[11px] text-slate-400 line-through">بدلاً من {drop['start_price'] + 15} ريال</span>
-        </div>
-      </div>
 
-      <div id="tick-info" class="text-xs font-extrabold text-amber-300 bg-amber-500/10 border border-amber-400/30 rounded-xl py-1.5 px-2">
-        ⏳ ينزل {drop['step_sar']} ريال بعد <span id="sec-left">{drop['step_sec']}</span> ثانية... أو يأخذه غيرك!
-      </div>
+# ---------- الرسم ----------
+def chart_svg(d, res, now, preview=None):
+    W, H, L, R, T, B = 340, 170, 34, 10, 16, 24
+    span = max(1, d["start_price"] - d["floor_price"])
+    n = max(1, steps_to(d, d["floor_price"]))
+    dur = n * d["step_sec"]
+    s0 = d["start_ts"]
 
-      <input id="buyer-name" type="text" maxlength="25" placeholder="اكتب اسمك الأول (اختياري)..."
-             class="w-full bg-[#161f30] border border-white/15 rounded-xl px-3 py-2.5 text-sm font-bold text-white text-center placeholder-slate-400 focus:outline-none focus:border-emerald-400" />
+    def X(t):
+        return L + max(0.0, min(1.0, (t - s0) / dur)) * (W - L - R)
 
-      <button id="btn-lock" onclick="lockPriceNow()"
-              class="lock-btn w-full py-4 rounded-2xl font-black text-base shadow-lg">
-        ⚡ اثبت هذا السعر واحجز الآن!
-      </button>
-    </div>
+    def Y(p):
+        return T + (d["start_price"] - p) / span * (H - T - B)
 
-    <!-- مرحلة 2: بطاقة امسح واربح (بعد تثبيت السعر) -->
-    <div id="stage-scratch" class="hidden space-y-3">
-      <div class="bg-emerald-500/15 border-2 border-emerald-400 rounded-2xl p-3">
-        <div class="text-xs font-bold text-emerald-200">🎉 مبروك! تم تثبيت سعرك الحصري:</div>
-        <div id="locked-price-lbl" class="text-3xl font-black text-white my-1">0 ريال</div>
-        <div class="text-[11px] text-slate-300">كود الحجز: <span id="claim-id-lbl" class="font-mono text-amber-300 font-black"></span></div>
-      </div>
+    stride = max(1, math.ceil(n / 120))
+    pts = [f"M{X(s0):.1f} {Y(d['start_price']):.1f}"]
+    k = 0
+    while k < n:
+        k2 = min(n, k + stride)
+        p = max(d["floor_price"], d["start_price"] - k2 * d["step_sar"])
+        pts.append(f"H{X(s0 + k2 * d['step_sec']):.1f}V{Y(p):.1f}")
+        k = k2
+    path = "".join(pts)
+    nx = X(now)
+    out = [f'<svg viewBox="0 0 {W} {H}" style="width:100%;height:auto;direction:ltr" role="img" aria-label="منحنى السعر">',
+           f'<defs><clipPath id="lqpast"><rect x="0" y="0" width="{nx:.1f}" height="{H}"/></clipPath></defs>',
+           f'<path d="{path}" fill="none" stroke="#2a3753" stroke-width="2.5"/>',
+           f'<path d="{path}" fill="none" stroke="#d7ff3a" stroke-width="3" clip-path="url(#lqpast)"/>',
+           f'<text x="{L-5}" y="{Y(d["start_price"])+4:.0f}" fill="#8fa0bf" font-size="10" text-anchor="end">{d["start_price"]}</text>',
+           f'<text x="{L-5}" y="{Y(d["floor_price"])+4:.0f}" fill="#8fa0bf" font-size="10" text-anchor="end">{d["floor_price"]}</text>',
+           f'<text x="{L}" y="{H-6}" fill="#8fa0bf" font-size="10">البداية</text>',
+           f'<text x="{W-R}" y="{H-6}" fill="#8fa0bf" font-size="10" text-anchor="end">الأرضية</text>']
+    stack = {}
+    colors = {"won": ("#ffb020", "#ffb020"), "waiting": ("#d7ff3a", "#d7ff3a"), "outside": ("none", "#ff5a4e")}
+    for o in d["orders"]:
+        r = res.get(o["code"])
+        if not r:
+            continue
+        cx = X(r["trigger"])
+        key = round(cx)
+        i = stack.get(key, 0)
+        stack[key] = i + 1
+        cy = Y(price_at(d, r["trigger"])) - 9 - 8 * i
+        fill, stroke = colors[r["status"]]
+        out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="3.6" fill="{fill}" stroke="{stroke}" stroke-width="1.6"/>')
+    if preview is not None:
+        px, py = X(preview), Y(price_at(d, preview)) - 9
+        out.append(f'<path d="M{px:.1f} {py-6:.1f}L{px+6:.1f} {py:.1f}L{px:.1f} {py+6:.1f}L{px-6:.1f} {py:.1f}Z" fill="#fff"/>')
+        out.append(f'<text x="{px:.1f}" y="{py-10:.1f}" fill="#fff" font-size="10" text-anchor="middle">هدفك</text>')
+    out.append(f'<circle cx="{nx:.1f}" cy="{Y(price_at(d, now)):.1f}" r="5.5" fill="#fff" stroke="#d7ff3a" stroke-width="3"/>')
+    out.append("</svg>")
+    return "".join(out)
 
-      <div class="space-y-1.5">
-        <div class="text-xs font-black text-amber-300">🪙 امسح البطاقة الذهبية بإصبعك لكشف هديتك الفورية:</div>
-        <div class="relative w-full h-28 mx-auto rounded-2xl overflow-hidden border-2 border-amber-400/70 bg-[#161f30] flex items-center justify-center p-3">
-          <div id="reward-reveal" class="text-center">
-            <div class="text-sm font-black text-amber-200">{reward_obj['label']}</div>
-            <div class="text-[11px] text-slate-300 mt-1">رمز الهدية: <b class="text-emerald-300">{reward_obj['code']}</b></div>
-          </div>
-          <canvas id="scratch-canvas" class="absolute inset-0 w-full h-full"></canvas>
-        </div>
-      </div>
 
-      <a id="wa-claim-link" href="#" target="_blank"
-         class="block w-full py-4 rounded-2xl bg-[#25D366] text-slate-950 font-black text-base shadow-lg no-underline">
-        📲 أرسل الحجز والهدية عبر واتساب الآن
-      </a>
-    </div>
-  </div>
+def ring_svg(ratio, at_floor):
+    c = 2 * math.pi * 52
+    col = "#ff5a4e" if at_floor else "#d7ff3a"
+    off = 0 if at_floor else c * (1 - ratio)
+    return (f'<svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" stroke="#1b2740" stroke-width="8" fill="none"/>'
+            f'<circle cx="60" cy="60" r="52" stroke="{col}" stroke-width="8" fill="none" stroke-linecap="round" '
+            f'stroke-dasharray="{c:.1f}" stroke-dashoffset="{off:.1f}" style="transition:stroke-dashoffset .9s linear"/></svg>')
 
-  <script>
-    const CFG = {{
-      dropId: "{drop['drop_id']}",
-      title: {json.dumps(drop['title'], ensure_ascii=False)},
-      startPrice: {float(drop['start_price'])},
-      floorPrice: {float(drop['floor_price'])},
-      stepSar: {float(drop['step_sar'])},
-      stepSec: {int(drop['step_sec'])},
-      startTs: {float(drop['start_ts'])},
-      stockLeft: {int(remaining_stock)},
-      active: {"true" if drop['active'] else "false"},
-      rewardLabel: {json.dumps(reward_obj['label'], ensure_ascii=False)},
-      rewardCode: "{reward_obj['code']}",
-      waPhone: "{WHATSAPP_PHONE}"
-    }};
 
-    let locked = false;
-    let currentPrice = CFG.startPrice;
+def seats_html(d, res, won):
+    waiting = sum(1 for v in res.values() if v["status"] == "waiting")
+    chips = []
+    for i in range(min(d["stock"], 30)):
+        cls = "s-sold" if i < won else ("s-wait" if i < won + waiting else "")
+        chips.append(f'<span class="lq-seat {cls}"></span>')
+    return '<div class="lq-seats">' + "".join(chips) + "</div>"
 
-    function updateAuction() {{
-      if (locked) return;
-      if (!CFG.active || CFG.stockLeft <= 0) {{
-        document.getElementById("live-price").textContent = "نفدت";
-        document.getElementById("tick-info").textContent = "🔒 انتهت الكمية في هذه الجولة!";
-        const btn = document.getElementById("btn-lock");
-        btn.disabled = true;
-        btn.style.opacity = "0.4";
-        btn.textContent = "انتهت الكمية";
-        return;
-      }}
-      const nowSec = Date.now() / 1000;
-      const elapsed = Math.max(0, nowSec - CFG.startTs);
-      const steps = Math.floor(elapsed / CFG.stepSec);
-      const rawPrice = CFG.startPrice - (steps * CFG.stepSar);
-      currentPrice = Math.max(CFG.floorPrice, rawPrice);
 
-      document.getElementById("live-price").textContent = currentPrice;
+def _frag(**kw):
+    f = getattr(st, "fragment", None)
+    return f(**kw) if f else (lambda fn: fn)
 
-      if (currentPrice <= CFG.floorPrice) {{
-        document.getElementById("tick-info").textContent = "🔥 وصل السعر لأقل حد ممكن! احجز قبل نفاد الكمية";
-        const secEl = document.getElementById("sec-left");
-        if (secEl) secEl.textContent = "0";
-        document.getElementById("ring-progress").style.strokeDashoffset = "326.7";
-      }} else {{
-        const remInStep = CFG.stepSec - Math.floor(elapsed % CFG.stepSec);
-        const secEl = document.getElementById("sec-left");
-        if (secEl) secEl.textContent = remInStep;
-        const ratio = remInStep / CFG.stepSec;
-        const offset = 326.7 * (1 - ratio);
-        document.getElementById("ring-progress").style.strokeDashoffset = offset.toFixed(1);
-      }}
-    }}
 
-    setInterval(updateAuction, 250);
-    updateAuction();
+@_frag(run_every=1)
+def live_board():
+    d = shared["drop"]
+    now = time.time()
+    res, won = settle(d, now)
+    sold_out = won >= d["stock"]
+    price = price_at(d, now)
+    at_floor = price <= d["floor_price"]
+    into = (now - d["start_ts"]) % d["step_sec"] if now > d["start_ts"] else 0
+    ratio = (d["step_sec"] - into) / d["step_sec"]
+    t_floor = d["start_ts"] + steps_to(d, d["floor_price"]) * d["step_sec"]
+    waiting = sum(1 for v in res.values() if v["status"] == "waiting")
+    left = d["stock"] - won
+    if sold_out:
+        tick = "🔒 نفدت الكمية في هذه الجولة"
+        big, cur = "نفدت", ""
+    elif at_floor:
+        tick = "🔥 وصل السعر لأقل حد! الكمية هي التي تنفد الآن"
+        big, cur = str(price), "ريال"
+    else:
+        tick = f"⏳ ينزل {d['step_sar']} ريال بعد {int(math.ceil(d['step_sec'] - into))} ثانية — أو يسبقك غيرك"
+        big, cur = str(price), "ريال"
+    prev = None
+    ps = st.session_state
+    tkey = f"tgt_{d['drop_id']}"
+    if ps.get("mode") == "target" and tkey in ps:
+        prev = preview_rank(d, now, "target", ps[tkey])[0]
+    orig = (f'<div class="lq-note">السعر المعتاد (يحدده التاجر): {d["orig_price"]} ريال</div>'
+            if d.get("orig_price") else "")
+    st.markdown(
+        '<div class="lq-card">'
+        '<div class="lq-row"><span class="lq-pill lq-live"><span class="lq-dot"></span>بث حي</span>'
+        f'<span class="lq-pill lq-stock">🔥 متبقي {left} من {d["stock"]}</span></div>'
+        f'<div class="lq-title">{html.escape(d["title"])}</div><div class="lq-sub">{html.escape(d["subtitle"])}</div>'
+        f'<div class="lq-ring">{ring_svg(ratio, at_floor or sold_out)}<div class="mid">'
+        f'<span class="lq-note" style="margin:0">السعر الآن</span><span class="lq-price">{big}</span>'
+        f'<span class="lq-cur">{cur}</span></div></div>{orig}'
+        f'<div class="lq-tick">{tick}</div>'
+        f'{seats_html(d, res, won)}'
+        '<div class="lq-leg"><span><i style="background:#ffb020"></i>مباع</span>'
+        '<span><i style="background:#d7ff3a"></i>ينتظر سعره</span><span><i style="background:#ff5a4e"></i>خارج المقاعد</span></div>'
+        f'{chart_svg(d, res, now, prev)}'
+        f'<div class="lq-note">الأرضية بعد {fmt_dur(t_floor - now)} • ينتظر عند أسعار أقل: {waiting} • '
+        'النقاط = الجمهور (بدون أسماء)</div></div>', unsafe_allow_html=True)
 
-    function lockPriceNow() {{
-      if (locked || CFG.stockLeft <= 0) return;
-      locked = true;
-      const buyer = (document.getElementById("buyer-name").value || "عميل لقطة").trim();
-      const claimToken = "LQT-" + Math.random().toString(36).substring(2, 6).toUpperCase();
 
-      document.getElementById("stage-auction").classList.add("hidden");
-      document.getElementById("stage-scratch").classList.remove("hidden");
-      document.getElementById("locked-price-lbl").textContent = currentPrice + " ريال";
-      document.getElementById("claim-id-lbl").textContent = claimToken;
+# ---------- الواجهة ----------
+d0 = shared["drop"]
+st.markdown('<div style="text-align:center;font-weight:900;font-size:22px;color:#d7ff3a;margin:2px 0 6px">لقطة+ <span style="font-size:13px;color:#9fb0d0">مزاد الأعصاب</span></div>',
+            unsafe_allow_html=True)
+live_board()
 
-      const msg = [
-        "⚡ *حجز فوري من منصة لقطة*",
-        "• العرض: *" + CFG.title + "*",
-        "• الاسم: *" + buyer + "*",
-        "• السعر المثبّت: *" + currentPrice + " ريال*",
-        "• كود الحجز: *" + claimToken + "*",
-        "• الهدية: *" + CFG.rewardLabel + "* (" + CFG.rewardCode + ")"
-      ].join("\\n");
+with st.expander("🧠 كيف تلعب؟"):
+    st.markdown(
+        "- **السعر ينزل مع الوقت**، لكن الكمية محدودة؛ كل ما انتظرت وفّرت أكثر… وخاطرت أكثر.\n"
+        "- **احجز الآن**: تثبّت السعر الظاهر فوراً.\n"
+        "- **احجز لي عند سعر**: تحدد سعرك وتغادر، والنظام ينفّذ طلبك تلقائياً لحظة وصول السعر إليه (إذا بقي مقعد).\n"
+        "- **الأسبق تنفيذاً يفوز**: من تحقق شرطه أولاً يأخذ المقعد؛ والفائز لا يُسحب منه حجزه أبداً.\n"
+        "- الدفع والتسليم عبر واتساب مع التاجر؛ كود حجزك موقّع ولا يمكن تزويره.")
 
-      document.getElementById("wa-claim-link").href =
-        "https://wa.me/" + CFG.waPhone + "?text=" + encodeURIComponent(msg);
+st.session_state.setdefault("mine", [])
+st.session_state.setdefault("mode", "now")
+mine_n = sum(1 for c in st.session_state["mine"] if any(o["code"] == c for o in d0["orders"]))
 
-      initScratchCard();
-    }}
+mode_label = st.radio("طريقتك", ["⚡ احجز الآن بالسعر الحالي", "🎯 احجز لي تلقائياً عند سعر"],
+                      horizontal=True, key="mode_radio", label_visibility="collapsed")
+st.session_state["mode"] = "target" if mode_label.startswith("🎯") else "now"
+name_in = st.text_input("اسمك الأول (اختياري)", max_chars=25, key="nm")
+target_val = None
+if st.session_state["mode"] == "target":
+    lo, hi = int(d0["floor_price"]), int(d0["start_price"])
+    target_val = st.slider("السعر الذي تريد الحجز عنده (ريال)", lo, hi,
+                           value=int(lo + (hi - lo) * 0.35), key=f"tgt_{d0['drop_id']}")
+    tt, ahead = preview_rank(d0, time.time(), "target", target_val)
+    seats_free = d0["stock"] - ahead
+    when = fmt_dur(tt - time.time())
+    if seats_free <= 0:
+        st.markdown(f'<div class="lq-box b-bad">⚠️ قبلك الآن {ahead} طلبات تملأ كل المقاعد. بهذا الهدف لن تدخل إلا إذا ألغى أحدهم. جرّب سعراً أعلى.</div>', unsafe_allow_html=True)
+    else:
+        st.markdown(f'<div class="lq-box b-wait">🎯 ينفَّذ طلبك بعد ~{when} عند سعر {price_at(d0, tt)} ريال. '
+                    f'قبلك الآن {ahead} من {d0["stock"]} مقاعد → يبقى لك {seats_free}. '
+                    'كل ما خفضت هدفك زاد توفيرك وزاد خطر أن يسبقك غيرك.</div>', unsafe_allow_html=True)
 
-    function initScratchCard() {{
-      const canvas = document.getElementById("scratch-canvas");
-      const rect = canvas.parentElement.getBoundingClientRect();
-      canvas.width = rect.width || 340;
-      canvas.height = rect.height || 112;
-      const ctx = canvas.getContext("2d");
+if st.button("✅ تأكيد الحجز", type="primary", use_container_width=True):
+    if mine_n >= MAX_ORDERS_PER_SESSION:
+        st.warning("وصلت الحد الأقصى من الطلبات في هذه الجولة.")
+    else:
+        code, msg = place_order(st.session_state["mode"], clean_name(name_in), target_val)
+        if code:
+            st.session_state["mine"].append(code)
+            st.toast("تم تسجيل طلبك ✅", icon="⚡")
+        else:
+            st.error(msg)
 
-      const grad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
-      grad.addColorStop(0, "#f59e0b");
-      grad.addColorStop(0.5, "#fbbf24");
-      grad.addColorStop(1, "#d97706");
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+# ---------- طلباتي ----------
+SCRATCH = """<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0;font-family:Cairo,system-ui,sans-serif;background:transparent}
+.w{position:relative;height:112px;border-radius:16px;overflow:hidden;border:2px solid #ffb020;background:#16223a;display:flex;align-items:center;justify-content:center;text-align:center;color:#ffe3a3}
+b{color:#d7ff3a}canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;transition:opacity .5s}</style></head><body>
+<div class="w"><div><div style="font-weight:900;font-size:15px" id="l"></div><div style="font-size:12px;margin-top:4px">رمز الهدية: <b id="c"></b></div></div><canvas id="k"></canvas></div>
+<script>{const L=__L__,C=__C__;document.getElementById('l').textContent=L;document.getElementById('c').textContent=C;
+const k=document.getElementById('k'),r=k.getBoundingClientRect();k.width=r.width||340;k.height=r.height||112;const x=k.getContext('2d');
+const g=x.createLinearGradient(0,0,k.width,k.height);g.addColorStop(0,'#ffb020');g.addColorStop(.5,'#ffd56a');g.addColorStop(1,'#d98a0b');
+x.fillStyle=g;x.fillRect(0,0,k.width,k.height);x.fillStyle='#1a1200';x.font='900 16px Cairo,sans-serif';x.textAlign='center';
+x.fillText('امسح بإصبعك لكشف هديتك',k.width/2,k.height/2+6);let down=false,n=0;
+function sc(e){const b=k.getBoundingClientRect();x.globalCompositeOperation='destination-out';x.beginPath();x.arc(e.clientX-b.left,e.clientY-b.top,20,0,7);x.fill();
+if(++n%8==0){const d=x.getImageData(0,0,k.width,k.height).data;let c=0,t=0;for(let i=3;i<d.length;i+=64){t++;if(d[i]===0)c++}if(c/t>.5){k.style.opacity=0;k.style.pointerEvents='none'}}}
+k.addEventListener('pointerdown',e=>{down=true;k.setPointerCapture(e.pointerId);sc(e)});k.addEventListener('pointermove',e=>{if(down)sc(e)});
+k.addEventListener('pointerup',()=>down=false);}</script></body></html>"""
 
-      ctx.fillStyle = "#090d16";
-      ctx.font = "900 16px Cairo, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("🪙 امسح هنا بإصبعك لكشف هديتك", canvas.width / 2, canvas.height / 2 + 6);
 
-      let drawing = false;
-      function scratch(x, y) {{
-        ctx.globalCompositeOperation = "destination-out";
-        ctx.beginPath();
-        ctx.arc(x, y, 22, 0, Math.PI * 2);
-        ctx.fill();
-      }}
-      function getPos(e) {{
-        const r = canvas.getBoundingClientRect();
-        const touch = e.touches ? e.touches[0] : e;
-        return {{ x: touch.clientX - r.left, y: touch.clientY - r.top }};
-      }}
+def scratch_card(code, drop_id):
+    rw = reward_for(code, drop_id)
+    page = SCRATCH.replace("__L__", json.dumps(rw["label"], ensure_ascii=False)).replace("__C__", json.dumps(rw["code"]))
+    if hasattr(st, "iframe"):
+        st.iframe(page, height=125)
+    else:
+        components.html(page, height=125)
+    return rw
 
-      canvas.addEventListener("mousedown", (e) => {{ drawing = true; const p = getPos(e); scratch(p.x, p.y); }});
-      canvas.addEventListener("mousemove", (e) => {{ if (!drawing) return; const p = getPos(e); scratch(p.x, p.y); }});
-      window.addEventListener("mouseup", () => {{ drawing = false; }});
 
-      canvas.addEventListener("touchstart", (e) => {{ drawing = true; const p = getPos(e); scratch(p.x, p.y); }}, {{ passive: true }});
-      canvas.addEventListener("touchmove", (e) => {{ if (!drawing) return; const p = getPos(e); scratch(p.x, p.y); }}, {{ passive: true }});
-      canvas.addEventListener("touchend", () => {{ drawing = false; }});
-    }}
-  </script>
-</body>
-</html>
-"""
+@_frag(run_every=2)
+def my_orders():
+    d = shared["drop"]
+    if not st.session_state["mine"]:
+        return
+    st.markdown('<div style="font-weight:900;color:#d7ff3a;margin:10px 0 2px">📋 طلباتي</div>', unsafe_allow_html=True)
+    res, _ = settle(d, time.time())
+    for code in reversed(st.session_state["mine"]):
+        o = next((x for x in d["orders"] if x["code"] == code), None)
+        if o is None:
+            st.markdown(f'<div class="lq-box b-bad">الطلب <span class="lq-code">{html.escape(code)}</span> ألغي أو من جولة سابقة.</div>', unsafe_allow_html=True)
+            continue
+        r = res[code]
+        nm = html.escape(o["name"])
+        if r["status"] == "won":
+            saved = d["start_price"] - r["paid"]
+            st.markdown(
+                f'<div class="lq-box b-ok">🎉 مبروك يا {nm}! تم تثبيت سعرك<div class="lq-big">{r["paid"]} ريال</div>'
+                f'كود الحجز: <span class="lq-code">{html.escape(code)}</span><br>'
+                f'ترتيبك #{r["rank"]} من {d["stock"]}' + (f' • وفّرت {saved} ريال عن سعر البداية' if saved > 0 else '') + '</div>', unsafe_allow_html=True)
+            rw = scratch_card(code, d["drop_id"])
+            msg = "\n".join(["⚡ *حجز مؤكد من لقطة+*", f"• العرض: *{d['title']}*", f"• الاسم: *{o['name']}*",
+                             f"• السعر المثبّت: *{r['paid']} ريال*", f"• كود الحجز: *{code}*",
+                             f"• الهدية: *{rw['label']}* ({rw['code']})"])
+            st.link_button("📲 أرسل الحجز والهدية عبر واتساب", f"https://wa.me/{WHATSAPP_PHONE}?text={quote(msg)}",
+                           use_container_width=True)
+        elif r["status"] == "waiting":
+            eta = fmt_dur(r["trigger"] - time.time())
+            what = "ينفَّذ الآن" if r["trigger"] <= time.time() else f"ينفَّذ تلقائياً بعد {eta} عند {price_at(d, r['trigger'])} ريال"
+            st.markdown(f'<div class="lq-box b-wait">⏳ طلب <span class="lq-code">{html.escape(code)}</span> — {what}.<br>ترتيبك الحالي #{r["rank"]} من {d["stock"]} مقاعد.</div>', unsafe_allow_html=True)
+            st.button("إلغاء هذا الطلب", key=f"c_{code}", on_click=cancel_order, args=(code,))
+        else:
+            st.markdown(f'<div class="lq-box b-bad">لا مقعد حالياً لطلب <span class="lq-code">{html.escape(code)}</span> (ترتيبك #{r["rank"]} والمقاعد {d["stock"]}). '
+                        'يدخل فقط إذا ألغى من قبلك.</div>', unsafe_allow_html=True)
+            st.button("إلغاء هذا الطلب", key=f"c_{code}", on_click=cancel_order, args=(code,))
 
-if hasattr(st, "iframe"):
-    st.iframe(CLIENT_HTML, height=540)
-else:
-    components.html(CLIENT_HTML, height=540, scrolling=False)
 
-# ==============================================================================
-# 3. غرفة تحكم المبتكر (إطلاق جولة جديدة أو خصم قطعة عند البيع)
-# ==============================================================================
-st.session_state.setdefault("laqta_adm", False)
+my_orders()
 
-with st.expander("🎛️ لوحة تحكم المبتكر (إطلاق مزاد / خصم قطعة مباعة)", expanded=False):
-    if not st.session_state["laqta_adm"]:
-        with st.form("laqta_login", clear_on_submit=True):
-            pin_val = st.text_input("رمز الإدارة:", type="password")
-            if st.form_submit_button("🔓 فتح التحكم"):
-                if hmac.compare_digest(pin_val.strip().encode("utf-8"), ADMIN_PIN.encode("utf-8")):
-                    st.session_state["laqta_adm"] = True
+def _toggle_delivered(code):
+    with shared["lock"]:
+        for o in shared["drop"]["orders"]:
+            if o["code"] == code:
+                o["delivered"] = bool(st.session_state.get(f"dl_{code}"))
+        save_db()
+
+
+# ---------- لوحة المبتكر ----------
+st.session_state.setdefault("adm", False)
+st.session_state.setdefault("adm_fail", 0)
+st.session_state.setdefault("adm_lock", 0.0)
+
+with st.expander("🎛️ لوحة التاجر"):
+    if not st.session_state["adm"]:
+        locked = time.time() < st.session_state["adm_lock"]
+        with st.form("adm_login", clear_on_submit=True):
+            pin = st.text_input("رمز الإدارة", type="password")
+            if st.form_submit_button("فتح") and not locked:
+                if hmac.compare_digest(pin.strip().encode(), ADMIN_PIN.encode()):
+                    st.session_state["adm"] = True
+                    st.session_state["adm_fail"] = 0
                     st.rerun()
                 else:
+                    st.session_state["adm_fail"] += 1
+                    if st.session_state["adm_fail"] >= 3:
+                        st.session_state["adm_lock"] = time.time() + 60
+                        st.session_state["adm_fail"] = 0
                     st.error("رمز غير صحيح")
+            elif locked:
+                st.error("محاولات كثيرة، انتظر دقيقة.")
     else:
-        c_p1, c_p2, c_p3 = st.columns(3)
-        if c_p1.button("🚗 حماية سيارة"):
+        def launch(p):
             with shared["lock"]:
-                p = PRESETS["car"]
-                shared["drop"].update({**p, "drop_id": uuid.uuid4().hex[:6].upper(), "claimed": 0, "start_ts": time.time(), "active": True})
-                save_db()
-            st.rerun()
-        if c_p2.button("🎾 بادل 99"):
-            with shared["lock"]:
-                p = PRESETS["padel"]
-                shared["drop"].update({**p, "drop_id": uuid.uuid4().hex[:6].upper(), "claimed": 0, "start_ts": time.time(), "active": True})
-                save_db()
-            st.rerun()
-        if c_p3.button("🧴 عطور"):
-            with shared["lock"]:
-                p = PRESETS["perfume"]
-                shared["drop"].update({**p, "drop_id": uuid.uuid4().hex[:6].upper(), "claimed": 0, "start_ts": time.time(), "active": True})
+                shared["drop"] = new_drop(p)
                 save_db()
             st.rerun()
 
-        st.markdown("---")
-        s1, s2 = st.columns(2)
-        if s1.button("✅ تم بيع قطعة (-1 من المتبقي)"):
-            with shared["lock"]:
-                if shared["drop"]["claimed"] < shared["drop"]["stock"]:
-                    shared["drop"]["claimed"] += 1
-                    save_db()
+        c1, c2, c3 = st.columns(3)
+        if c1.button("🚗 سيارة"):
+            launch(PRESETS["car"])
+        if c2.button("🎾 بادل"):
+            launch(PRESETS["padel"])
+        if c3.button("🧴 عطور"):
+            launch(PRESETS["perfume"])
+        with st.form("custom"):
+            t_in = st.text_input("عنوان العرض", value=d0["title"])
+            s_in = st.text_input("الوصف", value=d0["subtitle"])
+            a, b = st.columns(2)
+            sp = a.number_input("سعر البداية", 2, 5000, int(d0["start_price"]))
+            fp = b.number_input("أرضية السعر", 1, 4999, int(d0["floor_price"]))
+            c, e = st.columns(2)
+            ss = c.number_input("ينزل كل (ثانية)", 3, 3600, int(d0["step_sec"]))
+            sk = e.number_input("الكمية", 1, 500, int(d0["stock"]))
+            og = st.number_input("السعر المعتاد (0 = لا يظهر)", 0, 10000, int(d0.get("orig_price") or 0))
+            if st.form_submit_button("🚀 إطلاق جولة جديدة"):
+                if fp >= sp:
+                    st.error("الأرضية لازم تكون أقل من سعر البداية.")
+                else:
+                    launch(dict(title=t_in.strip() or "عرض", subtitle=s_in.strip(), start_price=int(sp),
+                                floor_price=int(fp), step_sar=1, step_sec=int(ss), stock=int(sk), orig_price=int(og)))
+        st.markdown("**🔎 تحقق من كود عميل**")
+        vc = st.text_input("الكود", key="vc").strip().upper()
+        if vc:
+            o = next((x for x in d0["orders"] if x["code"] == vc), None)
+            if o and hmac.compare_digest(sign_code(d0["drop_id"], o["n"], o["name"]), vc):
+                r, _ = settle(d0, time.time())
+                st.success(f"كود صحيح ✓ — {o['name']} — {r[vc]['status']} — {r[vc]['paid'] or '-'} ريال")
+                st.checkbox("تم التسليم", value=o["delivered"], key=f"dl_{vc}",
+                            on_change=lambda c=vc: _toggle_delivered(c))
+            else:
+                st.error("كود غير موجود أو غير صالح في هذه الجولة.")
+        rr, wn = settle(d0, time.time())
+        st.markdown(f"**الطلبات ({len(d0['orders'])})** — مباع {wn} من {d0['stock']}")
+        if d0["orders"]:
+            st.table([{"الكود": o["code"], "الاسم": o["name"], "النوع": "الآن" if o["kind"] == "now" else f"عند {o['target']}",
+                       "الحالة": rr[o["code"]]["status"], "السعر": rr[o["code"]]["paid"] or "-",
+                       "سُلّم": "✓" if o["delivered"] else ""} for o in d0["orders"]])
+        st.download_button("⬇️ نسخة احتياطية JSON", json.dumps(d0, ensure_ascii=False, indent=1),
+                           file_name="laqta_plus_backup.json")
+        if st.button("خروج من لوحة التاجر"):
+            st.session_state["adm"] = False
             st.rerun()
-        if s2.button("🔄 إعادة تصفير المؤقت الآن"):
-            with shared["lock"]:
-                shared["drop"]["start_ts"] = time.time()
-                save_db()
-            st.rerun()
-
-        with st.form("custom_drop_form"):
-            t_in = st.text_input("عنوان العرض:", value=drop["title"])
-            sub_in = st.text_input("الوصف المختصر:", value=drop["subtitle"])
-            col_a, col_b = st.columns(2)
-            sp_in = col_a.number_input("سعر البداية (ريال):", value=int(drop["start_price"]), min_value=5)
-            fp_in = col_b.number_input("أقل سعر أرضية (ريال):", value=int(drop["floor_price"]), min_value=1)
-            col_c, col_d = st.columns(2)
-            sec_in = col_c.number_input("ينزل 1 ريال كل (ثانية):", value=int(drop["step_sec"]), min_value=3)
-            stk_in = col_d.number_input("الكمية المتاحة:", value=int(drop["stock"]), min_value=1)
-            if st.form_submit_button("🚀 إطلاق الجولة الآن"):
-                with shared["lock"]:
-                    shared["drop"].update({
-                        "drop_id": uuid.uuid4().hex[:6].upper(),
-                        "title": t_in.strip(),
-                        "subtitle": sub_in.strip(),
-                        "start_price": int(sp_in),
-                        "floor_price": int(fp_in),
-                        "step_sar": 1,
-                        "step_sec": int(sec_in),
-                        "stock": int(stk_in),
-                        "claimed": 0,
-                        "start_ts": time.time(),
-                        "active": True,
-                    })
-                    save_db()
-                st.rerun()
