@@ -1,2462 +1,1096 @@
-import hmac
-import re
-import time
+# -*- coding: utf-8 -*-
+"""
+مشروع تخرج تفاعلي
+«تصميم الحوافز في منظومة سكن جامعي ذكية: نظرية الألعاب وتصميم الآليات
+ من خلال التوأم الرقمي ومنصة لقطة للمزاد التنازلي»
 
+التشغيل:  streamlit run graduation_project.py
+"""
+from itertools import combinations
+
+import numpy as np
+import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 
-# ==============================================================================
-# سكن جامعة 3 — الإصدار v21.0 (الجولة + التنسيق والاستمرارية + المحاكيات + التقارير)
-# لوحة 4 أعمدة (Trello) • مواعيد وتصدير .ics لتقويم أبل • واتساب • محاكاة 14 يوماً
-# ==============================================================================
+st.set_page_config(page_title="مشروع التخرج — نظرية الألعاب في المنظومة الذكية",
+                   page_icon="🎓", layout="wide")
+
+# ───────────────────────── التصميم ─────────────────────────
+st.markdown("""
+<style>
+html, body, [data-testid="stAppViewContainer"], [data-testid="stApp"] {
+  background:#0b1020 !important; color:#e6ebf7; direction:rtl;
+  font-family:'Segoe UI','Noto Sans Arabic',Tahoma,Arial,sans-serif;}
+[data-testid="stHeader"], footer {display:none !important;}
+.block-container {max-width:1100px !important; padding-top:1rem !important;}
+* {direction:rtl;}
+h1,h2,h3,h4 {color:#fff !important; text-align:right;}
+p, li, label, span, div {text-align:right;}
+.hero {background:linear-gradient(135deg,#1a2a6c,#2b1055 60%,#0f766e); border-radius:20px; padding:26px 28px; margin-bottom:14px;}
+.hero h1 {margin:0 0 6px 0; font-size:1.9rem;} .hero p {color:#d6defa; margin:0; line-height:1.9;}
+.card {background:#121a30; border:1px solid #243256; border-radius:16px; padding:14px 16px; margin:10px 0;}
+.card h4 {margin:0 0 6px 0; color:#9db4ff !important;}
+.key {background:#0f2a22; border:1px solid #14805a; border-radius:12px; padding:10px 14px; margin:8px 0; color:#b8f3d8;}
+.warn {background:#33270a; border:1px solid #b9801a; border-radius:12px; padding:10px 14px; margin:8px 0; color:#ffe2a1;}
+.kpi {display:inline-block; min-width:140px; background:#0e1730; border:1px solid #243256; border-radius:12px;
+  padding:8px 12px; margin:4px; text-align:center;}
+.kpi b {display:block; font-size:1.3rem; color:#fff;} .kpi span {font-size:.75rem; color:#8fa0c8;}
+.stTabs [data-baseweb="tab-list"] {gap:2px; flex-wrap:wrap;}
+.stTabs [data-baseweb="tab"] {padding:8px 12px; font-size:.9rem;}
+code, pre {direction:ltr !important; text-align:left !important;}
+[data-testid="stMetricValue"] {direction:ltr;}
+</style>
+""", unsafe_allow_html=True)
 
 
-def _admin_pin():
-    try:
-        pin = str(st.secrets.get("MAQSOOM_PIN", "")).strip()
-    except Exception:
-        pin = ""
-    return (pin, True) if pin else ("9900", False)
+def card(title, body):
+    st.markdown(f"<div class='card'><h4>{title}</h4>{body}</div>", unsafe_allow_html=True)
 
 
-ADMIN_PIN, PIN_FROM_SECRETS = _admin_pin()
+def key(text):
+    st.markdown(f"<div class='key'>💡 {text}</div>", unsafe_allow_html=True)
 
 
-def _role_pins():
-    out = {}
-    for role, key in (("manager", "MANAGER_PIN"), ("assistant", "ASSISTANT_PIN"), ("tech", "TECH_PIN")):
-        try:
-            v = str(st.secrets.get(key, "")).strip()
-        except Exception:
-            v = ""
-        if v:
-            out[role] = v
+def warn(text):
+    st.markdown(f"<div class='warn'>⚠️ {text}</div>", unsafe_allow_html=True)
+
+
+def kpis(items):
+    st.markdown("".join(f"<div class='kpi'><b>{v}</b><span>{k}</span></div>" for k, v in items),
+                unsafe_allow_html=True)
+
+
+# ───────────────────────── 1) المزاد التنازلي ─────────────────────────
+def dutch_prices(v, alphas, L, start, reserve, step, k, rng):
+    """يعيد (المشترون الفائزون، أسعارهم). المزايد i يضغط حين تصل الساعة إلى b_i = L + a_i (v_i - L)."""
+    T, n = v.shape
+    b = L + alphas[None, :] * (v - L)
+    b = np.minimum(b, start)
+    # الساعة منفصلة: أول سعر على الشبكة (start - j*step) لا يزيد عن العرض
+    j = np.ceil((start - b) / step - 1e-12)
+    price = start - j * step
+    ok = price >= reserve - 1e-9
+    key_ = np.where(ok, price + rng.random((T, n)) * 1e-6, -np.inf)  # كسر التعادل عشوائياً (أسرع نقرة)
+    order = np.argsort(-key_, axis=1)[:, :k]
+    rows = np.arange(T)[:, None]
+    win_price = np.where(ok[rows, order], price[rows, order], np.nan)
+    return order, win_price
+
+
+@st.cache_data(show_spinner=False)
+def dutch_experiment(n, k, L, H, start, reserve, step, cost, alpha, T, seed, posted=True):
+    rng = np.random.default_rng(seed)
+    v = rng.uniform(L, H, (T, n))
+    order, wp = dutch_prices(v, np.full(n, alpha), L, start, reserve, step, k, rng)
+    sold = np.isfinite(wp)
+    revenue = np.nansum(wp, axis=1)
+    units = sold.sum(axis=1)
+    profit = revenue - cost * units
+    # سعر ثابت: أفضل سعر على الشبكة
+    grid = np.linspace(max(reserve, 0.0), min(start, H), 60) if posted else np.array([])
+    best_p, best_profit = 0.0, 0.0
+    prof_curve = []
+    for p in grid:
+        demand = (v >= p).sum(axis=1)
+        u = np.minimum(demand, k)
+        pr = ((p - cost) * u).mean()
+        prof_curve.append(pr)
+        if pr > best_profit:
+            best_p, best_profit = p, pr
+    return {"profit": profit.mean(), "revenue": revenue.mean(), "units": units.mean(),
+            "avg_price": (np.nansum(wp) / max(1, sold.sum())),
+            "best_p": best_p, "best_profit": best_profit,
+            "grid": grid, "curve": np.array(prof_curve)}
+
+
+@st.cache_data(show_spinner=False)
+def dutch_best_response(n, k, L, H, start, reserve, step, alpha_others, T, seed):
+    rng = np.random.default_rng(seed)
+    v = rng.uniform(L, H, (T, n))
+    grid = np.round(np.arange(0.40, 1.0001, 0.02), 3)
+    util = []
+    for af in grid:
+        alphas = np.full(n, alpha_others)
+        alphas[0] = af
+        rng2 = np.random.default_rng(seed + 1)  # أرقام عشوائية مشتركة لمقارنة عادلة
+        order, wp = dutch_prices(v, alphas, L, start, reserve, step, k, rng2)
+        win0 = (order == 0) & np.isfinite(wp)
+        pay = np.where(win0, v[:, [0]] - wp, 0.0).sum(axis=1)
+        util.append(pay.mean())
+    return grid, np.array(util)
+
+
+# ───────────────────────── 2) حلّال توازن ناش (ثنائي المصفوفة) ─────────────────────────
+def nash_equilibria(A, B):
+    """تعداد الدعامات: يجد كل توازنات ناش (نقية ومختلطة) للعبة غير المنحلّة."""
+    A = np.array(A, float)
+    B = np.array(B, float)
+    m, n = A.shape
+    out = []
+    for k in range(1, min(m, n) + 1):
+        for I in combinations(range(m), k):
+            for J in combinations(range(n), k):
+                M = np.zeros((k + 1, k + 1))
+                M[:k, :k] = A[np.ix_(I, J)]
+                M[:k, k] = -1
+                M[k, :k] = 1
+                rhs = np.zeros(k + 1)
+                rhs[k] = 1
+                M2 = np.zeros((k + 1, k + 1))
+                M2[:k, :k] = B[np.ix_(I, J)].T
+                M2[:k, k] = -1
+                M2[k, :k] = 1
+                try:
+                    s1 = np.linalg.solve(M, rhs)
+                    s2 = np.linalg.solve(M2, rhs)
+                except np.linalg.LinAlgError:
+                    continue
+                y, v = s1[:k], s1[k]
+                x, w = s2[:k], s2[k]
+                if (y < -1e-9).any() or (x < -1e-9).any():
+                    continue
+                X = np.zeros(m)
+                Y = np.zeros(n)
+                X[list(I)] = x
+                Y[list(J)] = y
+                if (A @ Y).max() > v + 1e-7 or (X @ B).max() > w + 1e-7:
+                    continue
+                if not any(np.allclose(X, e[0], atol=1e-6) and np.allclose(Y, e[1], atol=1e-6) for e in out):
+                    out.append((X, Y, float(X @ A @ Y), float(X @ B @ Y)))
     return out
 
 
-ROLE_PINS = _role_pins()
-RBAC_ON = bool(ROLE_PINS)
+def inspection_game(b, F, p, c, D, h, with_basket=False, g=0.0, m=0.0):
+    """الصفوف: المقيم. الأعمدة: الإدارة {تفتيش، تجاهل}."""
+    if not with_basket:
+        A = [[b - p * F, b], [0, 0]]
+        B = [[-c - (1 - p) * D - p * h, -D], [-c, 0]]
+    else:
+        A = [[b - p * F, b], [g, g], [0, 0]]
+        B = [[-c - (1 - p) * D - p * h, -D], [-c - m, -m], [-c, 0]]
+    return A, B
 
-st.set_page_config(
-    page_title="سكن جامعة 3 | الجولة والتنسيق والمحاكيات v21.0",
-    page_icon="🏢",
-    layout="wide",
-    initial_sidebar_state="collapsed",
-)
 
-st.markdown(
-    '''
-<style>
-header[data-testid="stHeader"], #MainMenu, footer, div[data-testid="stToolbar"] {
-    display: none !important;
+# ───────────────────────── 3) التكرار والتعاون ─────────────────────────
+STRATS = {
+    "متعاون دائماً": lambda me, ot, r: 1,
+    "غادر دائماً": lambda me, ot, r: 0,
+    "المعاملة بالمثل (TFT)": lambda me, ot, r: 1 if not ot else ot[-1],
+    "الحقد الأبدي (Grim)": lambda me, ot, r: 0 if 0 in ot else 1,
+    "بافلوف (WSLS)": lambda me, ot, r: 1 if not me else (me[-1] if me[-1] == ot[-1] else 1 - me[-1]),
+    "TFT متسامح (2)": lambda me, ot, r: 0 if len(ot) >= 2 and ot[-1] == 0 and ot[-2] == 0 else 1,
+    "عشوائي": lambda me, ot, r: int(r.random() < 0.5),
 }
-.stApp {
-    background-color: #050811 !important;
+
+
+@st.cache_data(show_spinner=False)
+def tournament(Tt, R, P, S, rounds, noise, reps, seed):
+    names = list(STRATS)
+    rng = np.random.default_rng(seed)
+    pay = {(1, 1): (R, R), (1, 0): (S, Tt), (0, 1): (Tt, S), (0, 0): (P, P)}
+    M = np.zeros((len(names), len(names)))
+    for i, a in enumerate(names):
+        for j, b in enumerate(names):
+            tot = 0.0
+            for _ in range(reps):
+                ha, hb, sa = [], [], 0.0
+                for r in range(rounds):
+                    x = STRATS[a](ha, hb, rng)
+                    y = STRATS[b](hb, ha, rng)
+                    if rng.random() < noise:
+                        x = 1 - x
+                    if rng.random() < noise:
+                        y = 1 - y
+                    sa += pay[(x, y)][0]
+                    ha.append(x)
+                    hb.append(y)
+                tot += sa / rounds
+            M[i, j] = tot / reps
+    return names, M
+
+
+# ───────────────────────── 4) المحاكاة القائمة على الوكلاء (تعلّم رووث-إيريف) ─────────────────────────
+@st.cache_data(show_spinner=False)
+def abm(basket, shield, n, days, runs, b_lo, b_hi, F, p, rho, g, phi, k_fair, k_unfair, seed):
+    rng = np.random.default_rng(seed)
+    cook_rate = np.zeros(days)
+    complaints = fines = exempt = 0.0
+    for _ in range(runs):
+        b = rng.uniform(b_lo, b_hi, n)
+        S = np.full((n, 3), 20.0)
+        if not basket:
+            S[:, 1] = 0.0
+        for d in range(days):
+            P = S / S.sum(axis=1, keepdims=True)
+            a = np.minimum((rng.random(n)[:, None] > np.cumsum(P, axis=1)).sum(axis=1), 2)
+            cook = a == 0
+            inspected = np.zeros(n, bool)
+            inspected[rng.permutation(n)[: int(round(rho * n))]] = True
+            fault = rng.random(n) < phi
+            detected = inspected & cook & (rng.random(n) < p)
+            exempt_hit = detected & fault & shield
+            fined = detected & ~exempt_hit
+            unfair = fined & fault
+            complaints += (fined & ~fault).sum() * k_fair + unfair.sum() * k_unfair
+            fines += fined.sum()
+            exempt += exempt_hit.sum()
+            payoff = np.where(cook, b - F * fined, np.where(a == 1, g, 0.0))
+            S *= 0.99
+            S[np.arange(n), a] += payoff + F
+            cook_rate[d] += cook.mean()
+    return cook_rate / runs, complaints / runs, fines / runs, exempt / runs
+
+
+# ───────────────────────── 5) الماكيتات (محاكاة Arduino حية في المتصفح) ─────────────────────────
+import math
+
+ARDUINO_SKETCH = """// ماكيت 1: كاشف السخان + سبت المُسلّم  (Tinkercad Circuits - Arduino Uno R3)
+// التوصيل: A0=مقاومة متغيرة (تحاكي حساس تيار) | A1=TMP36 | D2=زر (INPUT_PULLUP)
+//          D6=LED أخضر | D7=LED أحمر | D8=Piezo
+const int PIN_CURRENT = A0;
+const int PIN_TEMP    = A1;
+const int PIN_BASKET  = 2;
+const int LED_GREEN   = 6;
+const int LED_RED     = 7;
+const int BUZZER      = 8;
+
+const int   THRESH_ADC     = 256;    // ~2.5 امبير من مقياس 10 امبير
+const float TEMP_LIMIT_C   = 45.0;
+const unsigned long CONFIRM_MS = 3000;  // نافذة التأكيد الزمني (تقلل الإنذارات الكاذبة)
+
+unsigned long overSince = 0;
+unsigned long greenUntil = 0;
+bool alarmLatched = false;
+int handedCount = 0;
+
+void setup() {
+  pinMode(LED_GREEN, OUTPUT);
+  pinMode(LED_RED, OUTPUT);
+  pinMode(BUZZER, OUTPUT);
+  pinMode(PIN_BASKET, INPUT_PULLUP);
+  Serial.begin(9600);
 }
-.block-container {
-    padding: 0 !important;
-    margin: 0 !important;
-    max-width: 100% !important;
+
+void loop() {
+  int adc = analogRead(PIN_CURRENT);
+  float volts = analogRead(PIN_TEMP) * 5.0 / 1024.0;
+  float tempC = (volts - 0.5) * 100.0;
+  bool over = (adc > THRESH_ADC) || (tempC > TEMP_LIMIT_C);
+  unsigned long now = millis();
+
+  if (over) {
+    if (overSince == 0) overSince = now;
+    if (!alarmLatched && now - overSince >= CONFIRM_MS) {
+      alarmLatched = true;
+      Serial.println("ALARM,confirmed");
+    }
+  } else {
+    overSince = 0;
+  }
+
+  if (digitalRead(PIN_BASKET) == LOW && alarmLatched) {
+    alarmLatched = false;
+    overSince = 0;
+    handedCount++;
+    greenUntil = now + 2000;
+    Serial.print("HANDED,");
+    Serial.println(handedCount);
+    delay(250);                    // تخلص من ارتداد الزر
+  }
+
+  digitalWrite(LED_RED, alarmLatched ? HIGH : LOW);
+  digitalWrite(LED_GREEN, now < greenUntil ? HIGH : LOW);
+  if (alarmLatched) tone(BUZZER, 1800); else noTone(BUZZER);
+  delay(20);
 }
-iframe {
-    width: 100% !important;
-    min-height: 94vh !important;
-    border: none !important;
-    display: block !important;
-}
-div[data-testid="stExpander"] {
-    max-width: 500px;
-    margin: 4px auto 0 auto;
-    background: #0f172a;
-    border: 1px solid rgba(56, 189, 248, 0.3);
-    border-radius: 12px;
-}
-div[data-testid="stExpander"] * { color: #e2e8f0; font-family: 'Cairo', sans-serif; }
-div[data-testid="stExpander"] input { background: #1e293b !important; color: #ffffff !important; }
-div[data-testid="stExpander"] button { background: #10b981 !important; color: #022c22 !important; font-weight: 900; border: 0; }
-div[data-testid="stExpander"] button * { color: #022c22 !important; }
-</style>
-''',
-    unsafe_allow_html=True,
-)
-
-# ---------------- بوابة الدخول على الخادم ----------------
-ss = st.session_state
-ss.setdefault("adm_ok", False)
-ss.setdefault("adm_fails", 0)
-ss.setdefault("adm_lock", 0.0)
-ss.setdefault("role", "")
-AR_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
-
-
-def _qp(key):
-    try:
-        val = st.query_params.get(key, "")
-    except Exception:
-        val = ""
-    if isinstance(val, list):
-        val = val[0] if val else ""
-    return str(val).strip()
-
-
-ROOM = _qp("room").translate(AR_DIGITS)
-ROOM = ROOM if re.fullmatch(r"[1-6][0-9]{2}", ROOM) else ""
-ACTION = _qp("basket") == "1" and "basket" or (_qp("verify") == "1" and "verify" or "")
-RESIDENT_LINK = bool(ROOM) and not ss.adm_ok and not ss.role
-
-if not RESIDENT_LINK:
-    with st.expander("🔐 رمز الإدارة", expanded=False):
-        if ss.adm_ok:
-            st.success("✅ صلاحية المالك مفعّلة.")
-            if st.button("🚪 خروج"):
-                ss.adm_ok = False
-                st.rerun()
-        elif ss.role:
-            st.success(f"✅ الدور: {ss.role}")
-            if st.button("🚪 خروج", key="role_out"):
-                ss.role = ""
-                st.rerun()
-        else:
-            wait = int(ss.adm_lock - time.time())
-            if wait > 0:
-                st.error(f"🔒 مقفل مؤقتاً ({wait} ثانية).")
-            else:
-                with st.form("admin_login", clear_on_submit=True):
-                    pin_in = st.text_input("رمز الدخول", type="password")
-                    sent = st.form_submit_button("🔓 دخول")
-                if sent:
-                    given = pin_in.strip().translate(AR_DIGITS).encode("utf-8")
-                    role_hit = ""
-                    for role, pin in ROLE_PINS.items():
-                        if hmac.compare_digest(given, pin.encode("utf-8")):
-                            role_hit = role
-                    if hmac.compare_digest(given, ADMIN_PIN.encode("utf-8")):
-                        ss.adm_ok = True
-                        ss.role = ""
-                        ss.adm_fails = 0
-                        st.rerun()
-                    elif role_hit:
-                        ss.role = role_hit
-                        ss.adm_fails = 0
-                        st.rerun()
-                    else:
-                        ss.adm_fails += 1
-                        if ss.adm_fails >= 3:
-                            ss.adm_lock = time.time() + 60
-                            ss.adm_fails = 0
-                            st.error("🔒 قفل 60 ثانية.")
-                        else:
-                            st.error(f"❌ رمز خاطئ ({ss.adm_fails}/3)")
-
-HTML_APP = r"""<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>سكن جامعة 3 | الجولة والتنسيق والمحاكيات v21.0</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@700;800;900&display=swap" rel="stylesheet">
-  <style>
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    html, body {
-      margin: 0;
-      padding: 0;
-      font-family: 'Cairo', -apple-system, BlinkMacSystemFont, sans-serif;
-      background: #050811;
-      color: #f8fafc;
-      overflow-x: hidden;
-    }
-    button:active { transform: scale(0.96); }
-    input[type="range"] { accent-color: #10b981; cursor: pointer; }
-    .no-scrollbar::-webkit-scrollbar { display: none; }
-    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-
-    @keyframes wireFlow {
-      from { stroke-dashoffset: 24; }
-      to { stroke-dashoffset: 0; }
-    }
-    .wire-active {
-      stroke-dasharray: 6 6;
-      animation: wireFlow 0.55s linear infinite;
-    }
-    @keyframes fanSpin {
-      from { transform: rotate(0deg); }
-      to { transform: rotate(360deg); }
-    }
-    .spin-active {
-      transform-origin: center;
-      transform-box: fill-box;
-      animation: fanSpin 0.85s linear infinite;
-    }
-    @keyframes ledPulse {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.45; }
-    }
-    .led-pulse { animation: ledPulse 0.9s infinite; }
-
-    .floor-slab {
-      transition: transform 0.28s ease, box-shadow 0.28s ease, margin 0.28s ease;
-    }
-    .bb-pattern {
-      background-color: #f1f5f9;
-      background-image: radial-gradient(#94a3b8 1.25px, transparent 1.25px);
-      background-size: 10px 10px;
-    }
-  </style>
-</head>
-<body class="max-w-[520px] mx-auto px-2.5 pt-2 pb-16">
-
-  <!-- ===================================================================== -->
-  <!-- 1. شاشة الفحص الميداني المتراصة في متناول الإبهام                     -->
-  <!-- ===================================================================== -->
-  <div id="inspector-screen" class="space-y-1.5">
-
-    <div class="bg-[#0d1424] border border-white/10 rounded-2xl p-2 space-y-1.5">
-      <div class="flex justify-between items-center gap-1 px-0.5">
-        <span class="text-xs font-black text-slate-300">🏢 سكن جامعة 3</span>
-        <div class="flex items-center gap-1.5">
-          <button onclick="toggleAutoNext()" id="btn-autonext"
-                  class="text-[10px] font-black px-2 py-0.5 rounded-lg bg-sky-500/20 border border-sky-400 text-sky-200">
-            🧭 تنقل تلقائي: شغال
-          </button>
-          <span id="top-stats-pill" class="text-[10px] font-black text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded-lg">
-            0/90 • ⚠️0 • 🚨0
-          </span>
-        </div>
-      </div>
-      <div id="floor-bar" class="grid grid-cols-6 gap-1"></div>
-    </div>
-
-    <div id="floor-heater-strip"></div>
-
-    <div class="bg-[#0d1424] border border-white/10 rounded-2xl p-2 space-y-1">
-      <div class="flex justify-between items-center text-[11px] px-1">
-        <span id="floor-remaining-lbl" class="font-black text-sky-300">المتبقي في الدور: 19</span>
-        <div class="flex items-center gap-2">
-          <span id="walk-dir-lbl" class="text-[10px] text-slate-400 font-bold">اتجاه: تصاعدي ⬆️</span>
-          <button onclick="undoLastAction()" id="btn-undo" class="text-amber-300 font-black hidden">↩️ تراجع</button>
-        </div>
-      </div>
-      <div id="room-chips-row" class="flex gap-1.5 overflow-x-auto no-scrollbar py-0.5"></div>
-    </div>
-
-    <div id="center-room-stage"></div>
-
-    <div id="thumb-controls" class="space-y-1.5"></div>
-
-  </div>
-
-  <!-- ===================================================================== -->
-  <!-- 2. شاشة التنسيق والاستمرارية (لوحة 4 أعمدة • مواعيد .ics • واتساب • محاكاة) -->
-  <!-- ===================================================================== -->
-  <div id="coord-screen" class="hidden space-y-2">
-
-    <div class="bg-[#0d1424] border border-teal-400/35 rounded-2xl p-2 space-y-1.5">
-      <div class="flex justify-between items-center gap-2 px-0.5">
-        <span class="text-xs font-black text-teal-300">📋 مركز التنسيق والاستمرارية</span>
-        <span id="coord-kpi-pill" class="text-[10px] font-black px-2 py-0.5 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-200">
-          انتظار: 0 • جاري: 0/3
-        </span>
-      </div>
-      <div class="grid grid-cols-4 gap-1">
-        <button onclick="openCoordTab('board')" id="ctab-board" class="py-2 rounded-xl bg-teal-500 text-slate-950 font-black text-[11px]">
-          📌 اللوحة
-        </button>
-        <button onclick="openCoordTab('schedule')" id="ctab-schedule" class="py-2 rounded-xl bg-slate-800 text-slate-300 font-black text-[11px]">
-          📅 المواعيد
-        </button>
-        <button onclick="openCoordTab('comms')" id="ctab-comms" class="py-2 rounded-xl bg-slate-800 text-slate-300 font-black text-[11px]">
-          💬 التواصل
-        </button>
-        <button onclick="openCoordTab('sim')" id="ctab-sim" class="py-2 rounded-xl bg-slate-800 text-slate-300 font-black text-[11px]">
-          📈 المحاكاة
-        </button>
-      </div>
-    </div>
-
-    <div id="coord-panel-board" class="space-y-2"></div>
-    <div id="coord-panel-schedule" class="hidden space-y-2"></div>
-    <div id="coord-panel-comms" class="hidden space-y-2"></div>
-    <div id="coord-panel-sim" class="hidden space-y-2"></div>
-
-  </div>
-
-  <!-- ===================================================================== -->
-  <!-- 3. شاشة المحاكيات (3D Designs • Circuits • Codeblocks)                -->
-  <!-- ===================================================================== -->
-  <div id="simulators-screen" class="hidden space-y-2">
-
-    <div class="bg-[#0d1424] border border-sky-400/30 rounded-2xl p-2 space-y-1.5">
-      <div class="flex justify-between items-center gap-2 px-0.5">
-        <span class="text-xs font-black text-sky-300">🧪 مختبر المحاكيات</span>
-        <div class="flex items-center gap-1.5">
-          <span class="text-[10px] text-slate-400 font-bold">الغرفة:</span>
-          <select id="sim-room-select" onchange="selectSimRoom(this.value)"
-                  class="bg-[#161f30] border border-white/15 rounded-lg px-2 py-0.5 text-[11px] font-black text-white"></select>
-        </div>
-      </div>
-      <div class="grid grid-cols-3 gap-1">
-        <button onclick="openSimTab('3d')" id="stab-3d" class="py-2 rounded-xl bg-sky-500 text-slate-950 font-black text-[11px]">
-          🧊 3D Designs
-        </button>
-        <button onclick="openSimTab('circuits')" id="stab-circuits" class="py-2 rounded-xl bg-slate-800 text-slate-300 font-black text-[11px]">
-          🔌 Circuits
-        </button>
-        <button onclick="openSimTab('codeblocks')" id="stab-codeblocks" class="py-2 rounded-xl bg-slate-800 text-slate-300 font-black text-[11px]">
-          🧩 Codeblocks
-        </button>
-      </div>
-    </div>
-
-    <div id="sim-panel-3d" class="space-y-2"></div>
-    <div id="sim-panel-circuits" class="hidden space-y-2"></div>
-    <div id="sim-panel-codeblocks" class="hidden space-y-2"></div>
-
-  </div>
-
-  <!-- ===================================================================== -->
-  <!-- 4. شاشة التقارير ومصفوفة ربط عناصر المشروع التسعة                     -->
-  <!-- ===================================================================== -->
-  <div id="reports-screen" class="hidden space-y-2">
-    <div class="grid grid-cols-3 gap-1">
-      <button onclick="switchReport('operator')" id="rep-tab-op" class="py-2.5 rounded-2xl bg-purple-600 text-white font-black text-[11px]">
-        👷 1. المشغّل (أردو)
-      </button>
-      <button onclick="switchReport('basem')" id="rep-tab-bm" class="py-2.5 rounded-2xl bg-slate-800 text-slate-300 font-black text-[11px]">
-        🏛️ 2. أستاذ باسم
-      </button>
-      <button onclick="switchReport('matrix')" id="rep-tab-mx" class="py-2.5 rounded-2xl bg-slate-800 text-slate-300 font-black text-[11px]">
-        🧩 3. عناصر المشروع
-      </button>
-    </div>
-
-    <div id="wa-report-wrapper" class="space-y-2">
-      <pre id="wa-text-box" class="bg-[#0b1120] border border-white/15 rounded-2xl p-3 text-xs text-slate-100 whitespace-pre-wrap font-sans leading-relaxed max-h-[48vh] overflow-y-auto"></pre>
-
-      <a id="btn-direct-wa" href="#" target="_blank"
-         class="block w-full py-3 rounded-2xl bg-[#25D366] text-slate-950 font-black text-sm text-center no-underline shadow-lg">
-        📲 إرسال عبر واتساب مباشرة
-      </a>
-
-      <div class="grid grid-cols-3 gap-1.5">
-        <button onclick="copyReportText()" class="py-2.5 rounded-2xl bg-slate-800 border border-white/15 text-white font-black text-[11px]">
-          📋 نسخ النص
-        </button>
-        <button onclick="startNewCycle()" class="py-2.5 rounded-2xl bg-amber-500/20 border border-amber-400/50 text-amber-200 font-black text-[11px]">
-          🔄 دورة 5 أيام
-        </button>
-        <button onclick="clearAllWarnings()" class="py-2.5 rounded-2xl bg-rose-500/20 border border-rose-400/50 text-rose-200 font-black text-[11px]">
-          🧹 تصفير الإنذارات
-        </button>
-      </div>
-    </div>
-
-    <div id="project-matrix-wrapper" class="hidden space-y-2"></div>
-  </div>
-
-  <!-- ===================================================================== -->
-  <!-- 5. شاشة الساكن (تفتح تلقائياً عند دخول الرابط ?room=XXX)              -->
-  <!-- ===================================================================== -->
-  <div id="resident-screen" class="hidden space-y-2.5"></div>
-
-  <!-- إشعار عائم خفيف -->
-  <div id="toast-msg" class="fixed top-2.5 left-1/2 -translate-x-1/2 z-50 pointer-events-none"></div>
-
-  <!-- ===================================================================== -->
-  <!-- شريط التنقل السفلي الثابت للإبهام (4 أزرار متناسقة)                   -->
-  <!-- ===================================================================== -->
-  <nav class="fixed bottom-0 left-0 right-0 z-40 bg-[#090e1a]/95 backdrop-blur border-t border-white/15">
-    <div class="max-w-[520px] mx-auto grid grid-cols-4 gap-1 p-1.5">
-      <button onclick="openMainTab('inspector')" id="bnav-inspector" class="py-2.5 rounded-2xl bg-emerald-500 text-slate-950 font-black text-[11px]">
-        🧭 الجولة
-      </button>
-      <button onclick="openMainTab('coord')" id="bnav-coord" class="py-2.5 rounded-2xl bg-slate-900 text-slate-300 font-black text-[11px]">
-        📋 التنسيق
-      </button>
-      <button onclick="openMainTab('simulators')" id="bnav-simulators" class="py-2.5 rounded-2xl bg-slate-900 text-slate-300 font-black text-[11px]">
-        🧪 المحاكيات
-      </button>
-      <button onclick="openMainTab('reports')" id="bnav-reports" class="py-2.5 rounded-2xl bg-slate-900 text-slate-300 font-black text-[11px]">
-        📲 التقارير
-      </button>
-    </div>
-  </nav>
-
-  <script>
-    const FLOORS = [
-      { code: "6", short: "د4", name: "الدور الرابع", urdu: "چوتھی منزل 4", count: 19 },
-      { code: "5", short: "د3", name: "الدور الثالث", urdu: "تیسری منزل 3", count: 19 },
-      { code: "4", short: "د2", name: "الدور الثاني", urdu: "دوسری منزل 2", count: 19 },
-      { code: "3", short: "د1", name: "الدور الأول",  urdu: "پہلی منزل 1",  count: 19 },
-      { code: "2", short: "M",  name: "الدور M",      urdu: "ایم فلور M",     count: 7 },
-      { code: "1", short: "M2", name: "الدور M2",     urdu: "ایم ٹو فلور M2", count: 7 }
-    ];
-
-    const FAULT_META = {
-      ac: { label: "تكييف", emoji: "❄️", urdu: "اے سی ٹھیک کرنا ہے", prefix: "AC" },
-      pl: { label: "سباكة", emoji: "💧", urdu: "پانی لیکج / صوبر ٹھیک کرنا ہے", prefix: "PL" },
-      el: { label: "كهرباء", emoji: "⚡", urdu: "بجلی / ساکٹ ٹھیک کرنا ہے", prefix: "EL" }
-    };
-
-    const COORD_COLS = [
-      { id: "todo", lbl: "مطلوب", badge: "bg-slate-700 text-slate-200" },
-      { id: "doing", lbl: "جاري (حد 3)", badge: "bg-sky-500/25 text-sky-200" },
-      { id: "waiting", lbl: "بانتظار طرف", badge: "bg-amber-500/25 text-amber-200" },
-      { id: "done", lbl: "تم الإغلاق", badge: "bg-emerald-500/25 text-emerald-200" }
-    ];
-
-    const INIT_ROOM = "__ROOM__";
-    const INIT_ACTION = "__ACTION__";
-    const STORE_KEY = "sakan_u3_coord_v21";
-
-    function defaultCoordData() {
-      const now = Date.now();
-      return {
-        subTab: "board",
-        filterCol: "all",
-        tasks: [
-          {
-            id: "t-starter-1",
-            title: "مراجعة الغرف المقفلة بنهاية الجولة",
-            room: "",
-            column: "todo",
-            owner: "فارس العصيمي",
-            dueLabel: "اليوم 4:30 م",
-            urgent: false,
-            updatedTs: now
-          },
-          {
-            id: "t-starter-2",
-            title: "تأكيد إصلاح التكييف والسباكة المتأخرة",
-            room: "",
-            column: "waiting",
-            owner: "المشغّل (الفني)",
-            dueLabel: "بكرة 10:00 ص",
-            urgent: true,
-            updatedTs: now - 1000 * 60 * 60 * 5
-          },
-          {
-            id: "t-starter-3",
-            title: "رفع ملخص الجولة لأستاذ باسم",
-            room: "",
-            column: "doing",
-            owner: "أ. باسم السلمي",
-            dueLabel: "اليوم 5:15 م",
-            urgent: false,
-            updatedTs: now - 1000 * 60 * 60
-          }
-        ],
-        dailyChecks: [
-          { id: "d1", text: "مرور 5 دقائق على عمود «بانتظار طرف آخر»", done: false },
-          { id: "d2", text: "إرسال تحديث استباقي لأي طلب متأخر قبل السؤال", done: false },
-          { id: "d3", text: "تسجيل أي طلب شفهي أو واتساب كبطاقة في «مطلوب»", done: false },
-          { id: "d4", text: "عدم نقل أي بطاقة إلى «تم الإغلاق» إلا بعد التأكيد", done: false }
-        ],
-        weeklyChecks: [
-          { id: "w1", text: "فرز المهام العالقة أكثر من 3 أيام", done: false },
-          { id: "w2", text: "اختيار أهم 3 أولويات فقط للأسبوع القادم", done: false },
-          { id: "w3", text: "تحديث المواعيد والتذكيرات المتكررة في تقويم أبل", done: false }
-        ],
-        events: [
-          { id: "ev1", title: "إغلاق التنسيق والمتابعة اليومي (5 د)", time: "17:00", repeat: "daily" },
-          { id: "ev2", title: "المراجعة الأسبوعية وتحديد أهم 3 أولويات (15 د)", time: "16:45", repeat: "weekly" },
-          { id: "ev3", title: "دورة فحص سكن جامعة 3", time: "09:00", repeat: "every5d" }
-        ],
-        comms: {
-          mode: "confirm", // confirm | proactive
-          what: "فحص وإصلاح التكييف في غرفة 304",
-          who: "المشغّل (الفني)",
-          when: "بكرة 10:00 ص",
-          reason: "بانتظار توفر القطعة من المورد"
-        },
-        simCfg: {
-          dailyLoad: 5,
-          days: 14,
-          useBoard: true,
-          useDaily5pm: true,
-          useProactiveWA: true,
-          useWeeklyReview: true,
-          stressSpike: true
-        }
-      };
-    }
-
-    function createDefaultData() {
-      const rooms = {};
-      FLOORS.forEach(f => {
-        for (let i = 1; i <= f.count; i++) {
-          const code = String(parseInt(f.code, 10) * 100 + i);
-          rooms[code] = {
-            code,
-            floor: f.code,
-            status: "clean",
-            warnings: 0,
-            supplyNeed: false,
-            fault: null,
-            checkedTs: 0
-          };
-        }
-      });
-      return {
-        floor: "3",
-        room: "301",
-        walkDir: 1,
-        autoNext: true,
-        reportMode: "operator",
-        rules: {
-          graduatedWarn: true,
-          justiceShield: true,
-          autoNmos: true,
-          hide5Days: true,
-          supplyToOp: true
-        },
-        coord: defaultCoordData(),
-        rooms
-      };
-    }
-
-    let app = loadApp();
-    let undoSnapshot = null;
-    let navTimer = null;
-
-    let sim = {
-      tab: "3d",
-      viewName: "iso",
-      rx: 34,
-      ry: -14,
-      scale: 0.96,
-      tool3d: "view",
-      circuitModel: "nmos",
-      loadType: "ac",
-      gateV: 0.0,
-      lastTrace: []
-    };
-
-    function esc(s) {
-      return String(s == null ? "" : s)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
-    }
-
-    function loadApp() {
-      try {
-        const raw =
-          localStorage.getItem(STORE_KEY) ||
-          localStorage.getItem("sakan_u3_tinker_v20") ||
-          localStorage.getItem("sakan_u3_pm9_v19") ||
-          localStorage.getItem("sakan_u3_smartnav_v18_3");
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed && parsed.rooms && parsed.rooms["301"]) {
-            if (typeof parsed.walkDir !== "number") parsed.walkDir = 1;
-            if (typeof parsed.autoNext !== "boolean") parsed.autoNext = true;
-            if (!parsed.rules) {
-              parsed.rules = {
-                graduatedWarn: true,
-                justiceShield: true,
-                autoNmos: true,
-                hide5Days: true,
-                supplyToOp: true
-              };
-            }
-            if (!parsed.coord) {
-              parsed.coord = defaultCoordData();
-            } else {
-              const def = defaultCoordData();
-              if (!Array.isArray(parsed.coord.tasks)) parsed.coord.tasks = def.tasks;
-              if (!Array.isArray(parsed.coord.dailyChecks)) parsed.coord.dailyChecks = def.dailyChecks;
-              if (!Array.isArray(parsed.coord.weeklyChecks)) parsed.coord.weeklyChecks = def.weeklyChecks;
-              if (!Array.isArray(parsed.coord.events)) parsed.coord.events = def.events;
-              if (!parsed.coord.comms) parsed.coord.comms = def.comms;
-              if (!parsed.coord.simCfg) parsed.coord.simCfg = def.simCfg;
-              if (!parsed.coord.subTab) parsed.coord.subTab = "board";
-              if (!parsed.coord.filterCol) parsed.coord.filterCol = "all";
-            }
-            Object.values(parsed.rooms).forEach(r => {
-              if (typeof r.warnings !== "number") r.warnings = r.status === "violation" ? 2 : 0;
-              if (typeof r.supplyNeed !== "boolean") r.supplyNeed = false;
-            });
-            return parsed;
-          }
-        }
-      } catch (e) {}
-      return createDefaultData();
-    }
-
-    function saveApp() {
-      try {
-        localStorage.setItem(STORE_KEY, JSON.stringify(app));
-      } catch (e) {}
-    }
-
-    function toast(text) {
-      const el = document.getElementById("toast-msg");
-      el.innerHTML = `<div class="bg-slate-900/95 border border-emerald-400 text-emerald-200 px-3.5 py-1.5 rounded-full text-xs font-black shadow-2xl whitespace-nowrap">${esc(text)}</div>`;
-      setTimeout(() => { if (el) el.innerHTML = ""; }, 1900);
-    }
-
-    function isHidden5Days(rm) {
-      if (!app.rules.hide5Days || !rm.checkedTs) return false;
-      const fiveDaysMs = 5 * 24 * 60 * 60 * 1000;
-      const isRecent = (Date.now() - rm.checkedTs) < fiveDaysMs;
-      return isRecent && rm.status === "clean" && !rm.fault && !rm.supplyNeed;
-    }
-
-    function getFloorRooms(floorCode) {
-      const fl = FLOORS.find(x => x.code === floorCode);
-      const list = [];
-      for (let i = 1; i <= fl.count; i++) {
-        list.push(app.rooms[String(parseInt(floorCode, 10) * 100 + i)]);
-      }
-      return list;
-    }
-
-    function getNextIncompleteFloor(currentFloorCode) {
-      const order = ["3", "4", "5", "6", "2", "1"];
-      const startIdx = order.indexOf(currentFloorCode);
-      for (let step = 1; step < order.length; step++) {
-        const fc = order[(startIdx + step) % order.length];
-        const rem = getFloorRooms(fc).filter(r => !isHidden5Days(r));
-        if (rem.length) return FLOORS.find(x => x.code === fc);
-      }
-      return null;
-    }
-
-    function jumpSmart(floorCode, fromCode) {
-      const remaining = getFloorRooms(floorCode).filter(r => !isHidden5Days(r) && r.code !== fromCode);
-      if (!remaining.length) {
-        const stillSame = getFloorRooms(floorCode).filter(r => !isHidden5Days(r));
-        if (stillSame.length) {
-          app.room = stillSame[0].code;
-        } else {
-          toast("🎉 اكتمل فحص هذا الدور بالكامل!");
-        }
-        return;
-      }
-
-      const curNum = parseInt(fromCode, 10);
-      const dir = app.walkDir || 1;
-
-      const ahead = remaining.filter(r => {
-        const n = parseInt(r.code, 10);
-        return dir === 1 ? n > curNum : n < curNum;
-      });
-
-      if (ahead.length) {
-        ahead.sort((a, b) => Math.abs(parseInt(a.code, 10) - curNum) - Math.abs(parseInt(b.code, 10) - curNum));
-        app.room = ahead[0].code;
-      } else {
-        app.walkDir = dir * -1;
-        remaining.sort((a, b) => Math.abs(parseInt(a.code, 10) - curNum) - Math.abs(parseInt(b.code, 10) - curNum));
-        app.room = remaining[0].code;
-      }
-    }
-
-    function toggleAutoNext() {
-      app.autoNext = !app.autoNext;
-      saveApp();
-      renderInspector(false);
-      toast(app.autoNext ? "🧭 تم تفعيل التنقل التلقائي بعد التسجيل" : "⏸️ تم إيقاف التنقل التلقائي");
-    }
-
-    function doRoomAction(action, stayHere = false) {
-      const rm = app.rooms[app.room];
-      if (!rm) return;
-
-      if (navTimer) {
-        clearTimeout(navTimer);
-        navTimer = null;
-      }
-
-      undoSnapshot = JSON.stringify(app);
-      document.getElementById("btn-undo").classList.remove("hidden");
-
-      const recordedCode = rm.code;
-
-      if (action === "clean") {
-        rm.status = "clean";
-        rm.fault = null;
-        rm.supplyNeed = false;
-        rm.checkedTs = Date.now();
-        if (app.rules.autoNmos) sim.gateV = 0.0;
-        toast(rm.warnings > 0 ? `🌟 ${recordedCode} نظيفة (سجلها: ${rm.warnings} إنذار)` : `🌟 ${recordedCode} نظيفة`);
-      } else if (action === "locked") {
-        rm.status = "locked";
-        rm.checkedTs = Date.now();
-        toast(`🔒 ${recordedCode} مقفلة`);
-      } else if (action === "heater") {
-        rm.status = rm.status === "heater" ? "basket" : "heater";
-        rm.checkedTs = Date.now();
-        if (app.rules.autoNmos && rm.status === "heater") {
-          sim.loadType = "heater";
-          sim.gateV = 5.0;
-        }
-        toast(rm.status === "heater" ? `🍳 سُجّل سخان في ${recordedCode}` : `📥 سُلّم سخان ${recordedCode} بالسبت`);
-      } else if (action === "supply") {
-        rm.supplyNeed = !rm.supplyNeed;
-        rm.checkedTs = Date.now();
-        toast(rm.supplyNeed ? `📦 طُلب تزويد/قطع غيار لغرفة ${recordedCode}` : `✅ أُغلق طلب التزويد لغرفة ${recordedCode}`);
-      } else if (action === "warn_or_violate") {
-        if (app.rules.justiceShield && rm.fault) {
-          toast("🛡️ درع العدالة: لا مخالفة لوجود عطل مفتوح");
-          return;
-        }
-        if (!app.rules.graduatedWarn || rm.warnings >= 1) {
-          rm.warnings = Math.max(2, rm.warnings + 1);
-          rm.status = "violation";
-          rm.checkedTs = Date.now();
-          toast(`🚨 قُيّدت مخالفة على ${recordedCode} (تكرار للمرة ${rm.warnings})`);
-        } else {
-          rm.warnings = 1;
-          rm.status = "warning";
-          rm.checkedTs = Date.now();
-          toast(`⚠️ إنذار أول على ${recordedCode} (التكرار = مخالفة)`);
-        }
-      } else if (action.startsWith("fault:")) {
-        const fType = action.split(":")[1];
-        if (rm.fault && rm.fault.type === fType) {
-          rm.fault = null;
-          if (app.rules.autoNmos) sim.gateV = 0.0;
-          toast(`✅ أُغلق بلاغ ${FAULT_META[fType].label} في ${recordedCode}`);
-        } else {
-          rm.fault = { type: fType, createdTs: Date.now() };
-          if (app.rules.autoNmos && (fType === "ac" || fType === "pl")) {
-            sim.loadType = fType;
-            sim.gateV = 5.0;
-          }
-          toast(`🛠️ بلاغ ${FAULT_META[fType].label} في ${recordedCode}`);
-        }
-        rm.checkedTs = Date.now();
-      }
-
-      saveApp();
-      renderInspector(true);
-
-      if (app.autoNext && !stayHere) {
-        navTimer = setTimeout(() => {
-          jumpSmart(app.floor, recordedCode);
-          saveApp();
-          renderInspector(false);
-        }, 320);
-      }
-    }
-
-    function resetRoomWarnings(code) {
-      const rm = app.rooms[code];
-      if (!rm) return;
-      undoSnapshot = JSON.stringify(app);
-      document.getElementById("btn-undo").classList.remove("hidden");
-      rm.warnings = 0;
-      if (rm.status === "warning" || rm.status === "violation") rm.status = "clean";
-      saveApp();
-      renderInspector(false);
-      toast(`🧹 تم تصفير سجل إنذارات غرفة ${code}`);
-    }
-
-    function undoLastAction() {
-      if (navTimer) {
-        clearTimeout(navTimer);
-        navTimer = null;
-      }
-      if (!undoSnapshot) return;
-      app = JSON.parse(undoSnapshot);
-      undoSnapshot = null;
-      document.getElementById("btn-undo").classList.add("hidden");
-      saveApp();
-      renderInspector(false);
-      toast("↩️ تم التراجع والعودة للغرفة السابقة");
-    }
-
-    function selectFloor(fc) {
-      if (navTimer) clearTimeout(navTimer);
-      app.floor = fc;
-      app.walkDir = 1;
-      const rooms = getFloorRooms(fc);
-      const firstUnchecked = rooms.find(r => !isHidden5Days(r)) || rooms[0];
-      app.room = firstUnchecked.code;
-      saveApp();
-      renderInspector(false);
-    }
-
-    function selectRoomChip(code) {
-      if (navTimer) clearTimeout(navTimer);
-      if (code !== app.room && app.rooms[code]?.floor === app.floor) {
-        app.walkDir = parseInt(code, 10) > parseInt(app.room, 10) ? 1 : -1;
-      }
-      app.room = code;
-      saveApp();
-      renderInspector(false);
-    }
-
-    function openMainTab(tab) {
-      const screens = {
-        inspector: document.getElementById("inspector-screen"),
-        coord: document.getElementById("coord-screen"),
-        simulators: document.getElementById("simulators-screen"),
-        reports: document.getElementById("reports-screen")
-      };
-      const btns = {
-        inspector: document.getElementById("bnav-inspector"),
-        coord: document.getElementById("bnav-coord"),
-        simulators: document.getElementById("bnav-simulators"),
-        reports: document.getElementById("bnav-reports")
-      };
-
-      Object.keys(screens).forEach(k => {
-        screens[k].classList.add("hidden");
-        btns[k].className = "py-2.5 rounded-2xl bg-slate-900 text-slate-300 font-black text-[11px]";
-      });
-
-      screens[tab].classList.remove("hidden");
-      if (tab === "coord") {
-        btns[tab].className = "py-2.5 rounded-2xl bg-teal-500 text-slate-950 font-black text-[11px]";
-        renderCoord();
-      } else if (tab === "simulators") {
-        btns[tab].className = "py-2.5 rounded-2xl bg-sky-500 text-slate-950 font-black text-[11px]";
-        renderSimulators();
-      } else if (tab === "reports") {
-        btns[tab].className = "py-2.5 rounded-2xl bg-emerald-500 text-slate-950 font-black text-[11px]";
-        renderReports();
-      } else {
-        btns[tab].className = "py-2.5 rounded-2xl bg-emerald-500 text-slate-950 font-black text-[11px]";
-        renderInspector(false);
-      }
-    }
-
-    // =========================================================================
-    // 1. عرض شاشة الفحص الميداني
-    // =========================================================================
-    function renderInspector(justRecorded = false) {
-      const allRooms = Object.values(app.rooms);
-      const doneAll = allRooms.filter(isHidden5Days).length;
-      const warnAll = allRooms.filter(r => r.warnings === 1 && r.status !== "violation").length;
-      const violAll = allRooms.filter(r => r.status === "violation").length;
-      document.getElementById("top-stats-pill").textContent = `${doneAll}/90 • ⚠️${warnAll} • 🚨${violAll}`;
-
-      const autoBtn = document.getElementById("btn-autonext");
-      if (app.autoNext) {
-        autoBtn.textContent = "🧭 تنقل تلقائي: شغال";
-        autoBtn.className = "text-[10px] font-black px-2 py-0.5 rounded-lg bg-sky-500/20 border border-sky-400 text-sky-200";
-      } else {
-        autoBtn.textContent = "⏸️ تنقل يدوي";
-        autoBtn.className = "text-[10px] font-black px-2 py-0.5 rounded-lg bg-amber-500/20 border border-amber-400 text-amber-200";
-      }
-
-      document.getElementById("floor-bar").innerHTML = FLOORS.map(f => {
-        const active = app.floor === f.code;
-        return `<button onclick="selectFloor('${f.code}')"
-                        class="py-1.5 rounded-xl font-black text-xs border ${active ? "border-emerald-400 bg-emerald-500 text-slate-950" : "border-white/10 bg-[#070b14] text-slate-300"}">
-                  ${f.short}
-                </button>`;
-      }).join("");
-
-      const fl = FLOORS.find(x => x.code === app.floor);
-      const floorRooms = getFloorRooms(app.floor);
-
-      const floorHeaters = floorRooms.filter(r => r.status === "heater").map(r => r.code);
-      const floorViolations = floorRooms.filter(r => r.status === "violation").map(r => `${r.code}(×${r.warnings})`);
-      const floorSupplies = floorRooms.filter(r => r.supplyNeed).map(r => r.code);
-      const alertsHtml = [];
-      if (floorHeaters.length) {
-        alertsHtml.push(`<div class="bg-amber-500/15 border border-amber-400/50 rounded-xl px-3 py-1 text-xs font-black text-amber-200 flex justify-between"><span>🔥 سخانات (${fl.name}):</span><span>${floorHeaters.join(" ، ")}</span></div>`);
-      }
-      if (floorViolations.length) {
-        alertsHtml.push(`<div class="bg-rose-500/15 border border-rose-400/50 rounded-xl px-3 py-1 text-xs font-black text-rose-200 flex justify-between"><span>🚨 مخالفات تكرار (${fl.name}):</span><span>${floorViolations.join(" ، ")}</span></div>`);
-      }
-      if (floorSupplies.length) {
-        alertsHtml.push(`<div class="bg-indigo-500/15 border border-indigo-400/50 rounded-xl px-3 py-1 text-xs font-black text-indigo-200 flex justify-between"><span>📦 طلبات تزويد (${fl.name}):</span><span>${floorSupplies.join(" ، ")}</span></div>`);
-      }
-      document.getElementById("floor-heater-strip").innerHTML = alertsHtml.join("");
-
-      const remaining = floorRooms.filter(r => !isHidden5Days(r));
-      document.getElementById("floor-remaining-lbl").textContent = `${fl.name} • المتبقي: ${remaining.length} من ${fl.count}`;
-      document.getElementById("walk-dir-lbl").textContent = app.walkDir === 1 ? "اتجاه: تصاعدي ⬆️" : "اتجاه: تنازلي ⬇️";
-
-      document.getElementById("room-chips-row").innerHTML = remaining.length
-        ? remaining.map(r => {
-            const sel = r.code === app.room;
-            let bg = "bg-[#161f30] text-slate-200 border-white/10";
-            let prefix = "";
-            if (r.status === "violation") {
-              bg = "bg-rose-500/25 text-rose-200 border-rose-400/60";
-              prefix = "🚨";
-            } else if (r.warnings >= 1) {
-              bg = "bg-orange-500/25 text-orange-200 border-orange-400/60";
-              prefix = "⚠️";
-            } else if (r.fault) {
-              bg = "bg-sky-500/25 text-sky-200 border-sky-400/50";
-              prefix = "🛠️";
-            } else if (r.supplyNeed) {
-              bg = "bg-indigo-500/25 text-indigo-200 border-indigo-400/50";
-              prefix = "📦";
-            } else if (r.status === "heater") {
-              bg = "bg-amber-500/25 text-amber-200 border-amber-400/50";
-              prefix = "🍳";
-            } else if (r.status === "locked") {
-              bg = "bg-emerald-950/50 text-emerald-300 border-emerald-500/40";
-              prefix = "🔒";
-            }
-            const ring = sel ? "ring-2 ring-emerald-400 bg-emerald-500/25 text-white" : "";
-            return `<button onclick="selectRoomChip('${r.code}')" class="${bg} ${ring} border rounded-xl px-2.5 py-1 text-xs font-black shrink-0">${prefix}${r.code}</button>`;
-          }).join("")
-        : `<span class="text-xs font-black text-emerald-300 px-2">✅ تم فحص جميع غرف ${fl.name}</span>`;
-
-      const rm = app.rooms[app.room];
-      const nextFloor = !remaining.length ? getNextIncompleteFloor(app.floor) : null;
-
-      let statusBadge = `<span class="bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 px-3 py-0.5 rounded-full text-xs font-black">🌟 جاهزة للاعتماد</span>`;
-      if (rm.fault) {
-        const fm = FAULT_META[rm.fault.type];
-        statusBadge = `<span class="bg-sky-500/20 border border-sky-400 text-sky-200 px-3 py-0.5 rounded-full text-xs font-black">${fm.emoji} بلاغ ${fm.label} مسجّل ${app.rules.justiceShield ? "(🛡️ محمية)" : ""}</span>`;
-      } else if (rm.status === "violation") {
-        statusBadge = `<span class="bg-rose-500/25 border border-rose-400 text-rose-200 px-3 py-0.5 rounded-full text-xs font-black">🚨 مخالفة مقيدة (تكرار للمرة ${rm.warnings})</span>`;
-      } else if (rm.status === "warning") {
-        statusBadge = `<span class="bg-orange-500/25 border border-orange-400 text-orange-200 px-3 py-0.5 rounded-full text-xs font-black">⚠️ إنذار أول (المرة القادمة مخالفة)</span>`;
-      } else if (rm.status === "heater") {
-        statusBadge = `<span class="bg-amber-500/20 border border-amber-400 text-amber-200 px-3 py-0.5 rounded-full text-xs font-black">🍳 سخان غير مسلّم</span>`;
-      } else if (rm.status === "basket") {
-        statusBadge = `<span class="bg-teal-500/20 border border-teal-400 text-teal-200 px-3 py-0.5 rounded-full text-xs font-black">📥 سُلّم السخان بالسبت</span>`;
-      } else if (rm.status === "locked") {
-        statusBadge = `<span class="bg-emerald-500/20 border border-emerald-400 text-emerald-200 px-3 py-0.5 rounded-full text-xs font-black">🔒 غرفة مقفلة (مُنجزة)</span>`;
-      } else if (rm.warnings >= 1) {
-        statusBadge = `<span class="bg-orange-500/15 border border-orange-400/50 text-orange-200 px-3 py-0.5 rounded-full text-xs font-black">🌟 نظيفة (⚠️ عليها ${rm.warnings} إنذار سابق)</span>`;
-      }
-
-      const supplyTag = rm.supplyNeed
-        ? `<div class="pt-0.5"><span class="bg-indigo-500/20 border border-indigo-400 text-indigo-200 px-2.5 py-0.5 rounded-full text-[10px] font-black">📦 مطلوب تزويد / قطع غيار</span></div>`
-        : "";
-
-      const cardFlash = justRecorded ? "border-emerald-400 bg-emerald-950/30 scale-[0.99]" : "border-white/15 bg-[#0d1424]";
-
-      document.getElementById("center-room-stage").innerHTML = `
-        <div class="${cardFlash} border rounded-2xl py-2.5 px-3 text-center space-y-1 shadow-lg transition-all">
-          <div class="text-[11px] font-bold text-slate-400">${fl.name}</div>
-          <div class="text-5xl font-black text-white leading-none py-0.5">${rm.code}</div>
-          <div>${statusBadge}</div>
-          ${supplyTag}
-          ${rm.warnings > 0 ? `
-            <div class="pt-0.5">
-              <button onclick="resetRoomWarnings('${rm.code}')" class="text-[10px] text-slate-400 underline font-bold">
-                مسح سجل الإنذار (${rm.warnings})
-              </button>
-            </div>
-          ` : ""}
-          ${nextFloor ? `
-            <div class="pt-1.5">
-              <button onclick="selectFloor('${nextFloor.code}')" class="px-4 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">
-                انتقل للدور التالي (${nextFloor.name}) ➔
-              </button>
-            </div>
-          ` : ""}
-        </div>
-      `;
-
-      const isRepeat = !app.rules.graduatedWarn || rm.warnings >= 1;
-      const warnBtnClass = isRepeat
-        ? "col-span-4 py-3.5 rounded-2xl bg-rose-500/25 border border-rose-400 text-rose-200 font-black text-xs"
-        : "col-span-4 py-3.5 rounded-2xl bg-orange-500/25 border border-orange-400 text-orange-200 font-black text-xs";
-      const warnBtnLabel = isRepeat ? "🚨 مخالفة تكرار ➔" : "⚠️ إنذار (1) ➔";
-
-      document.getElementById("thumb-controls").innerHTML = `
-        <div class="grid grid-cols-5 gap-1">
-          <button onclick="doRoomAction('heater')"
-                  class="py-2.5 rounded-2xl font-black text-[11px] border ${rm.status === "heater" ? "bg-amber-500 text-slate-950 border-amber-300" : "bg-[#0d1424] border-white/15 text-amber-200"}">
-            🍳 سخان
-          </button>
-          <button onclick="doRoomAction('fault:ac')"
-                  class="py-2.5 rounded-2xl font-black text-[11px] border ${rm.fault?.type === "ac" ? "bg-sky-500 text-slate-950 border-sky-300" : "bg-[#0d1424] border-white/15 text-sky-200"}">
-            ❄️ مكيف
-          </button>
-          <button onclick="doRoomAction('fault:pl')"
-                  class="py-2.5 rounded-2xl font-black text-[11px] border ${rm.fault?.type === "pl" ? "bg-sky-500 text-slate-950 border-sky-300" : "bg-[#0d1424] border-white/15 text-sky-200"}">
-            💧 سباكة
-          </button>
-          <button onclick="doRoomAction('fault:el')"
-                  class="py-2.5 rounded-2xl font-black text-[11px] border ${rm.fault?.type === "el" ? "bg-sky-500 text-slate-950 border-sky-300" : "bg-[#0d1424] border-white/15 text-sky-200"}">
-            ⚡ كهرباء
-          </button>
-          <button onclick="doRoomAction('supply')"
-                  class="py-2.5 rounded-2xl font-black text-[11px] border ${rm.supplyNeed ? "bg-indigo-500 text-white border-indigo-300" : "bg-[#0d1424] border-white/15 text-indigo-200"}">
-            📦 تزويد
-          </button>
-        </div>
-
-        <div class="grid grid-cols-12 gap-1.5">
-          <button onclick="doRoomAction('warn_or_violate')" class="${warnBtnClass}">
-            ${warnBtnLabel}
-          </button>
-          <button onclick="doRoomAction('locked')"
-                  class="col-span-4 py-3.5 rounded-2xl bg-emerald-950/60 border border-emerald-500/50 text-emerald-200 font-black text-xs">
-            🔒 مقفلة ➔
-          </button>
-          <button onclick="doRoomAction('clean')"
-                  class="col-span-4 py-3.5 rounded-2xl bg-emerald-500 text-slate-950 font-black text-sm shadow-lg">
-            🌟 نظيفة ➔
-          </button>
-        </div>
-      `;
-    }
-
-    // =========================================================================
-    // 2. مركز التنسيق والاستمرارية (لوحة 4 أعمدة + مواعيد .ics + واتساب + محاكاة 14 يوم)
-    // =========================================================================
-    function openCoordTab(t) {
-      app.coord.subTab = t;
-      saveApp();
-      renderCoord();
-    }
-
-    function renderCoord() {
-      const c = app.coord;
-      const waitCount = c.tasks.filter(t => t.column === "waiting").length;
-      const doingCount = c.tasks.filter(t => t.column === "doing").length;
-      const kpiPill = document.getElementById("coord-kpi-pill");
-      if (kpiPill) {
-        kpiPill.textContent = `انتظار: ${waitCount} • جاري: ${doingCount}/3`;
-        kpiPill.className = doingCount > 3
-          ? "text-[10px] font-black px-2 py-0.5 rounded-lg bg-rose-500/25 border border-rose-400 text-rose-200"
-          : "text-[10px] font-black px-2 py-0.5 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-200";
-      }
-
-      ["board", "schedule", "comms", "sim"].forEach(k => {
-        const b = document.getElementById(`ctab-${k}`);
-        const p = document.getElementById(`coord-panel-${k}`);
-        if (k === c.subTab) {
-          b.className = "py-2 rounded-xl bg-teal-500 text-slate-950 font-black text-[11px]";
-          p.classList.remove("hidden");
-        } else {
-          b.className = "py-2 rounded-xl bg-slate-800 text-slate-300 font-black text-[11px]";
-          p.classList.add("hidden");
-        }
-      });
-
-      if (c.subTab === "board") renderCoordBoard();
-      else if (c.subTab === "schedule") renderCoordSchedule();
-      else if (c.subTab === "comms") renderCoordComms();
-      else renderCoordSim();
-    }
-
-    // ---------- 2A. لوحة Trello (4 أعمدة) ----------
-    function addCoordTask() {
-      const titleEl = document.getElementById("ct-title");
-      const ownerEl = document.getElementById("ct-owner");
-      const dueEl = document.getElementById("ct-due");
-      const colEl = document.getElementById("ct-col");
-      const title = (titleEl?.value || "").trim();
-      if (!title) {
-        toast("اكتب عنوان المهمة أولاً");
-        return;
-      }
-      const col = colEl?.value || "todo";
-      app.coord.tasks.unshift({
-        id: "t-" + Date.now() + "-" + Math.floor(Math.random() * 999),
-        title,
-        room: "",
-        column: col,
-        owner: (ownerEl?.value || "فارس العصيمي").trim(),
-        dueLabel: (dueEl?.value || "اليوم 5:00 م").trim(),
-        urgent: false,
-        updatedTs: Date.now()
-      });
-      saveApp();
-      renderCoord();
-      toast("📌 تمت إضافة البطاقة إلى اللوحة");
-    }
-
-    function moveCoordTask(taskId, targetCol) {
-      const t = app.coord.tasks.find(x => x.id === taskId);
-      if (!t) return;
-      if (targetCol === "doing" && t.column !== "doing") {
-        const currentDoing = app.coord.tasks.filter(x => x.column === "doing").length;
-        if (currentDoing >= 3) {
-          toast("⚠️ تنبيه: لديك 3 مهام جارية بالفعل (ركّز قبل ما تزيد)");
-        }
-      }
-      t.column = targetCol;
-      t.updatedTs = Date.now();
-      saveApp();
-      renderCoord();
-    }
-
-    function deleteCoordTask(taskId) {
-      app.coord.tasks = app.coord.tasks.filter(x => x.id !== taskId);
-      saveApp();
-      renderCoord();
-      toast("🗑️ حُذفت البطاقة");
-    }
-
-    function setBoardFilter(col) {
-      app.coord.filterCol = col;
-      saveApp();
-      renderCoordBoard();
-    }
-
-    function syncHousingToBoard() {
-      const existingRooms = new Set(app.coord.tasks.filter(t => t.column !== "done" && t.room).map(t => `${t.room}:${t.kind || ""}`));
-      let added = 0;
-      Object.values(app.rooms).forEach(r => {
-        if (r.fault && !existingRooms.has(`${r.code}:fault`)) {
-          const fm = FAULT_META[r.fault.type];
-          const hrs = Math.round((Date.now() - r.fault.createdTs) / 3600000);
-          app.coord.tasks.unshift({
-            id: "sync-f-" + r.code + "-" + Date.now() + "-" + added,
-            title: `${fm.emoji} ${fm.label} — غرفة ${r.code}`,
-            room: r.code,
-            kind: "fault",
-            column: "waiting",
-            owner: "المشغّل (الفني)",
-            dueLabel: hrs > 48 ? "عاجل (+48س)" : "خلال 48س",
-            urgent: hrs > 48,
-            updatedTs: Date.now()
-          });
-          added += 1;
-        }
-        if (r.supplyNeed && !existingRooms.has(`${r.code}:supply`)) {
-          app.coord.tasks.unshift({
-            id: "sync-s-" + r.code + "-" + Date.now() + "-" + added,
-            title: `📦 تزويد / قطع غيار — غرفة ${r.code}`,
-            room: r.code,
-            kind: "supply",
-            column: "waiting",
-            owner: "المورد / المشتريات",
-            dueLabel: "بكرة 12:00 م",
-            urgent: false,
-            updatedTs: Date.now()
-          });
-          added += 1;
-        }
-        if (r.status === "heater" && !existingRooms.has(`${r.code}:heater`)) {
-          app.coord.tasks.unshift({
-            id: "sync-h-" + r.code + "-" + Date.now() + "-" + added,
-            title: `🍳 متابعة تسليم السخان بالسبت — غرفة ${r.code}`,
-            room: r.code,
-            kind: "heater",
-            column: "todo",
-            owner: "ساكن غرفة " + r.code,
-            dueLabel: "اليوم 5:00 م",
-            urgent: false,
-            updatedTs: Date.now()
-          });
-          added += 1;
-        }
-      });
-      saveApp();
-      renderCoord();
-      toast(added > 0 ? `⚡ تمت مزامنة ${added} مهمة جديدة من السكن` : "✅ اللوحة محدّثة ولا توجد مهام ناقصة");
-    }
-
-    function sendProactiveForTask(taskId) {
-      const t = app.coord.tasks.find(x => x.id === taskId);
-      if (!t) return;
-      app.coord.comms = {
-        mode: "proactive",
-        what: t.title,
-        who: t.owner,
-        when: "بكرة 10:00 ص",
-        reason: `ما زالت في عمود «${t.column === "waiting" ? "بانتظار طرف آخر" : "قيد التنفيذ"}»`
-      };
-      app.coord.subTab = "comms";
-      saveApp();
-      renderCoord();
-    }
-
-    function renderCoordBoard() {
-      const panel = document.getElementById("coord-panel-board");
-      const c = app.coord;
-      const doingCount = c.tasks.filter(t => t.column === "doing").length;
-      const colsToShow = c.filterCol === "all" ? COORD_COLS : COORD_COLS.filter(x => x.id === c.filterCol);
-
-      panel.innerHTML = `
-        <!-- إضافة بطاقة جديدة + مزامنة السكن -->
-        <div class="bg-[#0d1424] border border-white/10 rounded-2xl p-2.5 space-y-1.5">
-          <div class="flex justify-between items-center gap-2">
-            <span class="text-[11px] font-black text-teal-300">➕ إضافة مهمة سريعة (قاعدة 3 عناصر)</span>
-            <button onclick="syncHousingToBoard()" class="px-2 py-1 rounded-lg bg-sky-500/20 border border-sky-400 text-sky-200 font-black text-[10px]">
-              ⚡ اسحب من السكن
-            </button>
-          </div>
-          <input id="ct-title" type="text" placeholder="المطلوب (مثال: تأكيد موعد المورد أو تسليم اختبار)..."
-                 class="w-full bg-[#070b14] border border-white/15 rounded-xl px-2.5 py-2 text-xs font-bold text-white placeholder-slate-400" />
-          <div class="grid grid-cols-3 gap-1">
-            <input id="ct-owner" type="text" value="المشغّل (الفني)" placeholder="المسؤول"
-                   class="bg-[#070b14] border border-white/15 rounded-xl px-2 py-1.5 text-[11px] font-bold text-white" />
-            <input id="ct-due" type="text" value="بكرة 10:00 ص" placeholder="الموعد"
-                   class="bg-[#070b14] border border-white/15 rounded-xl px-2 py-1.5 text-[11px] font-bold text-white" />
-            <select id="ct-col" class="bg-[#070b14] border border-white/15 rounded-xl px-1.5 py-1.5 text-[11px] font-bold text-white">
-              <option value="todo">مطلوب</option>
-              <option value="doing">جاري</option>
-              <option value="waiting">بانتظار طرف</option>
-            </select>
-          </div>
-          <button onclick="addCoordTask()" class="w-full py-2 rounded-xl bg-teal-500 text-slate-950 font-black text-xs">
-            📌 أضف للوحة
-          </button>
-        </div>
-
-        ${doingCount > 3 ? `
-          <div class="bg-rose-500/15 border border-rose-400/50 rounded-xl px-3 py-1.5 text-[11px] font-black text-rose-200">
-            ⚠️ عندك ${doingCount} مهام جارية الآن (أكثر من حد 3 مهام) — انقل إحداها إلى «بانتظار طرف» أو أغلقها أولاً.
-          </div>
-        ` : ""}
-
-        <!-- فلاتر الأعمدة -->
-        <div class="flex gap-1 overflow-x-auto no-scrollbar">
-          <button onclick="setBoardFilter('all')" class="px-2.5 py-1 rounded-xl text-[10px] font-black border shrink-0 ${c.filterCol === "all" ? "bg-white text-slate-950 border-white" : "bg-[#0d1424] text-slate-300 border-white/15"}">الكل (${c.tasks.length})</button>
-          ${COORD_COLS.map(col => {
-            const cnt = c.tasks.filter(t => t.column === col.id).length;
-            return `<button onclick="setBoardFilter('${col.id}')" class="px-2.5 py-1 rounded-xl text-[10px] font-black border shrink-0 ${c.filterCol === col.id ? "bg-teal-500 text-slate-950 border-teal-300" : "bg-[#0d1424] text-slate-300 border-white/15"}">${col.lbl} (${cnt})</button>`;
-          }).join("")}
-        </div>
-
-        <!-- عرض الأعمدة الأربعة -->
-        <div class="space-y-2">
-          ${colsToShow.map(col => {
-            const items = c.tasks.filter(t => t.column === col.id);
-            const highlight = col.id === "waiting" ? "border-amber-400/45" : (col.id === "doing" ? "border-sky-400/35" : "border-white/10");
-            return `
-              <div class="bg-[#0d1424] border ${highlight} rounded-2xl p-2 space-y-1.5">
-                <div class="flex justify-between items-center px-1">
-                  <span class="text-xs font-black text-white">${col.lbl}</span>
-                  <span class="text-[10px] font-black px-2 py-0.5 rounded-lg ${col.badge}">${items.length}</span>
-                </div>
-                ${items.length ? items.map(t => `
-                  <div class="bg-[#070b14] border ${t.urgent ? "border-rose-400/60" : "border-white/10"} rounded-xl p-2 space-y-1.5">
-                    <div class="flex justify-between items-start gap-2">
-                      <div class="text-xs font-black text-slate-100 leading-snug">${esc(t.title)}</div>
-                      <button onclick="deleteCoordTask('${esc(t.id)}')" class="text-[10px] text-slate-500 shrink-0">✕</button>
-                    </div>
-                    <div class="flex flex-wrap gap-1.5 text-[10px] text-slate-300 font-bold">
-                      <span class="bg-slate-800 px-1.5 py-0.5 rounded">👤 ${esc(t.owner)}</span>
-                      <span class="bg-slate-800 px-1.5 py-0.5 rounded">⏰ ${esc(t.dueLabel)}</span>
-                    </div>
-                    <div class="grid grid-cols-4 gap-1 pt-0.5">
-                      ${COORD_COLS.filter(target => target.id !== col.id).map(target => {
-                        const shortLbl = target.id === "todo" ? "مطلوب" : (target.id === "doing" ? "جاري" : (target.id === "waiting" ? "انتظار" : "تم ✅"));
-                        return `<button onclick="moveCoordTask('${esc(t.id)}','${target.id}')" class="py-1 rounded-lg bg-slate-800/90 border border-white/10 text-[9px] font-black text-slate-200">${shortLbl}</button>`;
-                      }).join("")}
-                      <button onclick="sendProactiveForTask('${esc(t.id)}')" class="py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-[9px] font-black text-emerald-200">💬 تحديث</button>
-                    </div>
-                  </div>
-                `).join("") : `<div class="text-[10px] text-slate-500 text-center py-2">لا توجد بطاقات هنا</div>`}
-              </div>
-            `;
-          }).join("")}
-        </div>
-      `;
-    }
-
-    // ---------- 2B. المواعيد والروتين + تصدير .ics لتقويم أبل ----------
-    function toggleRoutineCheck(group, id) {
-      const list = group === "daily" ? app.coord.dailyChecks : app.coord.weeklyChecks;
-      const item = list.find(x => x.id === id);
-      if (!item) return;
-      item.done = !item.done;
-      saveApp();
-      renderCoordSchedule();
-    }
-
-    function resetRoutineChecks(group) {
-      const list = group === "daily" ? app.coord.dailyChecks : app.coord.weeklyChecks;
-      list.forEach(x => { x.done = false; });
-      saveApp();
-      renderCoordSchedule();
-      toast("🔄 تم تجديد القائمة");
-    }
-
-    function addCoordEvent() {
-      const title = (document.getElementById("ev-title")?.value || "").trim();
-      const timeVal = document.getElementById("ev-time")?.value || "17:00";
-      const repeat = document.getElementById("ev-repeat")?.value || "daily";
-      if (!title) { toast("اكتب عنوان الموعد"); return; }
-      app.coord.events.push({ id: "ev-" + Date.now(), title, time: timeVal, repeat });
-      saveApp();
-      renderCoordSchedule();
-      toast("📅 أُضيف الموعد (جاهز للتصدير لتقويم أبل)");
-    }
-
-    function deleteCoordEvent(id) {
-      app.coord.events = app.coord.events.filter(x => x.id !== id);
-      saveApp();
-      renderCoordSchedule();
-    }
-
-    function pad2(n) { return String(n).padStart(2, "0"); }
-
-    function exportAppleCalendarICS() {
-      const now = new Date();
-      const y = now.getFullYear();
-      const m = pad2(now.getMonth() + 1);
-      const d = pad2(now.getDate());
-      const stamp = `${y}${m}${d}T${pad2(now.getHours())}${pad2(now.getMinutes())}00`;
-      const lines = [
-        "BEGIN:VCALENDAR",
-        "VERSION:2.0",
-        "PRODID:-//Faris Al-Osaimi//Coordination v21//AR",
-        "CALSCALE:GREGORIAN"
-      ];
-      app.coord.events.forEach(ev => {
-        const parts = (ev.time || "17:00").split(":");
-        const hh = pad2(parseInt(parts[0], 10) || 17);
-        const mm = pad2(parseInt(parts[1], 10) || 0);
-        const endH = pad2(Math.min(23, (parseInt(parts[0], 10) || 17)));
-        const endM = pad2(Math.min(59, (parseInt(parts[1], 10) || 0) + 15));
-        const rrule = ev.repeat === "daily" ? "FREQ=DAILY"
-          : (ev.repeat === "weekly" ? "FREQ=WEEKLY"
-          : (ev.repeat === "every5d" ? "FREQ=DAILY;INTERVAL=5" : ""));
-        lines.push("BEGIN:VEVENT");
-        lines.push(`UID:${ev.id}@sakan-u3-coord`);
-        lines.push(`DTSTAMP:${stamp}`);
-        lines.push(`DTSTART:${y}${m}${d}T${hh}${mm}00`);
-        lines.push(`DTEND:${y}${m}${d}T${endH}${endM}00`);
-        lines.push(`SUMMARY:${ev.title}`);
-        if (rrule) lines.push(`RRULE:${rrule}`);
-        lines.push("BEGIN:VALARM");
-        lines.push("ACTION:DISPLAY");
-        lines.push(`DESCRIPTION:تذكير مبكر: ${ev.title}`);
-        lines.push("TRIGGER:-P1D");
-        lines.push("END:VALARM");
-        lines.push("BEGIN:VALARM");
-        lines.push("ACTION:DISPLAY");
-        lines.push(`DESCRIPTION:موعد قريب: ${ev.title}`);
-        lines.push("TRIGGER:-PT1H");
-        lines.push("END:VALARM");
-        lines.push("END:VEVENT");
-      });
-      lines.push("END:VCALENDAR");
-
-      const blob = new Blob([lines.join("\r\n")], { type: "text/calendar;charset=utf-8" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = "sakan_u3_continuity_schedule.ics";
-      a.click();
-      toast("🍎 تم تنزيل ملف .ics — افتحه لإضافته لتقويم أبل");
-    }
-
-    function renderCoordSchedule() {
-      const panel = document.getElementById("coord-panel-schedule");
-      const c = app.coord;
-      const dDone = c.dailyChecks.filter(x => x.done).length;
-      const wDone = c.weeklyChecks.filter(x => x.done).length;
-      const repLabel = { once: "مرة واحدة", daily: "يومياً", weekly: "أسبوعياً", every5d: "كل 5 أيام" };
-
-      panel.innerHTML = `
-        <!-- روتين الإغلاق اليومي 5:00 م -->
-        <div class="bg-[#0d1424] border border-emerald-400/35 rounded-2xl p-2.5 space-y-1.5">
-          <div class="flex justify-between items-center">
-            <span class="text-xs font-black text-emerald-300">🕔 روتين الإغلاق اليومي (5 د • 5:00 م)</span>
-            <button onclick="resetRoutineChecks('daily')" class="text-[10px] font-black text-slate-300 underline">تصفير (${dDone}/${c.dailyChecks.length})</button>
-          </div>
-          <div class="space-y-1">
-            ${c.dailyChecks.map(item => `
-              <button onclick="toggleRoutineCheck('daily','${item.id}')"
-                      class="w-full text-right rounded-xl border px-2.5 py-2 text-[11px] font-bold flex items-center gap-2 ${item.done ? "bg-emerald-500/15 border-emerald-400/50 text-emerald-200 line-through" : "bg-[#070b14] border-white/10 text-slate-200"}">
-                <span>${item.done ? "✅" : "⬜"}</span>
-                <span>${esc(item.text)}</span>
-              </button>
-            `).join("")}
-          </div>
-        </div>
-
-        <!-- المراجعة الأسبوعية 15 د -->
-        <div class="bg-[#0d1424] border border-sky-400/35 rounded-2xl p-2.5 space-y-1.5">
-          <div class="flex justify-between items-center">
-            <span class="text-xs font-black text-sky-300">📆 التثبيت الأسبوعي (15 د • خميس / أحد)</span>
-            <button onclick="resetRoutineChecks('weekly')" class="text-[10px] font-black text-slate-300 underline">تصفير (${wDone}/${c.weeklyChecks.length})</button>
-          </div>
-          <div class="space-y-1">
-            ${c.weeklyChecks.map(item => `
-              <button onclick="toggleRoutineCheck('weekly','${item.id}')"
-                      class="w-full text-right rounded-xl border px-2.5 py-2 text-[11px] font-bold flex items-center gap-2 ${item.done ? "bg-sky-500/15 border-sky-400/50 text-sky-200 line-through" : "bg-[#070b14] border-white/10 text-slate-200"}">
-                <span>${item.done ? "✅" : "⬜"}</span>
-                <span>${esc(item.text)}</span>
-              </button>
-            `).join("")}
-          </div>
-        </div>
-
-        <!-- المواعيد المتكررة + تصدير .ics لتقويم أبل -->
-        <div class="bg-[#0d1424] border border-white/10 rounded-2xl p-2.5 space-y-2">
-          <div class="flex justify-between items-center gap-2">
-            <span class="text-xs font-black text-amber-300">🍎 المواعيد المتكررة (تقويم أبل والساعة)</span>
-            <button onclick="exportAppleCalendarICS()" class="px-2.5 py-1 rounded-xl bg-white text-slate-950 font-black text-[10px]">
-              ⬇️ تصدير .ics
-            </button>
-          </div>
-          <div class="space-y-1">
-            ${c.events.map(ev => `
-              <div class="bg-[#070b14] border border-white/10 rounded-xl px-2.5 py-1.5 flex justify-between items-center text-[11px]">
-                <div>
-                  <div class="font-black text-slate-100">${esc(ev.title)}</div>
-                  <div class="text-[10px] text-slate-400">⏰ ${esc(ev.time)} • ${repLabel[ev.repeat] || ev.repeat} • تنبيه قبل يوم وساعة</div>
-                </div>
-                <button onclick="deleteCoordEvent('${esc(ev.id)}')" class="text-slate-500 px-1.5">✕</button>
-              </div>
-            `).join("")}
-          </div>
-          <div class="grid grid-cols-12 gap-1 pt-0.5">
-            <input id="ev-title" type="text" placeholder="موعد أو تذكير جديد..." class="col-span-6 bg-[#070b14] border border-white/15 rounded-xl px-2 py-1.5 text-[11px] font-bold text-white placeholder-slate-400" />
-            <input id="ev-time" type="time" value="17:00" class="col-span-3 bg-[#070b14] border border-white/15 rounded-xl px-1 py-1.5 text-[11px] font-bold text-white" />
-            <select id="ev-repeat" class="col-span-3 bg-[#070b14] border border-white/15 rounded-xl px-1 py-1.5 text-[10px] font-bold text-white">
-              <option value="daily">يومياً</option>
-              <option value="weekly">أسبوعياً</option>
-              <option value="every5d">كل 5 أيام</option>
-              <option value="once">مرة واحدة</option>
-            </select>
-          </div>
-          <button onclick="addCoordEvent()" class="w-full py-2 rounded-xl bg-amber-500 text-slate-950 font-black text-xs">
-            ➕ إضافة موعد
-          </button>
-        </div>
-      `;
-    }
-
-    // ---------- 2C. بروتوكول التواصل (واتساب بيزنس — 3 عناصر) ----------
-    function updateCommsField(k, v) {
-      app.coord.comms[k] = v;
-      saveApp();
-      updateCommsPreview();
-    }
-
-    function setCommsMode(m) {
-      app.coord.comms.mode = m;
-      saveApp();
-      renderCoordComms();
-    }
-
-    function buildCommsText() {
-      const cm = app.coord.comms;
-      if (cm.mode === "proactive") {
-        return [
-          "السلام عليكم ورحمة الله وبركاته 🌹",
-          `تحديث سريع بخصوص: *${cm.what}*`,
-          `• الحالة الحالية: *${cm.reason || "ما زال قيد المتابعة مع الطرف المختص"}*`,
-          `• الجهة المتابع معها: *${cm.who}*`,
-          `• موعد التحديث القادم مني: *${cm.when}*`
-        ].join("\n");
-      }
-      return [
-        "السلام عليكم ورحمة الله وبركاته 🌹",
-        "توثيق سريع بعد الاتفاق:",
-        `• المطلوب: *${cm.what}*`,
-        `• المسؤول: *${cm.who}*`,
-        `• موعد التحديث / التسليم: *${cm.when}*`
-      ].join("\n");
-    }
-
-    function updateCommsPreview() {
-      const txt = buildCommsText();
-      const box = document.getElementById("comms-preview-box");
-      const link = document.getElementById("comms-wa-link");
-      if (box) box.textContent = txt;
-      if (link) link.href = `https://wa.me/?text=${encodeURIComponent(txt)}`;
-    }
-
-    function copyCommsText() {
-      const txt = buildCommsText();
-      if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => {});
-      toast("📋 تم نسخ رسالة المتابعة");
-    }
-
-    function renderCoordComms() {
-      const panel = document.getElementById("coord-panel-comms");
-      const cm = app.coord.comms;
-      const txt = buildCommsText();
-
-      panel.innerHTML = `
-        <div class="bg-[#0d1424] border border-white/10 rounded-2xl p-2.5 space-y-2">
-          <div class="grid grid-cols-2 gap-1">
-            <button onclick="setCommsMode('confirm')" class="py-2 rounded-xl text-[11px] font-black border ${cm.mode === "confirm" ? "bg-teal-500 text-slate-950 border-teal-300" : "bg-[#070b14] text-slate-300 border-white/15"}">
-              ✅ تثبيت اتفاق (3 عناصر)
-            </button>
-            <button onclick="setCommsMode('proactive')" class="py-2 rounded-xl text-[11px] font-black border ${cm.mode === "proactive" ? "bg-amber-400 text-slate-950 border-amber-200" : "bg-[#070b14] text-slate-300 border-white/15"}">
-              ⚡ تحديث استباقي عند التأخير
-            </button>
-          </div>
-
-          <div class="space-y-1.5 text-xs">
-            <input type="text" value="${esc(cm.what)}" oninput="updateCommsField('what', this.value)" placeholder="1. المطلوب بالضبط..."
-                   class="w-full bg-[#070b14] border border-white/15 rounded-xl px-2.5 py-2 font-bold text-white" />
-            <div class="grid grid-cols-2 gap-1.5">
-              <input type="text" value="${esc(cm.who)}" oninput="updateCommsField('who', this.value)" placeholder="2. المسؤول..."
-                     class="bg-[#070b14] border border-white/15 rounded-xl px-2.5 py-2 font-bold text-white" />
-              <input type="text" value="${esc(cm.when)}" oninput="updateCommsField('when', this.value)" placeholder="3. موعد التحديث..."
-                     class="bg-[#070b14] border border-white/15 rounded-xl px-2.5 py-2 font-bold text-white" />
-            </div>
-            ${cm.mode === "proactive" ? `
-              <input type="text" value="${esc(cm.reason)}" oninput="updateCommsField('reason', this.value)" placeholder="سبب الانتظار / الوضع الحالي..."
-                     class="w-full bg-[#070b14] border border-amber-400/40 rounded-xl px-2.5 py-2 font-bold text-amber-100" />
-            ` : ""}
-          </div>
-
-          <pre id="comms-preview-box" class="bg-[#060a12] border border-white/10 rounded-xl p-2.5 text-xs text-slate-100 whitespace-pre-wrap font-sans leading-relaxed">${esc(txt)}</pre>
-
-          <div class="grid grid-cols-2 gap-1.5">
-            <a id="comms-wa-link" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank"
-               class="py-2.5 rounded-xl bg-[#25D366] text-slate-950 font-black text-xs text-center no-underline">
-              📲 إرسال واتساب
-            </a>
-            <button onclick="copyCommsText()" class="py-2.5 rounded-xl bg-slate-800 border border-white/15 text-white font-black text-xs">
-              📋 نسخ الرسالة
-            </button>
-          </div>
-
-          <div class="bg-[#070b14] border border-white/10 rounded-xl p-2 text-[10px] text-slate-300 leading-relaxed">
-            <b class="text-teal-300">تصنيفات WhatsApp Business المقترحة:</b>
-            <span class="inline-block bg-rose-500/20 text-rose-200 px-1.5 py-0.5 rounded mx-0.5">عاجل</span>
-            <span class="inline-block bg-amber-500/20 text-amber-200 px-1.5 py-0.5 rounded mx-0.5">بانتظار رد</span>
-            <span class="inline-block bg-sky-500/20 text-sky-200 px-1.5 py-0.5 rounded mx-0.5">سكن جامعة 3</span>
-            <span class="inline-block bg-emerald-500/20 text-emerald-200 px-1.5 py-0.5 rounded mx-0.5">مشاريع جانبية</span>
-          </div>
-        </div>
-      `;
-    }
-
-    // ---------- 2D. محاكاة 14 يوماً: القديم (تشتت) vs الجديد (تنسيق واستمرارية) ----------
-    function runCoordSimulation(cfg) {
-      const days = 14;
-      const trace = [];
-      let backlog = 2;
-      let totalIncoming = 0;
-      let totalLost = 0;
-      let totalDone = 0;
-      let reactiveChases = 0;
-      let proactiveUpdates = 0;
-      let cumDelayHours = 0;
-
-      for (let d = 1; d <= days; d++) {
-        const isSpike = cfg.stressSpike && (d === 4 || d === 9);
-        const incoming = cfg.dailyLoad + (isSpike ? 6 : 0);
-        totalIncoming += incoming;
-
-        // 1. المهام المنسية / الضائعة في الرسائل
-        const forgetRate = (cfg.useBoard ? 0.05 : 0.21) + (backlog > 12 && !cfg.useBoard ? 0.08 : 0);
-        const lostToday = Math.max(0, Math.round(incoming * forgetRate));
-        totalLost += lostToday;
-
-        const captured = incoming - lostToday;
-        backlog += captured;
-
-        // 2. الطاقة الإنتاجية اليومية (التشتت بدون حد WIP يقلّل الإنجاز الفعلي)
-        const baseCap = Math.max(4, cfg.dailyLoad + 0.5);
-        const focusFactor = cfg.useBoard ? 1.05 : 0.78;
-        const reviewBoost = (cfg.useWeeklyReview && (d === 7 || d === 14)) ? 2.5 : 0;
-        const cap = Math.round(baseCap * focusFactor + reviewBoost);
-
-        const doneToday = Math.min(backlog, cap);
-        backlog = Math.max(0, backlog - doneToday);
-        totalDone += doneToday;
-
-        // 3. المطاردة التفاعلية مقابل التحديث الاستباقي الساعة 5:00 م
-        const waitingPool = Math.round(backlog * 0.6);
-        let proactiveToday = 0;
-        let reactiveToday = 0;
-        if (cfg.useDaily5pm && cfg.useProactiveWA) {
-          proactiveToday = waitingPool;
-          reactiveToday = backlog > 10 ? 1 : 0;
-        } else if (cfg.useDaily5pm || cfg.useProactiveWA) {
-          proactiveToday = Math.round(waitingPool * 0.45);
-          reactiveToday = Math.round(waitingPool * 0.35);
-        } else {
-          reactiveToday = Math.max(0, Math.round(waitingPool * 0.72) + (isSpike ? 2 : 0));
-        }
-        proactiveUpdates += proactiveToday;
-        reactiveChases += reactiveToday;
-
-        // 4. متوسط زمن التأخير ومؤشر الاستمرارية اليومي
-        const dayDelayH = Math.round(10 + backlog * (cfg.useBoard ? 4.5 : 9.0));
-        cumDelayHours += dayDelayH;
-
-        const lostRatio = totalLost / Math.max(1, totalIncoming);
-        const chasePenalty = Math.min(35, (reactiveChases / Math.max(1, d)) * 7);
-        const overloadPenalty = Math.min(25, backlog * 1.4);
-        const score = Math.max(15, Math.min(99, Math.round(100 - lostRatio * 95 - chasePenalty - overloadPenalty)));
-
-        trace.push({ day: d, isSpike, backlog, score, lostToday, reactiveToday, proactiveToday });
-      }
-
-      const avgDelayHours = Math.round(cumDelayHours / days);
-      const finalScore = trace[trace.length - 1].score;
-      return { trace, totalIncoming, totalLost, totalDone, reactiveChases, proactiveUpdates, avgDelayHours, finalScore, endBacklog: backlog };
-    }
-
-    function setSimCfg(key, val) {
-      app.coord.simCfg[key] = val;
-      saveApp();
-      renderCoordSim();
-    }
-
-    function applySimPreset(mode) {
-      const cfg = app.coord.simCfg;
-      if (mode === "old") {
-        cfg.useBoard = false;
-        cfg.useDaily5pm = false;
-        cfg.useProactiveWA = false;
-        cfg.useWeeklyReview = false;
-      } else {
-        cfg.useBoard = true;
-        cfg.useDaily5pm = true;
-        cfg.useProactiveWA = true;
-        cfg.useWeeklyReview = true;
-      }
-      saveApp();
-      renderCoordSim();
-    }
-
-    function renderCoordSim() {
-      const panel = document.getElementById("coord-panel-sim");
-      const cfg = app.coord.simCfg;
-      const oldRes = runCoordSimulation({
-        dailyLoad: cfg.dailyLoad,
-        days: 14,
-        useBoard: false,
-        useDaily5pm: false,
-        useProactiveWA: false,
-        useWeeklyReview: false,
-        stressSpike: cfg.stressSpike
-      });
-      const curRes = runCoordSimulation(cfg);
-
-      // رسم SVG للمنحنى المقارن (14 يوماً)
-      const W = 320, H = 128, padL = 28, padR = 12, padT = 14, padB = 22;
-      const innerW = W - padL - padR;
-      const innerH = H - padT - padB;
-      const toX = (i) => padL + (i / 13) * innerW;
-      const toY = (score) => padT + innerH - (score / 100) * innerH;
-
-      const oldPath = oldRes.trace.map((pt, i) => `${i === 0 ? "M" : "L"} ${toX(i).toFixed(1)} ${toY(pt.score).toFixed(1)}`).join(" ");
-      const curPath = curRes.trace.map((pt, i) => `${i === 0 ? "M" : "L"} ${toX(i).toFixed(1)} ${toY(pt.score).toFixed(1)}`).join(" ");
-      const spikeMarks = cfg.stressSpike ? [3, 8].map(idx => {
-        const x = toX(idx).toFixed(1);
-        return `<line x1="${x}" y1="${padT}" x2="${x}" y2="${padT + innerH}" stroke="#f59e0b" stroke-width="1" stroke-dasharray="3 3" opacity="0.65"/>`;
-      }).join("") : "";
-
-      const levers = [
-        { k: "useBoard", lbl: "لوحة 4 أعمدة (انتظار + حد 3)" },
-        { k: "useDaily5pm", lbl: "إغلاق يومي 5 د (5:00 م)" },
-        { k: "useProactiveWA", lbl: "تحديث استباقي قبل السؤال" },
-        { k: "useWeeklyReview", lbl: "مراجعة أسبوعية (15 د)" },
-        { k: "stressSpike", lbl: "🔥 ضغط مفاجئ (+6 طلبات يوم 4 و9)" }
-      ];
-
-      const deltaScore = curRes.finalScore - oldRes.finalScore;
-
-      panel.innerHTML = `
-        <div class="bg-[#0d1424] border border-teal-400/35 rounded-2xl p-2.5 space-y-2">
-          <div class="flex justify-between items-center gap-1">
-            <span class="text-xs font-black text-teal-300">📈 محاكاة 14 يوماً (أثر التنسيق والاستمرارية)</span>
-            <div class="flex gap-1">
-              <button onclick="applySimPreset('old')" class="px-2 py-0.5 rounded-lg bg-rose-500/20 border border-rose-400/50 text-rose-200 text-[9px] font-black">القديم</button>
-              <button onclick="applySimPreset('new')" class="px-2 py-0.5 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-[9px] font-black">الجديد</button>
-            </div>
-          </div>
-
-          <div class="text-[10px] text-slate-400 leading-snug">
-            أرقام تقديرية للمقارنة السلوكية داخل المحاكي — جرّب إطفاء أي قاعدة وشاهد هبوط المنحنى الأخضر عند ضغط العمل.
-          </div>
-
-          <!-- منحنى SVG المقارن -->
-          <svg viewBox="0 0 ${W} ${H}" class="w-full rounded-xl bg-[#060a12] border border-white/10">
-            <line x1="${padL}" y1="${toY(100)}" x2="${W - padR}" y2="${toY(100)}" stroke="#1e293b" stroke-width="1"/>
-            <line x1="${padL}" y1="${toY(50)}" x2="${W - padR}" y2="${toY(50)}" stroke="#1e293b" stroke-width="1"/>
-            <line x1="${padL}" y1="${toY(0)}" x2="${W - padR}" y2="${toY(0)}" stroke="#334155" stroke-width="1"/>
-            ${spikeMarks}
-            <path d="${oldPath}" fill="none" stroke="#f43f5e" stroke-width="2" stroke-dasharray="4 3"/>
-            <path d="${curPath}" fill="none" stroke="#10b981" stroke-width="2.6"/>
-            <text x="${padL - 4}" y="${toY(100) + 3}" text-anchor="end" fill="#64748b" font-size="7">100%</text>
-            <text x="${padL - 4}" y="${toY(50) + 3}" text-anchor="end" fill="#64748b" font-size="7">50%</text>
-            <text x="${padL - 4}" y="${toY(0) + 3}" text-anchor="end" fill="#64748b" font-size="7">0%</text>
-            <text x="${toX(0)}" y="${H - 6}" text-anchor="middle" fill="#64748b" font-size="7">ي1</text>
-            <text x="${toX(3)}" y="${H - 6}" text-anchor="middle" fill="#fbbf24" font-size="7">ي4</text>
-            <text x="${toX(6)}" y="${H - 6}" text-anchor="middle" fill="#64748b" font-size="7">ي7</text>
-            <text x="${toX(8)}" y="${H - 6}" text-anchor="middle" fill="#fbbf24" font-size="7">ي9</text>
-            <text x="${toX(13)}" y="${H - 6}" text-anchor="middle" fill="#64748b" font-size="7">ي14</text>
-            <text x="${W - 12}" y="11" text-anchor="end" fill="#10b981" font-size="7.5" font-weight="900">● إعدادك الحالي (${curRes.finalScore}%)</text>
-            <text x="${W - 135}" y="11" text-anchor="end" fill="#f43f5e" font-size="7.5" font-weight="900">┅ القديم (${oldRes.finalScore}%)</text>
-          </svg>
-
-          <!-- مقارنة رقمية مباشرة -->
-          <div class="grid grid-cols-2 gap-1.5 text-[11px]">
-            <div class="bg-[#070b14] border border-emerald-500/30 rounded-xl p-2 text-center">
-              <div class="text-[9px] text-slate-400">مؤشر الاستمرارية (اليوم 14)</div>
-              <div class="text-base font-black text-emerald-300">${curRes.finalScore}% <span class="text-[10px] ${deltaScore >= 0 ? "text-emerald-400" : "text-rose-300"}">(${deltaScore >= 0 ? "+" : ""}${deltaScore})</span></div>
-              <div class="text-[9px] text-slate-400">مقابل القديم: ${oldRes.finalScore}%</div>
-            </div>
-            <div class="bg-[#070b14] border border-rose-500/30 rounded-xl p-2 text-center">
-              <div class="text-[9px] text-slate-400">مهام ضائعة / منسية</div>
-              <div class="text-base font-black text-amber-200">${curRes.totalLost} <span class="text-[10px] text-slate-400">من ${curRes.totalIncoming}</span></div>
-              <div class="text-[9px] text-rose-300">مقابل القديم: ${oldRes.totalLost} مهمة</div>
-            </div>
-            <div class="bg-[#070b14] border border-sky-500/30 rounded-xl p-2 text-center">
-              <div class="text-[9px] text-slate-400">مرات «سألوك قبل ما تبلّغ»</div>
-              <div class="text-base font-black text-sky-300">${curRes.reactiveChases}</div>
-              <div class="text-[9px] text-slate-400">مقابل القديم: ${oldRes.reactiveChases} مرة</div>
-            </div>
-            <div class="bg-[#070b14] border border-indigo-500/30 rounded-xl p-2 text-center">
-              <div class="text-[9px] text-slate-400">متوسط زمن الإغلاق (تقريبي)</div>
-              <div class="text-base font-black text-indigo-300">${curRes.avgDelayHours} س</div>
-              <div class="text-[9px] text-slate-400">مقابل القديم: ${oldRes.avgDelayHours} س</div>
-            </div>
-          </div>
-
-          <!-- منزلق حجم الطلبات اليومية -->
-          <div class="bg-[#070b14] border border-white/10 rounded-xl p-2 space-y-1">
-            <div class="flex justify-between text-[11px]">
-              <span class="text-slate-300">متوسط الطلبات اليومية:</span>
-              <b class="text-emerald-300">${cfg.dailyLoad} طلبات / يوم</b>
-            </div>
-            <input type="range" min="2" max="12" step="1" value="${cfg.dailyLoad}"
-                   oninput="setSimCfg('dailyLoad', parseInt(this.value, 10))" class="w-full" />
-          </div>
-
-          <!-- مفاتيح القواعد -->
-          <div class="grid grid-cols-1 gap-1">
-            ${levers.map(l => {
-              const on = Boolean(cfg[l.k]);
-              return `<button onclick="setSimCfg('${l.k}', ${!on})"
-                              class="w-full flex justify-between items-center rounded-xl border px-2.5 py-2 text-[11px] font-black ${on ? "bg-teal-500/15 border-teal-400 text-teal-100" : "bg-[#070b14] border-white/10 text-slate-400"}">
-                        <span>${l.lbl}</span>
-                        <span>${on ? "ON ✅" : "OFF ❌"}</span>
-                      </button>`;
-            }).join("")}
-          </div>
-        </div>
-      `;
-    }
-
-    // =========================================================================
-    // 3. مختبر المحاكيات (3D Designs + Circuits + Codeblocks)
-    // =========================================================================
-    function populateSimRoomSelect() {
-      const sel = document.getElementById("sim-room-select");
-      if (!sel) return;
-      if (!sel.options.length) {
-        Object.keys(app.rooms).sort().forEach(rc => {
-          const opt = document.createElement("option");
-          opt.value = rc;
-          opt.textContent = `غرفة ${rc}`;
-          sel.appendChild(opt);
-        });
-      }
-      sel.value = app.room;
-    }
-
-    function selectSimRoom(code) {
-      if (!app.rooms[code]) return;
-      app.room = code;
-      app.floor = app.rooms[code].floor;
-      saveApp();
-      renderSimulators();
-    }
-
-    function openSimTab(t) {
-      sim.tab = t;
-      renderSimulators();
-    }
-
-    function renderSimulators() {
-      populateSimRoomSelect();
-      ["3d", "circuits", "codeblocks"].forEach(t => {
-        const btn = document.getElementById(`stab-${t}`);
-        const pnl = document.getElementById(`sim-panel-${t}`);
-        if (t === sim.tab) {
-          btn.className = "py-2 rounded-xl bg-sky-500 text-slate-950 font-black text-[11px]";
-          pnl.classList.remove("hidden");
-        } else {
-          btn.className = "py-2 rounded-xl bg-slate-800 text-slate-300 font-black text-[11px]";
-          pnl.classList.add("hidden");
-        }
-      });
-
-      if (sim.tab === "3d") render3DDesigns();
-      else if (sim.tab === "circuits") renderCircuits();
-      else renderCodeblocks();
-    }
-
-    function set3DView(name) {
-      sim.viewName = name;
-      if (name === "top") { sim.rx = 52; sim.ry = 0; sim.scale = 0.92; }
-      else if (name === "front") { sim.rx = 4; sim.ry = 0; sim.scale = 1.0; }
-      else if (name === "right") { sim.rx = 18; sim.ry = -28; sim.scale = 0.92; }
-      else { sim.rx = 34; sim.ry = -14; sim.scale = 0.96; }
-      render3DDesigns();
-    }
-
-    function nudge3D(drx, dry, ds) {
-      sim.viewName = "custom";
-      sim.rx = Math.max(0, Math.min(58, sim.rx + drx));
-      sim.ry = Math.max(-36, Math.min(36, sim.ry + dry));
-      sim.scale = Math.max(0.76, Math.min(1.12, +(sim.scale + ds).toFixed(2)));
-      render3DDesigns();
-    }
-
-    function set3DTool(tool) {
-      sim.tool3d = tool;
-      render3DDesigns();
-    }
-
-    function tap3DRoom(code) {
-      const rm = app.rooms[code];
-      if (!rm) return;
-      app.room = code;
-      app.floor = rm.floor;
-
-      if (sim.tool3d !== "view") {
-        undoSnapshot = JSON.stringify(app);
-        if (sim.tool3d === "clean") { rm.status = "clean"; rm.fault = null; rm.supplyNeed = false; rm.checkedTs = Date.now(); toast(`🌟 وُضعت: نظيفة (${code})`); }
-        else if (sim.tool3d === "heater") { rm.status = rm.status === "heater" ? "basket" : "heater"; rm.checkedTs = Date.now(); toast(`🍳 سخان (${code})`); }
-        else if (sim.tool3d === "ac") { rm.fault = rm.fault?.type === "ac" ? null : { type: "ac", createdTs: Date.now() }; rm.checkedTs = Date.now(); toast(`❄️ عطل تكييف (${code})`); }
-        else if (sim.tool3d === "pl") { rm.fault = rm.fault?.type === "pl" ? null : { type: "pl", createdTs: Date.now() }; rm.checkedTs = Date.now(); toast(`💧 سباكة (${code})`); }
-        else if (sim.tool3d === "supply") { rm.supplyNeed = !rm.supplyNeed; rm.checkedTs = Date.now(); toast(`📦 تزويد (${code})`); }
-        else if (sim.tool3d === "locked") { rm.status = "locked"; rm.checkedTs = Date.now(); toast(`🔒 مقفلة (${code})`); }
-        saveApp();
-      }
-      render3DDesigns();
-      populateSimRoomSelect();
-    }
-
-    function room3DColor(rm) {
-      if (rm.status === "violation") return "bg-rose-500 border-rose-300 text-white";
-      if (rm.fault) return "bg-sky-500 border-sky-200 text-slate-950";
-      if (rm.warnings >= 1) return "bg-orange-500 border-orange-200 text-slate-950";
-      if (rm.status === "heater") return "bg-amber-400 border-amber-200 text-slate-950";
-      if (rm.supplyNeed) return "bg-indigo-500 border-indigo-200 text-white";
-      if (rm.status === "locked") return "bg-slate-600 border-slate-400 text-white";
-      if (isHidden5Days(rm)) return "bg-emerald-500 border-emerald-200 text-slate-950";
-      return "bg-[#1e293b] border-slate-600 text-slate-200";
-    }
-
-    function render3DDesigns() {
-      const panel = document.getElementById("sim-panel-3d");
-      const tools = [
-        { id: "view", lbl: "👆 عرض" },
-        { id: "clean", lbl: "🌟 نظيفة" },
-        { id: "heater", lbl: "🍳 سخان" },
-        { id: "ac", lbl: "❄️ مكيف" },
-        { id: "pl", lbl: "💧 سباكة" },
-        { id: "supply", lbl: "📦 تزويد" },
-        { id: "locked", lbl: "🔒 قفل" }
-      ];
-      const views = [
-        { id: "top", lbl: "TOP أعلى" },
-        { id: "front", lbl: "FRONT أمام" },
-        { id: "right", lbl: "RIGHT يمين" },
-        { id: "iso", lbl: "ISO مائل" }
-      ];
-      const gapPx = sim.viewName === "front" ? 6 : (sim.viewName === "top" ? 4 : 8);
-      const sx = sim.ry < 0 ? 5 : (sim.ry > 0 ? -5 : 0);
-      const sy = sim.rx > 15 ? 7 : 3;
-
-      const floorsHtml = FLOORS.map(f => {
-        const list = getFloorRooms(f.code);
-        const gridCols = f.count <= 7 ? "grid-cols-7" : "grid-cols-10";
-        return `
-          <div class="floor-slab rounded-xl border border-sky-400/35 bg-[#0f172a]/95 p-1.5"
-               style="transform: perspective(760px) rotateX(${sim.rx}deg) rotateY(${sim.ry}deg) scale(${sim.scale}); box-shadow: ${sx}px ${sy}px 0 rgba(14,116,144,0.42), ${sx * 1.6}px ${sy * 1.6}px 14px rgba(0,0,0,0.6); margin-bottom: ${gapPx}px;">
-            <div class="flex justify-between items-center text-[9px] font-black text-sky-200 px-0.5 mb-1">
-              <span>${f.name} (${f.short})</span>
-              <span class="text-slate-400">${list.filter(isHidden5Days).length}/${f.count} منجز</span>
-            </div>
-            <div class="grid ${gridCols} gap-1">
-              ${list.map(r => {
-                const ring = r.code === app.room ? "ring-2 ring-white scale-110 z-10" : "";
-                return `<button onclick="tap3DRoom('${r.code}')" class="${room3DColor(r)} ${ring} border rounded text-[8px] font-black py-1 leading-none">${r.code}</button>`;
-              }).join("")}
-            </div>
-          </div>
-        `;
-      }).join("");
-
-      const rm = app.rooms[app.room];
-      panel.innerHTML = `
-        <div class="bg-[#0d1424] border border-white/10 rounded-2xl p-2 space-y-1.5">
-          <div class="flex justify-between items-center text-[10px] font-black text-slate-300">
-            <span>🎲 View It (منظور المكعب)</span>
-            <span>Move It (تدوير وتكبير)</span>
-          </div>
-          <div class="flex justify-between gap-1">
-            <div class="grid grid-cols-4 gap-1 flex-1">
-              ${views.map(v => `<button onclick="set3DView('${v.id}')" class="py-1 rounded-lg text-[9px] font-black border ${sim.viewName === v.id ? "bg-rose-500 text-white border-rose-300" : "bg-[#070b14] text-slate-300 border-white/15"}">${v.lbl}</button>`).join("")}
-            </div>
-            <div class="flex gap-1">
-              <button onclick="nudge3D(0,-8,0)" class="px-2 py-1 rounded-lg bg-[#070b14] border border-white/15 text-[10px] font-black">◀</button>
-              <button onclick="nudge3D(0,8,0)" class="px-2 py-1 rounded-lg bg-[#070b14] border border-white/15 text-[10px] font-black">▶</button>
-              <button onclick="nudge3D(0,0,0.06)" class="px-2 py-1 rounded-lg bg-[#070b14] border border-white/15 text-[10px] font-black">＋</button>
-              <button onclick="nudge3D(0,0,-0.06)" class="px-2 py-1 rounded-lg bg-[#070b14] border border-white/15 text-[10px] font-black">－</button>
-            </div>
-          </div>
-          <div class="flex items-center gap-1 overflow-x-auto no-scrollbar pt-0.5">
-            <span class="text-[9px] font-black text-amber-300 shrink-0">Place It:</span>
-            ${tools.map(t => `<button onclick="set3DTool('${t.id}')" class="px-2 py-1 rounded-lg text-[10px] font-black shrink-0 border ${sim.tool3d === t.id ? "bg-amber-400 text-slate-950 border-amber-200" : "bg-[#070b14] text-slate-300 border-white/15"}">${t.lbl}</button>`).join("")}
-          </div>
-        </div>
-
-        <div class="bg-[#060b16] border border-sky-400/20 rounded-2xl p-2.5 overflow-hidden"
-             style="background-image: linear-gradient(rgba(56,189,248,0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(56,189,248,0.07) 1px, transparent 1px); background-size: 16px 16px;">
-          ${floorsHtml}
-        </div>
-
-        <div class="bg-[#0d1424] border border-white/10 rounded-xl px-3 py-2 flex justify-between items-center text-[11px]">
-          <span>غرفة <b class="text-white">${rm.code}</b> — ${rm.fault ? FAULT_META[rm.fault.type].label : (rm.status === "violation" ? "مخالفة تكرار" : (rm.status === "heater" ? "سخان" : (rm.status === "locked" ? "مقفلة" : (rm.warnings === 1 ? "إنذار 1" : (isHidden5Days(rm) ? "منجزة 5 أيام" : "جاهزة")))))}</span>
-          <div class="flex gap-1.5">
-            <button onclick="openSimTab('circuits')" class="px-2 py-1 rounded-lg bg-sky-500/20 border border-sky-400 text-sky-200 font-black text-[10px]">🔌 الدائرة</button>
-            <button onclick="openMainTab('inspector')" class="px-2 py-1 rounded-lg bg-emerald-500 text-slate-950 font-black text-[10px]">🧭 فحص</button>
-          </div>
-        </div>
-      `;
-    }
-
-    function setCircuitModel(m) { sim.circuitModel = m; renderCircuits(); }
-    function setCircuitLoad(l) { sim.loadType = l; renderCircuits(); }
-    function setGateVoltage(v) { sim.gateV = Math.max(0, Math.min(5, parseFloat(v) || 0)); renderCircuits(); }
-
-    function applyCircuitToRoom() {
-      const rm = app.rooms[app.room];
-      if (!rm) return;
-      const isOn = sim.gateV >= 2.0;
-      undoSnapshot = JSON.stringify(app);
-      if (isOn) {
-        if (sim.loadType === "heater") {
-          rm.status = "heater";
-          toast(`🔌 تم تفعيل سخان في غرفة ${rm.code} من الدائرة`);
-        } else {
-          rm.fault = { type: sim.loadType, createdTs: Date.now() };
-          toast(`🔌 تم تسجيل بلاغ ${FAULT_META[sim.loadType].label} في غرفة ${rm.code}`);
-        }
-      } else {
-        rm.fault = null;
-        if (rm.status === "heater") rm.status = "clean";
-        toast(`✅ تم إيقاف الحمل وتنظيف حالة غرفة ${rm.code}`);
-      }
-      rm.checkedTs = Date.now();
-      saveApp();
-      renderCircuits();
-    }
-
-    function tapSensorButton() {
-      doRoomAction("warn_or_violate", true);
-      renderCircuits();
-    }
-
-    function renderCircuits() {
-      const panel = document.getElementById("sim-panel-circuits");
-      const rm = app.rooms[app.room];
-      const vgs = sim.gateV;
-      const isOn = vgs >= 2.0;
-      const idMa = isOn ? Math.min(850, Math.round((vgs - 2.0) * 280 + 10)) : 0;
-      const loadMeta = {
-        ac: { title: "مروحة التكييف", pin: "D9" },
-        pl: { title: "صمام الماء (صوبر)", pin: "D10" },
-        heater: { title: "جرس إنذار السخان", pin: "D11" }
-      }[sim.loadType];
-
-      let bodyHtml = "";
-
-      if (sim.circuitModel === "nmos") {
-        bodyHtml = `
-          <div class="bg-[#0b1220] border border-sky-400/30 rounded-2xl p-2 space-y-2">
-            <div class="flex justify-between items-center text-[10px] font-black px-0.5">
-              <span class="text-sky-300">⚡ دائرة nmos111 (Arduino + 9V + NMOS + Breadboard)</span>
-              <span class="px-2 py-0.5 rounded-md ${isOn ? "bg-emerald-500/20 text-emerald-300" : "bg-slate-800 text-slate-400"}">
-                ${isOn ? "ON • يمر تيار" : "OFF • قطع"}
-              </span>
-            </div>
-
-            <svg viewBox="0 0 360 155" class="w-full rounded-xl bg-[#e2e8f0] border border-slate-300">
-              <rect x="132" y="18" width="122" height="120" rx="6" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
-              <line x1="138" y1="28" x2="248" y2="28" stroke="#ef4444" stroke-width="2"/>
-              <line x1="138" y1="36" x2="248" y2="36" stroke="#2563eb" stroke-width="2"/>
-              <line x1="138" y1="120" x2="248" y2="120" stroke="#ef4444" stroke-width="2"/>
-              <line x1="138" y1="128" x2="248" y2="128" stroke="#2563eb" stroke-width="2"/>
-              <g fill="#64748b" opacity="0.55">
-                <circle cx="148" cy="56" r="1.5"/><circle cx="164" cy="56" r="1.5"/><circle cx="180" cy="56" r="1.5"/><circle cx="196" cy="56" r="1.5"/><circle cx="212" cy="56" r="1.5"/><circle cx="228" cy="56" r="1.5"/>
-                <circle cx="148" cy="74" r="1.5"/><circle cx="164" cy="74" r="1.5"/><circle cx="180" cy="74" r="1.5"/><circle cx="196" cy="74" r="1.5"/><circle cx="212" cy="74" r="1.5"/><circle cx="228" cy="74" r="1.5"/>
-                <circle cx="148" cy="92" r="1.5"/><circle cx="164" cy="92" r="1.5"/><circle cx="180" cy="92" r="1.5"/><circle cx="196" cy="92" r="1.5"/><circle cx="212" cy="92" r="1.5"/><circle cx="228" cy="92" r="1.5"/>
-              </g>
-
-              <rect x="8" y="34" width="96" height="92" rx="6" fill="#0284c7" stroke="#0369a1" stroke-width="2"/>
-              <rect x="1" y="56" width="12" height="22" rx="2" fill="#475569"/>
-              <rect x="18" y="42" width="76" height="10" rx="2" fill="#0f172a"/>
-              <rect x="18" y="108" width="76" height="10" rx="2" fill="#0f172a"/>
-              <rect x="34" y="70" width="46" height="22" rx="2" fill="#1e293b"/>
-              <text x="57" y="84" text-anchor="middle" fill="#e0f2fe" font-size="8" font-weight="900">UNO R3</text>
-              <text x="57" y="65" text-anchor="middle" fill="#bae6fd" font-size="6.5" font-weight="700">${loadMeta.pin} (PWM)</text>
-              <text x="57" y="103" text-anchor="middle" fill="#bae6fd" font-size="6.5" font-weight="700">GND</text>
-
-              <rect x="278" y="18" width="66" height="44" rx="6" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
-              <rect x="278" y="18" width="66" height="12" rx="4" fill="#d97706"/>
-              <text x="311" y="45" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="900">9V</text>
-              <text x="311" y="56" text-anchor="middle" fill="#94a3b8" font-size="6.5">مصدر الحمل</text>
-
-              <rect x="174" y="66" width="38" height="26" rx="3" fill="#0f172a" stroke="${isOn ? "#10b981" : "#64748b"}" stroke-width="2"/>
-              <text x="193" y="79" text-anchor="middle" fill="#f8fafc" font-size="7.5" font-weight="900">NMOS</text>
-              <text x="193" y="88" text-anchor="middle" fill="#38bdf8" font-size="6">G  D  S</text>
-
-              <rect x="148" y="96" width="18" height="8" rx="2" fill="#d6b48c" stroke="#78350f"/>
-              <line x1="157" y1="104" x2="157" y2="128" stroke="#1e293b" stroke-width="1.5"/>
-              <text x="157" y="114" text-anchor="middle" fill="#334155" font-size="5.5" font-weight="700">10kΩ</text>
-
-              <circle cx="311" cy="108" r="24" fill="${isOn ? "#ecfdf5" : "#cbd5e1"}" stroke="${isOn ? "#10b981" : "#475569"}" stroke-width="2.5"/>
-              <g class="${isOn ? "spin-active" : ""}">
-                <line x1="311" y1="92" x2="311" y2="124" stroke="${isOn ? "#059669" : "#64748b"}" stroke-width="3" stroke-linecap="round"/>
-                <line x1="295" y1="108" x2="327" y2="108" stroke="${isOn ? "#059669" : "#64748b"}" stroke-width="3" stroke-linecap="round"/>
-              </g>
-              <text x="311" y="144" text-anchor="middle" fill="#0f172a" font-size="7" font-weight="900">${loadMeta.title}</text>
-
-              <path d="M 104 47 L 157 47 L 157 79 L 174 79" fill="none" stroke="${isOn ? "#f59e0b" : "#94a3b8"}" stroke-width="2.5" class="${isOn ? "wire-active" : ""}"/>
-              <path d="M 104 113 L 138 128" fill="none" stroke="#1e293b" stroke-width="2"/>
-              <path d="M 206 92 L 206 128 L 248 128" fill="none" stroke="#1e293b" stroke-width="2"/>
-              <path d="M 278 36 L 266 36 L 266 108 L 287 108" fill="none" stroke="${isOn ? "#ef4444" : "#94a3b8"}" stroke-width="2.5" class="${isOn ? "wire-active" : ""}"/>
-              <path d="M 193 66 L 193 48 L 262 48 L 262 120 L 288 120" fill="none" stroke="${isOn ? "#10b981" : "#64748b"}" stroke-width="2.5" class="${isOn ? "wire-active" : ""}"/>
-            </svg>
-
-            <div class="grid grid-cols-3 gap-1">
-              <button onclick="setCircuitLoad('ac')" class="py-1.5 rounded-lg text-[10px] font-black border ${sim.loadType === "ac" ? "bg-sky-500 text-slate-950 border-sky-300" : "bg-[#070b14] text-slate-300 border-white/15"}">❄️ تكييف (D9)</button>
-              <button onclick="setCircuitLoad('pl')" class="py-1.5 rounded-lg text-[10px] font-black border ${sim.loadType === "pl" ? "bg-sky-500 text-slate-950 border-sky-300" : "bg-[#070b14] text-slate-300 border-white/15"}">💧 صوبر (D10)</button>
-              <button onclick="setCircuitLoad('heater')" class="py-1.5 rounded-lg text-[10px] font-black border ${sim.loadType === "heater" ? "bg-amber-400 text-slate-950 border-amber-200" : "bg-[#070b14] text-slate-300 border-white/15"}">🍳 سخان (D11)</button>
-            </div>
-
-            <div class="bg-[#070b14] border border-white/10 rounded-xl p-2 space-y-1.5">
-              <div class="flex justify-between text-[11px]">
-                <span class="text-slate-300">جهد بوابة NMOS (Vgs):</span>
-                <b class="${isOn ? "text-emerald-300" : "text-slate-400"}">${vgs.toFixed(1)} V &nbsp;|&nbsp; التيار ≈ ${idMa} mA</b>
-              </div>
-              <input type="range" min="0" max="5" step="0.5" value="${vgs}" oninput="setGateVoltage(this.value)" class="w-full" />
-              <div class="text-[9px] text-slate-400 flex justify-between">
-                <span>0V (إيقاف)</span>
-                <span>عتبة الفتح ≈ 2.0V</span>
-                <span>5V (تشغيل كامل)</span>
-              </div>
-            </div>
-
-            <button onclick="applyCircuitToRoom()" class="w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">
-              ⬇️ طبّق حالة الدائرة على غرفة ${rm.code} الآن
-            </button>
-          </div>
-        `;
-      } else if (sim.circuitModel === "sensor") {
-        const gOn = rm.status === "clean" && !rm.fault && rm.warnings === 0;
-        const oOn = rm.warnings === 1 && rm.status !== "violation";
-        const rOn = rm.status === "violation" || Boolean(rm.fault) || rm.status === "heater";
-        bodyHtml = `
-          <div class="bg-[#0b1220] border border-sky-400/30 rounded-2xl p-3 space-y-2.5 text-center">
-            <div class="text-[11px] font-black text-sky-300">🔴 لوحة حساس وإنذار غرفة ${rm.code} (Arduino + Breadboard)</div>
-            <div class="bb-pattern rounded-2xl border-2 border-slate-400 p-4 flex justify-around items-center">
-              <div class="space-y-1">
-                <div class="w-10 h-10 rounded-full mx-auto border-2 border-emerald-900 ${gOn ? "bg-emerald-400 shadow-[0_0_18px_#34d399]" : "bg-emerald-950"}"></div>
-                <div class="text-[10px] font-black text-slate-800">آمن (D4)</div>
-              </div>
-              <div class="space-y-1">
-                <div class="w-10 h-10 rounded-full mx-auto border-2 border-orange-900 ${oOn ? "bg-orange-400 led-pulse shadow-[0_0_18px_#fb923c]" : "bg-orange-950"}"></div>
-                <div class="text-[10px] font-black text-slate-800">إنذار 1 (D5)</div>
-              </div>
-              <div class="space-y-1">
-                <div class="w-10 h-10 rounded-full mx-auto border-2 border-rose-900 ${rOn ? "bg-rose-500 led-pulse shadow-[0_0_18px_#f43f5e]" : "bg-rose-950"}"></div>
-                <div class="text-[10px] font-black text-slate-800">خطر/عطل (D6)</div>
-              </div>
-            </div>
-            <button onclick="tapSensorButton()" class="w-full py-3 rounded-xl bg-amber-500 text-slate-950 font-black text-xs">
-              🔘 اضغط زر الحساس (تجربة إنذار / تكرار على غرفة ${rm.code})
-            </button>
-          </div>
-        `;
-      } else {
-        const fl = FLOORS.find(x => x.code === app.floor);
-        const list = getFloorRooms(app.floor);
-        bodyHtml = `
-          <div class="bg-[#0b1220] border border-sky-400/30 rounded-2xl p-3 space-y-2">
-            <div class="flex justify-between text-[11px] font-black">
-              <span class="text-sky-300">💡 مصفوفة لمبات Breadboard — ${fl.name}</span>
-              <span class="text-slate-400">${list.length} LED</span>
-            </div>
-            <div class="bb-pattern rounded-2xl border-2 border-slate-400 p-3 grid grid-cols-7 gap-2">
-              ${list.map(r => {
-                let led = "bg-slate-400";
-                if (r.status === "violation") led = "bg-rose-500 led-pulse shadow-[0_0_10px_#f43f5e]";
-                else if (r.fault) led = "bg-sky-500 shadow-[0_0_10px_#38bdf8]";
-                else if (r.warnings === 1) led = "bg-orange-400 shadow-[0_0_10px_#fb923c]";
-                else if (r.status === "heater") led = "bg-amber-400 shadow-[0_0_10px_#fbbf24]";
-                else if (isHidden5Days(r)) led = "bg-emerald-500 shadow-[0_0_10px_#10b981]";
-                const ring = r.code === app.room ? "ring-2 ring-slate-900 scale-110" : "";
-                return `<button onclick="selectSimRoom('${r.code}')" class="flex flex-col items-center gap-0.5">
-                          <span class="w-5 h-5 rounded-full border border-slate-700 ${led} ${ring}"></span>
-                          <span class="text-[8px] font-black text-slate-900">${r.code}</span>
-                        </button>`;
-              }).join("")}
-            </div>
-            <div class="text-[10px] text-slate-400 text-center">اضغط أي لمبة LED لعرض حالة الغرفة أو ربطها بدائرة nmos111</div>
-          </div>
-        `;
-      }
-
-      panel.innerHTML = `
-        <div class="grid grid-cols-3 gap-1">
-          <button onclick="setCircuitModel('nmos')" class="py-1.5 rounded-xl text-[10px] font-black border ${sim.circuitModel === "nmos" ? "bg-amber-400 text-slate-950 border-amber-200" : "bg-[#0d1424] text-slate-300 border-white/15"}">⚡ nmos111</button>
-          <button onclick="setCircuitModel('sensor')" class="py-1.5 rounded-xl text-[10px] font-black border ${sim.circuitModel === "sensor" ? "bg-amber-400 text-slate-950 border-amber-200" : "bg-[#0d1424] text-slate-300 border-white/15"}">🔘 حساس وإنذار</button>
-          <button onclick="setCircuitModel('floorleds')" class="py-1.5 rounded-xl text-[10px] font-black border ${sim.circuitModel === "floorleds" ? "bg-amber-400 text-slate-950 border-amber-200" : "bg-[#0d1424] text-slate-300 border-white/15"}">💡 لمبات الدور</button>
-        </div>
-        ${bodyHtml}
-      `;
-    }
-
-    function toggleRuleBlock(key) {
-      app.rules[key] = !app.rules[key];
-      saveApp();
-      renderCodeblocks();
-    }
-
-    function runCodeblocksTest() {
-      const rm = app.rooms[app.room];
-      const trace = [];
-      trace.push(`🔍 فحص الكتل على غرفة ${rm.code}:`);
-      trace.push(app.rules.justiceShield
-        ? (rm.fault ? "🛡️ [درع العدالة]: يوجد عطل مفتوح ← منع أي مخالفة." : "🛡️ [درع العدالة]: لا يوجد عطل ← مسموح بالتقييم.")
-        : "⚪ [درع العدالة]: متوقف.");
-      trace.push(app.rules.graduatedWarn
-        ? (rm.warnings === 0 ? "⚠️ [التدرج]: أول مرة ← يسجّل إنذار (1)." : `🚨 [التدرج]: سجل سابق (${rm.warnings}) ← يسجّل مخالفة تكرار.`)
-        : "🚨 [التدرج متوقف]: المخالفة تُقيّد مباشرة من أول مرة.");
-      trace.push(app.rules.autoNmos
-        ? ((rm.fault || rm.status === "heater") ? "⚡ [nmos111]: شرط الحمل تحقق ← Gate = 5.0V (ON)." : "⚡ [nmos111]: الغرفة آمنة ← Gate = 0.0V (OFF).")
-        : "⚪ [nmos111]: التشغيل التلقائي متوقف.");
-      if (app.rules.hide5Days) {
-        trace.push(isHidden5Days(rm) ? "🧭 [دورة 5 أيام]: مكتملة ونظيفة ← مخفية مؤقتاً." : "🧭 [دورة 5 أيام]: ستبقى ظاهرة في الجولة.");
-      }
-      if (app.rules.supplyToOp) {
-        trace.push(rm.supplyNeed ? "📦 [التزويد]: ستُضاف تلقائياً لأمر عمل المشغّل." : "📦 [التزويد]: لا يوجد نقص مسجّل.");
-      }
-      sim.lastTrace = trace;
-      renderCodeblocks();
-      toast(`▶️ اكتمل اختبار الكتل على غرفة ${rm.code}`);
-    }
-
-    function renderCodeblocks() {
-      const panel = document.getElementById("sim-panel-codeblocks");
-      const blocks = [
-        { key: "graduatedWarn", color: "border-orange-400 bg-orange-950/30", title: "إذا (الإنذارات == 0) ← إنذار (1) وإلا ← مخالفة تكرار", sub: "Graduated Warning Block" },
-        { key: "justiceShield", color: "border-sky-400 bg-sky-950/30", title: "إذا (يوجد عطل مفتوح) ← فعّل درع العدالة وامنع المخالفة", sub: "Poka-Yoke Shield Block" },
-        { key: "autoNmos", color: "border-amber-400 bg-amber-950/30", title: "إذا (سخان أو عطل سباكة/تكييف) ← افتح بوابة NMOS (5V)", sub: "nmos111 Hardware Trigger Block" },
-        { key: "hide5Days", color: "border-emerald-400 bg-emerald-950/30", title: "إذا (نظيفة بدون أعطال وتزويد) ← أخفِ الغرفة 5 أيام", sub: "5-Day Cycle Auto-Hide Block" },
-        { key: "supplyToOp", color: "border-indigo-400 bg-indigo-950/30", title: "إذا (طلب تزويد مفتوح) ← أدرج الغرفة بأمر عمل المشغّل", sub: "Procurement Sync Block" }
-      ];
-
-      panel.innerHTML = `
-        <div class="space-y-1.5">
-          ${blocks.map((b, i) => {
-            const on = app.rules[b.key];
-            return `
-              <button onclick="toggleRuleBlock('${b.key}')"
-                      class="w-full text-right rounded-2xl border-2 p-2.5 transition-all ${on ? b.color : "border-slate-700 bg-[#0d1424] opacity-60"}">
-                <div class="flex justify-between items-center gap-2">
-                  <span class="text-xs font-black text-white">${i + 1}. ${b.title}</span>
-                  <span class="text-[10px] font-black px-2 py-0.5 rounded-lg shrink-0 ${on ? "bg-emerald-500 text-slate-950" : "bg-slate-700 text-slate-300"}">${on ? "ON" : "OFF"}</span>
-                </div>
-                <div class="text-[9px] text-slate-300 mt-0.5 font-mono">${b.sub}</div>
-              </button>
-            `;
-          }).join("")}
-        </div>
-
-        <button onclick="runCodeblocksTest()" class="w-full py-3 rounded-2xl bg-purple-600 text-white font-black text-xs shadow-lg">
-          ▶️ اختبر الكتل البرمجية على غرفة ${app.room}
-        </button>
-
-        ${sim.lastTrace.length ? `
-          <div class="bg-[#070b14] border border-purple-400/40 rounded-2xl p-2.5 space-y-1 text-[11px] text-slate-200">
-            ${sim.lastTrace.map(line => `<div>${esc(line)}</div>`).join("")}
-          </div>
-        ` : ""}
-      `;
-    }
-
-    // =========================================================================
-    // 4. شاشة التقارير ومصفوفة عناصر المشروع التسعة
-    // =========================================================================
-    function switchReport(mode) {
-      app.reportMode = mode;
-      saveApp();
-      renderReports();
-    }
-
-    function renderReports() {
-      const bOp = document.getElementById("rep-tab-op");
-      const bBm = document.getElementById("rep-tab-bm");
-      const bMx = document.getElementById("rep-tab-mx");
-      const waWrap = document.getElementById("wa-report-wrapper");
-      const mxWrap = document.getElementById("project-matrix-wrapper");
-
-      bOp.className = "py-2.5 rounded-2xl bg-slate-800 text-slate-300 font-black text-[11px]";
-      bBm.className = "py-2.5 rounded-2xl bg-slate-800 text-slate-300 font-black text-[11px]";
-      bMx.className = "py-2.5 rounded-2xl bg-slate-800 text-slate-300 font-black text-[11px]";
-
-      if (app.reportMode === "matrix") {
-        bMx.className = "py-2.5 rounded-2xl bg-sky-500 text-slate-950 font-black text-[11px]";
-        waWrap.classList.add("hidden");
-        mxWrap.classList.remove("hidden");
-        renderProjectMatrix();
-        return;
-      }
-
-      waWrap.classList.remove("hidden");
-      mxWrap.classList.add("hidden");
-
-      const all = Object.values(app.rooms);
-      const faults = all.filter(r => r.fault);
-      const supplies = app.rules.supplyToOp ? all.filter(r => r.supplyNeed).map(r => r.code) : [];
-      const waitingTasks = app.coord.tasks.filter(t => t.column === "waiting").length;
-      let txt = "";
-
-      if (app.reportMode === "operator") {
-        bOp.className = "py-2.5 rounded-2xl bg-purple-600 text-white font-black text-[11px]";
-        const lines = [
-          "السلام عليكم ورحمة الله وبركاته 🌹",
-          "🏢 *سكن جامعة 3* | *یونیورسٹی ہاسٹل 3*",
-          "المشرف: *فارس العصيمي*",
-          "────────────────────"
-        ];
-        if (!faults.length && !supplies.length) {
-          lines.push("✅ لا توجد أعطال صيانة أو طلبات تزويد مفتوحة حالياً.");
-        } else {
-          faults.forEach(r => {
-            const fl = FLOORS.find(x => x.code === r.floor);
-            const fm = FAULT_META[r.fault.type];
-            const hrs = Math.max(1, Math.round((Date.now() - r.fault.createdTs) / 3600000));
-            const lateTag = hrs > 48 ? " 🚨 [تجاوز 48س]" : "";
-            lines.push(`• ${fm.emoji} غرفة *${r.code}* (${fl.urdu}) [${fm.prefix}-${r.code}] : *${fm.label}* (${fm.urdu})${lateTag} — ✅ نعم | ❌ لا`);
-          });
-          if (supplies.length) {
-            lines.push(`• 📦 *تزويد وقطع غيار (سامان درکار):* غرف ${supplies.join("، ")}`);
-          }
-        }
-        txt = lines.join("\n");
-      } else {
-        bBm.className = "py-2.5 rounded-2xl bg-amber-500 text-slate-950 font-black text-[11px]";
-        const cleanRooms = all.filter(r => r.status === "clean" && !r.fault).map(r => Number(r.code)).sort((a, b) => a - b);
-        const done5d = all.filter(isHidden5Days).length;
-        const firstWarnings = all.filter(r => r.warnings === 1 && r.status !== "violation").map(r => r.code);
-        const repeatViolations = all.filter(r => r.status === "violation").map(r => `${r.code} (تكرار للمرة ${r.warnings})`);
-        const heaters = all.filter(r => r.status === "heater").map(r => r.code);
-        const compliancePct = Math.round(((90 - repeatViolations.length) / 90) * 100);
-
-        let lateCount = 0;
-        let deduction = 0;
-        faults.forEach(r => {
-          const hrs = (Date.now() - r.fault.createdTs) / 3600000;
-          if (hrs > 48) {
-            lateCount += 1;
-            deduction += Math.ceil((hrs - 48) / 24) * 100;
-          }
-        });
-        deduction = Math.min(3000, deduction);
-
-        txt = [
-          "سعادة *أستاذ باسم السلمي* المحترم",
-          "السلام عليكم ورحمة الله وبركاته 🌹",
-          "📊 *التقرير التشغيلي اليومي — سكن جامعة 3*",
-          "────────────────────",
-          `• *النطاق والمدة:* فحص *${done5d} / 90 غرفة* (دورة 5 أيام)`,
-          `• *الجودة والانضباط:* *${compliancePct}%* (${cleanRooms.length} غرفة منضبطة)`,
-          `• *الصيانة والتكلفة:* *${faults.length}* أعطال مفتوحة | تجاوز +48س: *${lateCount}* | الحسم المستحق: *${deduction} ريال*`,
-          `• *المتابعة والتنسيق:* *${waitingTasks}* مهمة في عمود «بانتظار طرف آخر»`,
-          `• *المخاطر (الإنذارات والتكرار):*`,
-          `   - إنذار أول (تنبيه): *${firstWarnings.length ? firstWarnings.join("، ") : "لا يوجد"}*`,
-          `   - مخالفات مقيدة (تكرار): *${repeatViolations.length ? repeatViolations.join("، ") : "لا يوجد"}*`,
-          `   - سخانات غير مسلّمة: *${heaters.length ? heaters.join("، ") : "لا يوجد"}*`,
-          `• *التزويد والموارد:* ${supplies.length ? `مطلوب قطع غيار لغرف (${supplies.join("، ")})` : "المخزون والموارد مكتملة"}`,
-          "────────────────────",
-          "مقدّمه: *فارس العصيمي*"
-        ].join("\n");
-      }
-
-      document.getElementById("wa-text-box").textContent = txt;
-      document.getElementById("btn-direct-wa").href = `https://wa.me/?text=${encodeURIComponent(txt)}`;
-    }
-
-    function renderProjectMatrix() {
-      const all = Object.values(app.rooms);
-      const done5d = all.filter(isHidden5Days).length;
-      const faults = all.filter(r => r.fault);
-      const supplies = all.filter(r => r.supplyNeed).map(r => r.code);
-      const repeatViolations = all.filter(r => r.status === "violation");
-      const firstWarnings = all.filter(r => r.warnings === 1 && r.status !== "violation");
-      const heaters = all.filter(r => r.status === "heater");
-      const waitingCnt = app.coord.tasks.filter(t => t.column === "waiting").length;
-      const compliancePct = Math.round(((90 - repeatViolations.length) / 90) * 100);
-
-      let lateCount = 0;
-      let deduction = 0;
-      faults.forEach(r => {
-        const hrs = (Date.now() - r.fault.createdTs) / 3600000;
-        if (hrs > 48) {
-          lateCount += 1;
-          deduction += Math.ceil((hrs - 48) / 24) * 100;
-        }
-      });
-      deduction = Math.min(3000, deduction);
-
-      const mxWrap = document.getElementById("project-matrix-wrapper");
-      mxWrap.innerHTML = `
-        <div class="bg-[#0d1424] border border-sky-400/30 rounded-2xl p-2.5 space-y-1.5">
-          <div class="text-[11px] font-black text-sky-300">⬆️ قيود المشروع الأربعة (مباشر من البيانات الحية):</div>
-          <div class="grid grid-cols-2 gap-1.5 text-xs">
-            <div class="bg-[#070b14] border border-white/10 rounded-xl p-2">
-              <div class="text-[10px] text-slate-400">1. النطاق (Scope)</div>
-              <b class="text-white">${done5d} / 90 غرفة (6 أدوار)</b>
-            </div>
-            <div class="bg-[#070b14] border border-white/10 rounded-xl p-2">
-              <div class="text-[10px] text-slate-400">2. المدة (Time)</div>
-              <b class="text-amber-300">دورة 5 أيام • SLA 48س</b>
-            </div>
-            <div class="bg-[#070b14] border border-white/10 rounded-xl p-2">
-              <div class="text-[10px] text-slate-400">3. التكلفة (Cost)</div>
-              <b class="text-rose-300">حسم التأخير: ${deduction} ريال</b>
-            </div>
-            <div class="bg-[#070b14] border border-white/10 rounded-xl p-2">
-              <div class="text-[10px] text-slate-400">4. الجودة (Quality)</div>
-              <b class="text-emerald-300">انضباط ${compliancePct}%</b>
-            </div>
-          </div>
-        </div>
-
-        <div class="bg-gradient-to-l from-teal-600/30 via-emerald-600/30 to-sky-600/30 border border-emerald-400/50 rounded-xl py-1.5 px-3 text-center text-[11px] font-black text-white">
-          🔗 ربط العناصر: الجولة + التنسيق (4 أعمدة / ${waitingCnt} انتظار) + المحاكيات + التقارير
-        </div>
-
-        <div class="bg-[#0d1424] border border-emerald-400/30 rounded-2xl p-2.5 space-y-1.5">
-          <div class="text-[11px] font-black text-emerald-300">⬇️ ممكنات المشروع الخمسة:</div>
-          <div class="space-y-1.5 text-[11px]">
-            <div class="bg-[#070b14] border border-white/10 rounded-xl p-2 flex justify-between">
-              <span class="text-slate-400">5. الموارد (Resources):</span>
-              <b class="text-slate-200">المشرف + الفني + سبت المُسلّم</b>
-            </div>
-            <div class="bg-[#070b14] border border-white/10 rounded-xl p-2 flex justify-between">
-              <span class="text-slate-400">6. آلية التواصل:</span>
-              <b class="text-sky-300">واتساب (3 عناصر + أردو) + .ics</b>
-            </div>
-            <div class="bg-[#070b14] border border-white/10 rounded-xl p-2 flex justify-between">
-              <span class="text-slate-400">7. المخاطر (Risks):</span>
-              <b class="text-amber-200">⚠️ ${firstWarnings.length} إنذار • 🚨 ${repeatViolations.length} تكرار • 🔥 ${heaters.length} سخان</b>
-            </div>
-            <div class="bg-[#070b14] border border-white/10 rounded-xl p-2 flex justify-between">
-              <span class="text-slate-400">8. التزويد (Procurement):</span>
-              <b class="text-indigo-300">${supplies.length ? `غرف (${supplies.join("، ")})` : "لا يوجد نقص حالياً"}</b>
-            </div>
-            <div class="bg-[#070b14] border border-white/10 rounded-xl p-2 flex justify-between">
-              <span class="text-slate-400">9. الأشخاص المعنيون:</span>
-              <b class="text-emerald-200">أ. باسم السلمي • المشرف • الفني • السكان</b>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    function copyReportText() {
-      const txt = document.getElementById("wa-text-box").textContent;
-      if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => {});
-      toast("📋 تم نسخ التقرير!");
-    }
-
-    function startNewCycle() {
-      Object.values(app.rooms).forEach(r => { r.checkedTs = 0; });
-      saveApp();
-      openMainTab("inspector");
-      toast("🔄 بدأت دورة فحص جديدة (5 أيام) مع حفظ الإنذارات");
-    }
-
-    function clearAllWarnings() {
-      Object.values(app.rooms).forEach(r => {
-        r.warnings = 0;
-        if (r.status === "warning" || r.status === "violation") r.status = "clean";
-      });
-      saveApp();
-      renderReports();
-      toast("🧹 تم تصفير جميع الإنذارات والمخالفات");
-    }
-
-    function renderResidentMode(roomCode) {
-      document.getElementById("inspector-screen").classList.add("hidden");
-      document.getElementById("coord-screen").classList.add("hidden");
-      document.getElementById("simulators-screen").classList.add("hidden");
-      document.getElementById("reports-screen").classList.add("hidden");
-      document.querySelector("nav").classList.add("hidden");
-
-      const resEl = document.getElementById("resident-screen");
-      resEl.classList.remove("hidden");
-
-      const rm = app.rooms[roomCode];
-      const fl = FLOORS.find(x => x.code === rm.floor);
-
-      resEl.innerHTML = `
-        <div class="bg-[#0d1424] border border-white/15 rounded-2xl p-4 text-center space-y-1.5">
-          <div class="text-xs text-slate-400">سكن جامعة 3 • بوابة الغرفة</div>
-          <div class="text-5xl font-black text-white">${rm.code}</div>
-          <div class="text-xs text-emerald-300 font-bold">${fl.name} • ${fl.urdu}</div>
-        </div>
-
-        <div class="space-y-2">
-          <button onclick="residentTap('${rm.code}','ac')" class="w-full py-3.5 rounded-2xl bg-sky-500 text-slate-950 font-black text-sm">
-            ❄️ بلاغ تكييف (AC Issue)
-          </button>
-          <button onclick="residentTap('${rm.code}','pl')" class="w-full py-3.5 rounded-2xl bg-sky-500/20 border border-sky-400 text-sky-100 font-black text-sm">
-            💧 بلاغ سباكة (Plumbing)
-          </button>
-          <button onclick="residentTap('${rm.code}','basket')" class="w-full py-3.5 rounded-2xl bg-amber-500 text-slate-950 font-black text-sm">
-            📥 وضعت السخان في سبت المُسلّم
-          </button>
-        </div>
-      `;
-    }
-
-    function residentTap(code, kind) {
-      const rm = app.rooms[code];
-      if (!rm) return;
-      if (kind === "basket") {
-        rm.status = "basket";
-        toast("✅ تم توثيق وضع السخان في السبت، شكراً لتعاونك!");
-      } else {
-        rm.fault = { type: kind, createdTs: Date.now() };
-        toast("✅ تم إرسال بلاغ الصيانة للمشرف والفني!");
-      }
-      saveApp();
-    }
-
-    if (INIT_ROOM && app.rooms[INIT_ROOM]) {
-      if (INIT_ACTION === "basket") {
-        app.rooms[INIT_ROOM].status = "basket";
-        saveApp();
-      } else if (INIT_ACTION === "verify") {
-        app.rooms[INIT_ROOM].fault = null;
-        saveApp();
-      }
-      renderResidentMode(INIT_ROOM);
-    } else {
-      renderInspector(false);
-    }
-  </script>
-</body>
-</html>
 """
 
-if ss.adm_ok:
-    CURRENT_ROLE = "owner"
-elif ss.role in ("manager", "assistant", "tech"):
-    CURRENT_ROLE = ss.role
-elif ROOM:
-    CURRENT_ROLE = "resident"
-elif not RBAC_ON:
-    CURRENT_ROLE = "owner"
-else:
-    CURRENT_ROLE = "guest"
+_MK_CSS = """
+*{box-sizing:border-box} body{margin:0;background:#0b1020;color:#e6ebf7;font-family:'Segoe UI',Tahoma,Arial,sans-serif;font-size:13px}
+.wrap{padding:6px} .panel{background:#121a30;border:1px solid #243256;border-radius:14px;padding:8px;margin-bottom:8px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:4px 0}
+label{font-size:12px;color:#9db4ff;display:flex;gap:6px;align-items:center}
+button{background:#1d2a50;color:#fff;border:1px solid #3a4f8a;border-radius:10px;padding:9px 13px;cursor:pointer;font-weight:700;font-size:13px}
+button:active{transform:scale(.96)} button.good{background:#0f766e;border-color:#14b8a6} button.bad{background:#9f1239;border-color:#fb7185}
+input[type=range]{width:130px} select{background:#0e1730;color:#fff;border:1px solid #3a4f8a;border-radius:8px;padding:6px}
+pre{direction:ltr;text-align:left;background:#080c18;border:1px solid #243256;border-radius:10px;padding:8px;margin:0;height:190px;overflow:auto;font-size:11px;color:#b8f3d8;white-space:pre-wrap}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px} .k{display:inline-block;background:#0e1730;border:1px solid #243256;border-radius:10px;padding:5px 10px;margin:2px;text-align:center}
+.k b{display:block;font-size:16px;color:#fff} .k span{font-size:11px;color:#8fa0c8} .note{color:#8fa0c8;font-size:11px}
+svg{width:100%;height:auto;display:block;direction:ltr} text{font-family:'Segoe UI',Tahoma,Arial,sans-serif}
+"""
 
-PAGE = (
-    HTML_APP.replace("__ROOM__", ROOM)
-    .replace("__ACTION__", ACTION)
-)
+_MK_CSV_JS = """
+function toCSV(rows){return '\\ufeff'+rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\\n');}
+function downloadTrace(name,rows){
+  const blob=new Blob([toCSV(rows)],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name;
+  document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);
+}
+"""
 
-if hasattr(st, "iframe"):
-    st.iframe(PAGE, height=780)
+MOCKUP_A = """<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>__CSS__</style></head><body><div class="wrap">
+<div class="panel">
+<svg id="svg" viewBox="0 0 660 335">
+  <rect x="8" y="30" width="190" height="280" rx="10" fill="#0c6fb0" stroke="#064a78" stroke-width="3"/>
+  <text x="103" y="58" fill="#fff" font-size="16" font-weight="700" text-anchor="middle">ARDUINO UNO</text>
+  <text x="103" y="78" fill="#bfe3ff" font-size="11" text-anchor="middle">ATmega328P</text>
+  <rect x="70" y="95" width="60" height="34" rx="4" fill="#111"/><text x="100" y="116" fill="#888" font-size="9" text-anchor="middle">CHIP</text>
+  <g font-size="11" fill="#fff">
+    <circle cx="198" cy="90" r="5" fill="#ffd54a"/><text x="186" y="94" text-anchor="end">A0</text>
+    <circle cx="198" cy="125" r="5" fill="#ffd54a"/><text x="186" y="129" text-anchor="end">A1</text>
+    <circle cx="198" cy="170" r="5" fill="#ffd54a"/><text x="186" y="174" text-anchor="end">D2</text>
+    <circle cx="198" cy="215" r="5" fill="#ffd54a"/><text x="186" y="219" text-anchor="end">D6</text>
+    <circle cx="198" cy="250" r="5" fill="#ffd54a"/><text x="186" y="254" text-anchor="end">D7</text>
+    <circle cx="198" cy="285" r="5" fill="#ffd54a"/><text x="186" y="289" text-anchor="end">D8</text>
+  </g>
+  <rect x="250" y="20" width="400" height="300" rx="10" fill="#e9e9e4" stroke="#c9c9c0"/>
+  <g stroke-width="3" fill="none">
+    <path id="w0" d="M203 90 H300" stroke="#f59e0b"/><path id="w1" d="M203 125 H300" stroke="#22c55e"/>
+    <path id="w2" d="M203 170 H300" stroke="#3b82f6"/><path id="w3" d="M203 215 H300" stroke="#16a34a"/>
+    <path id="w4" d="M203 250 H300" stroke="#dc2626"/><path id="w5" d="M203 285 H300" stroke="#a855f7"/>
+  </g>
+  <!-- A0 حساس التيار -->
+  <circle cx="330" cy="90" r="22" fill="#333"/><line id="knob" x1="330" y1="90" x2="330" y2="72" stroke="#ffd54a" stroke-width="4" stroke-linecap="round"/>
+  <text x="372" y="86" fill="#111" font-size="12" font-weight="700">حساس التيار</text><text id="adcTxt" x="372" y="104" fill="#444" font-size="11">A0 = 0</text>
+  <!-- A1 TMP36 -->
+  <path d="M312 140 h36 v-8 a18 18 0 0 0 -36 0z" fill="#222" transform="translate(0,2)"/>
+  <text x="372" y="124" fill="#111" font-size="12" font-weight="700">حرارة TMP36</text><text id="tempTxt" x="372" y="141" fill="#444" font-size="11">26 C</text>
+  <!-- D2 زر -->
+  <rect x="312" y="155" width="36" height="30" rx="5" fill="#444"/><circle id="btnCap" cx="330" cy="170" r="9" fill="#999"/>
+  <text x="372" y="168" fill="#111" font-size="12" font-weight="700">زر تسليم السبت</text><text x="372" y="184" fill="#444" font-size="11">D2 (INPUT_PULLUP)</text>
+  <!-- LED أخضر D6 -->
+  <circle id="ledG" cx="330" cy="215" r="13" fill="#14532d" stroke="#052e16" stroke-width="2"/>
+  <text x="372" y="219" fill="#111" font-size="12" font-weight="700">LED أخضر: تم التسليم</text>
+  <!-- LED أحمر D7 -->
+  <circle id="ledR" cx="330" cy="250" r="13" fill="#450a0a" stroke="#220505" stroke-width="2"/>
+  <text x="372" y="254" fill="#111" font-size="12" font-weight="700">LED أحمر: إنذار مؤكَّد</text>
+  <!-- Buzzer D8 -->
+  <circle cx="330" cy="285" r="14" fill="#222"/><circle cx="330" cy="285" r="4" fill="#666"/>
+  <g id="waves" stroke="#ef4444" stroke-width="3" fill="none" opacity="0"><path d="M352 275 q8 10 0 20"/><path d="M360 270 q13 15 0 30"/></g>
+  <text x="372" y="289" fill="#111" font-size="12" font-weight="700">جرس Piezo</text>
+  <!-- الجهاز والسبت -->
+  <rect x="520" y="30" width="122" height="70" rx="10" fill="#fff" stroke="#bbb"/>
+  <text x="581" y="58" font-size="26" text-anchor="middle" id="devIcon">💻</text>
+  <text id="devName" x="581" y="85" fill="#111" font-size="12" font-weight="700" text-anchor="middle">لابتوب</text>
+  <rect x="520" y="200" width="122" height="100" rx="10" fill="#fff" stroke="#bbb"/>
+  <text x="581" y="240" font-size="34" text-anchor="middle">🧺</text>
+  <text x="581" y="265" fill="#111" font-size="12" font-weight="700" text-anchor="middle">سبت المُسلّم</text>
+  <text id="handedTxt" x="581" y="286" fill="#0f766e" font-size="13" font-weight="700" text-anchor="middle">0 مسلَّم</text>
+  <rect x="270" y="298" width="360" height="12" rx="6" fill="#cfcfc8"/><rect id="bar" x="270" y="298" width="0" height="12" rx="6" fill="#f59e0b"/>
+  <text x="450" y="324" fill="#555" font-size="10" text-anchor="middle">مؤقّت التأكيد الزمني</text>
+</svg>
+<div class="row">
+  <label>الجهاز الموصول <select id="sel">
+    <option value="phone">شاحن جوال (مسموح)</option><option value="laptop" selected>لابتوب (مسموح)</option>
+    <option value="fan">مروحة (مسموح)</option><option value="fridge">ثلاجة صغيرة (مسموح)</option>
+    <option value="heater">سخان طبخ 4.5A (ممنوع)</option><option value="hotplate">سخان كهربائي 7A (ممنوع)</option>
+    <option value="none">لا شيء</option></select></label>
+  <label>عتبة التيار <input id="thr" type="range" min="1" max="8" step="0.1" value="2.5"><b id="thrV">2.5A</b></label>
+  <label>نافذة التأكيد <input id="conf" type="range" min="0" max="6" step="0.5" value="3"><b id="confV">3s</b></label>
+</div>
+<div class="row">
+  <button id="spike">⚡ نبضة عابرة 1 ثانية (تشغيل مروحة/شاحن)</button>
+  <button id="basket" class="good">🧺 سلّمتُ السخان للسبت</button>
+  <button id="clear">🧹 تصفير العدّادات</button>
+  <button id="csv">⬇️ تنزيل الأثر CSV</button>
+</div>
+<div>
+  <span class="k"><b id="kTP">0</b><span>إنذارات صحيحة</span></span>
+  <span class="k"><b id="kFP">0</b><span>إنذارات كاذبة</span></span>
+  <span class="k"><b id="kPR">—</b><span>الدقة (Precision)</span></span>
+  <span class="k"><b id="kH">0</b><span>تسليم طوعي</span></span>
+</div>
+<div class="note">🔒 يعمل بالكامل داخل المتصفح: لا إرسال ولا تخزين سحابي. الأثر (Trace) في الذاكرة فقط ويُنزَّل محلياً عند طلبك.</div>
+</div>
+<div class="grid2"><div><div class="note">Serial Monitor (الأثر الحي)</div><pre id="serial"></pre></div>
+<div><div class="note">الكود يتحدّث بقيمك الحالية</div><pre id="code"></pre></div></div>
+</div>
+<script>
+__CSV__
+const $=id=>document.getElementById(id), FULL=10;
+const P={phone:{n:"شاحن جوال",a:.1,bad:false,i:"🔌"},laptop:{n:"لابتوب",a:.4,bad:false,i:"💻"},fan:{n:"مروحة",a:.5,bad:false,i:"🌀"},
+ fridge:{n:"ثلاجة صغيرة",a:1,bad:false,i:"🧊"},heater:{n:"سخان طبخ",a:4.5,bad:true,i:"🔥"},hotplate:{n:"سخان كهربائي",a:7,bad:true,i:"♨️"},none:{n:"لا شيء",a:0,bad:false,i:"—"}};
+const S={key:"laptop",temp:26,since:null,alarm:false,greenUntil:0,TP:0,FP:0,handed:0,spikeUntil:0,log:[],t0:Date.now(),lastStat:0};
+function log(ev,d){const t=((Date.now()-S.t0)/1000).toFixed(1);S.log.push([t,ev,d]);if(S.log.length>2000)S.log.shift();
+  $("serial").textContent=S.log.slice(-14).map(r=>r[0].padStart(6)+"s  "+r[1]+"  "+r[2]).join("\\n");$("serial").scrollTop=1e9;}
+function setDevice(k){S.key=k;$("sel").value=k;$("devIcon").textContent=P[k].i;$("devName").textContent=P[k].n+(P[k].bad?" ⚠":"");log("LOAD",P[k].n+" "+P[k].a+"A");}
+$("sel").onchange=e=>setDevice(e.target.value);
+$("spike").onclick=()=>{S.spikeUntil=Date.now()+1000;log("SPIKE","6A / 1s");};
+$("basket").onclick=()=>{ if(S.alarm){S.alarm=false;S.since=null;S.handed++;S.greenUntil=Date.now()+2000;setDevice("none");log("HANDED",S.handed);}
+  else log("BTN","pressed (no alarm)"); $("btnCap").setAttribute("fill","#e11d48");setTimeout(()=>$("btnCap").setAttribute("fill","#999"),200);};
+$("clear").onclick=()=>{S.TP=S.FP=S.handed=0;S.log=[];S.alarm=false;S.since=null;$("serial").textContent="";};
+$("csv").onclick=()=>downloadTrace("heater_detector_trace.csv",[["t_seconds","event","detail"]].concat(S.log));
+function render(adc,thrAdc,confMs,now){
+  $("thrV").textContent=(+$("thr").value).toFixed(1)+"A";$("confV").textContent=$("conf").value+"s";
+  $("adcTxt").textContent="A0 = "+adc;$("tempTxt").textContent=S.temp.toFixed(1)+" C";
+  $("knob").setAttribute("transform","rotate("+(adc/1023*270-135)+" 330 90)");
+  $("ledR").setAttribute("fill",S.alarm?"#ff2d2d":"#450a0a");$("ledR").setAttribute("style",S.alarm?"filter:drop-shadow(0 0 8px #ff2d2d)":"");
+  const g=now<S.greenUntil;$("ledG").setAttribute("fill",g?"#22ff6a":"#14532d");$("ledG").setAttribute("style",g?"filter:drop-shadow(0 0 8px #22ff6a)":"");
+  $("waves").setAttribute("opacity",S.alarm&&Math.floor(now/250)%2?1:0);
+  const prog=S.since&&!S.alarm&&confMs>0?Math.min(1,(now-S.since)/confMs):(S.alarm?1:0);$("bar").setAttribute("width",360*prog);
+  $("w0").setAttribute("stroke",adc>thrAdc?"#ef4444":"#f59e0b");
+  $("handedTxt").textContent=S.handed+" مسلَّم";$("kTP").textContent=S.TP;$("kFP").textContent=S.FP;$("kH").textContent=S.handed;
+  $("kPR").textContent=(S.TP+S.FP)?Math.round(S.TP/(S.TP+S.FP)*100)+"%":"—";
+  $("code").textContent="const int   THRESH_ADC   = "+thrAdc+";   // ~"+(+$("thr").value).toFixed(1)+" A\\nconst float TEMP_LIMIT_C = 45.0;\\nconst unsigned long CONFIRM_MS = "+confMs+";\\n\\n// مباشر الآن:\\n// adc="+adc+"  temp="+S.temp.toFixed(1)+"C\\n// over="+(adc>thrAdc||S.temp>45)+"  alarmLatched="+S.alarm+"\\n// handedCount="+S.handed;
+}
+function tick(){
+  const now=Date.now(),spike=now<S.spikeUntil,base=P[S.key].a;
+  const amps=(spike?6:base)+(Math.random()-.5)*.1;
+  const adc=Math.max(0,Math.min(1023,Math.round(amps/FULL*1023)));
+  S.temp+=((26+(base>2.5?22:base*2))-S.temp)*.01;
+  const thrAdc=Math.round(+$("thr").value/FULL*1023),confMs=Math.round(+$("conf").value*1000);
+  const over=adc>thrAdc||S.temp>45;
+  if(over){ if(S.since===null)S.since=now;
+    if(!S.alarm&&now-S.since>=confMs){S.alarm=true;if(P[S.key].bad){S.TP++;log("ALARM","TRUE  "+P[S.key].n);}else{S.FP++;log("ALARM","FALSE "+P[S.key].n);}} }
+  else S.since=null;
+  if(now-S.lastStat>1000){S.lastStat=now;log("STAT","A0="+adc+" T="+S.temp.toFixed(1)+" over="+(over?1:0));}
+  render(adc,thrAdc,confMs,now);
+}
+setDevice("laptop");setInterval(tick,50);
+</script></body></html>"""
+
+MOCKUP_B = """<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>__CSS__
+.lcd{fill:#9bd16b;stroke:#2f4a1b;stroke-width:3} .lcdt{font-family:'Courier New',monospace;font-size:20px;font-weight:700;fill:#1c2b0f}
+table{width:100%;border-collapse:collapse;font-size:11px} td,th{padding:3px 4px;border-bottom:1px solid #243256;text-align:center}
+</style></head><body><div class="wrap">
+<div class="panel">
+<svg viewBox="0 0 660 250">
+  <rect x="8" y="10" width="170" height="230" rx="10" fill="#0c6fb0" stroke="#064a78" stroke-width="3"/>
+  <text x="93" y="40" fill="#fff" font-size="15" font-weight="700" text-anchor="middle">ARDUINO UNO</text>
+  <text x="93" y="60" fill="#bfe3ff" font-size="11" text-anchor="middle">كشك لقطة LAQTA</text>
+  <path d="M178 80 H260" stroke="#3b82f6" stroke-width="3" fill="none"/><path d="M178 130 H260" stroke="#16a34a" stroke-width="3" fill="none"/>
+  <path d="M178 170 H260" stroke="#dc2626" stroke-width="3" fill="none"/><path d="M178 210 H260" stroke="#a855f7" stroke-width="3" fill="none"/>
+  <rect x="215" y="12" width="430" height="228" rx="10" fill="#e9e9e4"/>
+  <rect x="250" y="25" width="300" height="80" rx="8" class="lcd"/>
+  <text id="l1" x="266" y="58" class="lcdt">PRICE 75 SAR</text><text id="l2" x="266" y="88" class="lcdt">NEXT -1 IN 15s</text>
+  <rect x="250" y="120" width="40" height="30" rx="5" fill="#444"/><circle id="cap" cx="270" cy="135" r="10" fill="#999"/>
+  <text x="300" y="140" fill="#111" font-size="12" font-weight="700">زر «اثبت السعر» D2</text>
+  <circle id="gl" cx="270" cy="170" r="12" fill="#14532d"/><text x="292" y="174" fill="#111" font-size="12" font-weight="700">أخضر: متاح</text>
+  <circle id="rl" cx="270" cy="205" r="12" fill="#450a0a"/><text x="292" y="209" fill="#111" font-size="12" font-weight="700">أحمر: نفد</text>
+  <text x="520" y="190" font-size="40" text-anchor="middle">🛍️</text><text id="stk" x="520" y="222" fill="#111" font-size="13" font-weight="700" text-anchor="middle">5/5</text>
+</svg>
+<div class="row">
+  <label>سعر البداية <input id="start" type="range" min="50" max="120" value="75"><b id="startV">75</b></label>
+  <label>الأرضية <input id="floor" type="range" min="20" max="70" value="45"><b id="floorV">45</b></label>
+  <label>خطوة كل (ث) <input id="step" type="range" min="3" max="30" value="15"><b id="stepV">15</b></label>
+  <label>سرعة الزمن ×<input id="speed" type="range" min="1" max="60" value="8"><b id="speedV">8</b></label>
+</div>
+<div class="row">
+  <label>مشترون افتراضيون n <input id="n" type="range" min="2" max="12" value="6"><b id="nV">6</b></label>
+  <label>تظليل α <input id="alpha" type="range" min="0.5" max="1" step="0.01" value="0.83"><b id="alphaV">0.83</b></label>
+  <label>المخزون <input id="stock" type="range" min="1" max="8" value="5"><b id="stockV">5</b></label>
+  <label>تكلفة الوحدة <input id="cost" type="range" min="10" max="60" value="30"><b id="costV">30</b></label>
+</div>
+<div class="row">
+  <button id="claim" class="good">⚡ اثبت السعر واحجز (أنت ضد المشترين)</button>
+  <button id="newr">🔄 جولة جديدة</button><button id="csv">⬇️ تنزيل الأثر CSV</button>
+</div>
+<div>
+  <span class="k"><b id="kRound">1</b><span>الجولة</span></span><span class="k"><b id="kSold">0</b><span>وحدات مباعة (كلياً)</span></span>
+  <span class="k"><b id="kRev">0</b><span>الإيراد</span></span><span class="k"><b id="kProf">0</b><span>الربح</span></span>
+  <span class="k"><b id="kAvg">—</b><span>متوسط سعر البيع</span></span>
+  <span class="k"><b id="kStar">0.83</b><span>α* النظري (n−1)/n</span></span>
+</div>
+<div class="note">🔒 كل شيء داخل المتصفح بلا خادم ولا تخزين. المشترون الافتراضيون يضغطون عند b = L + α(v−L) (نفس نموذج مختبر المزاد).</div>
+</div>
+<div class="grid2"><div><div class="note">المشترون (قيمتهم ومتى يضغطون)</div><div style="height:190px;overflow:auto"><table id="bots"></table></div></div>
+<div><div class="note">Serial Monitor (الأثر الحي)</div><pre id="serial"></pre></div></div>
+</div>
+<script>
+__CSV__
+const $=id=>document.getElementById(id);
+const B={t0:Date.now(),round:1,sold:0,roundSold:0,rev:0,prof:0,bots:[],log:[],endAt:0,over:false};
+const v=id=>+$(id).value;
+function log(ev,d){const t=((Date.now()-B.t0)/1000).toFixed(1);B.log.push([t,ev,d]);if(B.log.length>3000)B.log.shift();
+  $("serial").textContent=B.log.slice(-14).map(r=>r[0].padStart(6)+"s  "+r[1]+"  "+r[2]).join("\\n");$("serial").scrollTop=1e9;}
+function newRound(){B.t0r=Date.now();B.roundSold=0;B.over=false;B.endAt=0;const n=v("n"),L=35,H=85;
+  B.bots=[];for(let i=0;i<n;i++){const val=L+(H-L)*Math.random();B.bots.push({id:i+1,val,bid:L+v("alpha")*(val-L),done:false,paid:null});}
+  B.bots.sort((a,b)=>b.bid-a.bid);log("ROUND",B.round+" n="+n+" stock="+v("stock"));}
+function price(){const el=(Date.now()-B.t0r)/1000*v("speed");return Math.max(v("floor"),v("start")-Math.floor(el/v("step")));}
+function sell(who,p){B.sold++;B.roundSold++;B.rev+=p;B.prof+=p-v("cost");log("SOLD",who+" @ "+p);}
+$("claim").onclick=()=>{ if(B.over||B.roundSold>=v("stock")){log("BTN","sold out");return;} sell("YOU",price());$("cap").setAttribute("fill","#e11d48");setTimeout(()=>$("cap").setAttribute("fill","#999"),200);};
+$("newr").onclick=()=>{B.round++;newRound();};
+$("csv").onclick=()=>downloadTrace("laqta_kiosk_trace.csv",[["t_seconds","event","detail"]].concat(B.log));
+["start","floor","step","speed","n","alpha","stock","cost"].forEach(id=>$(id).oninput=()=>{$(id+"V").textContent=$(id).value;$("kStar").textContent=((v("n")-1)/v("n")).toFixed(2);if(id==="n"||id==="alpha"){B.round++;newRound();}});
+function tick(){
+  const p=price(),stock=v("stock"),now=Date.now();
+  if(!B.over){
+    for(const b of B.bots){ if(!b.done&&B.roundSold<stock&&b.bid>=p&&b.bid>=v("floor")){b.done=true;b.paid=p;sell("BOT"+b.id,p);} }
+    const el=(now-B.t0r)/1000*v("speed"),maxT=(v("start")-v("floor")+2)*v("step");
+    if(B.roundSold>=stock||el>maxT){B.over=true;B.endAt=now;log("END",B.roundSold>=stock?"sold out":"time up @"+p);}
+  } else if(now-B.endAt>2500){B.round++;newRound();}
+  const left=stock-B.roundSold,el=(now-B.t0r)/1000*v("speed"),nextIn=Math.max(0,Math.ceil(v("step")-(el%v("step"))));
+  $("l1").textContent=B.over&&left<=0?"SOLD OUT":"PRICE "+p+" SAR";
+  $("l2").textContent=B.over?(left<=0?"ROUND "+B.round+" DONE":"NO BUYER @ "+p):(p<=v("floor")?"FLOOR REACHED":"NEXT -1 IN "+nextIn+"s");
+  $("gl").setAttribute("fill",!B.over&&left>0?"#22ff6a":"#14532d");$("rl").setAttribute("fill",left<=0?"#ff2d2d":"#450a0a");
+  $("stk").textContent=Math.max(0,left)+"/"+stock;
+  $("kRound").textContent=B.round;$("kSold").textContent=B.sold;$("kRev").textContent=B.rev;$("kProf").textContent=B.prof;
+  $("kAvg").textContent=B.sold?(B.rev/B.sold).toFixed(1):"—";
+  $("bots").innerHTML="<tr><th>#</th><th>قيمته v</th><th>يضغط عند b</th><th>الحالة</th></tr>"+B.bots.map(b=>"<tr><td>"+b.id+"</td><td>"+b.val.toFixed(1)+"</td><td>"+b.bid.toFixed(1)+"</td><td>"+(b.done?"اشترى @"+b.paid:(b.bid<v("floor")?"أقل من الأرضية":"ينتظر"))+"</td></tr>").join("");
+}
+newRound();setInterval(tick,100);
+</script></body></html>"""
+
+
+def mockup_html(tpl):
+    return tpl.replace("__CSS__", _MK_CSS).replace("__CSV__", _MK_CSV_JS)
+
+
+# نموذج حساس السخان: كشف/إنذار كاذب كدالة في العتبة ونافذة التأكيد
+def _sf(x, mu, sd):
+    return 0.5 * math.erfc((x - mu) / (sd * math.sqrt(2)))
+
+
+def sensor_pf(thr, confirm_s, heater_mu=4.5, heater_sd=0.9):
+    p = _sf(thr, heater_mu, heater_sd)
+    steady = [(0.10, 0.1, 0.1), (0.35, 0.4, 0.12), (0.30, 0.5, 0.12), (0.25, 1.0, 0.2)]  # (وزن، متوسط، انحراف)
+    f_steady = sum(w * _sf(thr, mu, sd) for w, mu, sd in steady)
+    f_spike = 0.3 * _sf(thr, 6.0, 1.0) * math.exp(-confirm_s / 1.2)  # نبضات عابرة متوسط مدتها 1.2 ثانية
+    return p, min(1.0, f_steady + f_spike)
+
+
+# ═════════════════════════ الواجهة ═════════════════════════
+st.markdown("""
+<div class='hero'>
+<h1>🎓 تصميم الحوافز في منظومة سكن جامعي ذكية</h1>
+<p><b>نظرية الألعاب وتصميم الآليات</b> من خلال «التوأم الرقمي» ومنصة «لقطة» للمزاد التنازلي ومَقسوم والتجزئة.<br>
+مشروع تخرج تفاعلي: الفكرة ← المعمارية ← النماذج الرياضية القابلة للتجربة ← محاكاة بالوكلاء ← النتائج والقيود.</p>
+</div>""", unsafe_allow_html=True)
+
+tabs = st.tabs(["🎓 الملخص", "💡 الفكرة", "🏗️ المعمارية", "🧩 خريطة النظرية", "🔨 مختبر المزاد",
+                "🔥 لعبة السخان", "🔁 التعاون المتكرر", "⚖️ الشراكة", "🤖 محاكاة الوكلاء", "🔌 الماكيتات", "📝 الخاتمة"])
+
+# ───────── الملخص ─────────
+with tabs[0]:
+    st.subheader("الملخص التنفيذي (Abstract)")
+    st.markdown("""
+يتناول المشروع نظاماً رقمياً لإدارة سكن جامعي من 90 غرفة (التزام السكان، صيانة الأعطال، عقد المقاول، مبيعات جانبية).
+المشكلة الجوهرية ليست تقنية بل **سلوكية**: السكان والإدارة والمقاول والفنيون **أطراف لها مصالح متضاربة**، وقرار كل طرف يؤثر في الآخرين —
+أي أننا أمام **ألعاب استراتيجية** لا أمام مسائل تحسين فردية.
+
+يقدّم المشروع:
+1. **تحليلاً بنيوياً** لمنظومة برمجية فعلية (Streamlit + واجهة JavaScript محاكية) وربط كل ميزة فيها بنظرية محددة.
+2. **خمسة مختبرات تفاعلية** تحاكي النماذج: المزاد التنازلي، لعبة التفتيش مع «سبت المُسلّم»، التعاون المتكرر وسلاسل الأدوار، تقسيم الشراكة (شابلي/ناش)، ومحاكاة بالوكلاء المتعلمين.
+3. **نتائج وقيوداً** بصراحة علمية: ما يثبته النموذج وما لا يثبته.
+""")
+    kpis([("وحدات سكنية", "90 غرفة"), ("عدسات النظام", "4"), ("نماذج ألعاب", "5"), ("طبقات المعمارية", "4")])
+    key("كل تجربة في هذا التطبيق تفاعلية: غيّر المعاملات (الغرامة، احتمال الكشف، عدد المزايدين…) وراقب كيف يتغير <b>التوازن</b> والنتيجة.")
+    warn("المعاملات الافتراضية <b>توضيحية</b> وليست مقاسة ميدانياً. المنهج صحيح رياضياً، أما الأرقام فيجب استبدالها ببيانات حقيقية قبل أي قرار تشغيلي.")
+
+# ───────── الفكرة ─────────
+with tabs[1]:
+    st.subheader("1. المشكلة والفكرة")
+    c1, c2 = st.columns(2)
+    with c1:
+        card("المشكلة", """
+في السكن الجامعي: سكان يستخدمون سخانات الطبخ المحظورة (خطر حريق)، أعطال صيانة تتأخر، ومقاول يُحاسَب على التأخير.
+الإدارة التقليدية تعتمد <b>العقاب والتفتيش</b>، فتنتج احتقاناً وشكاوى وتحايلاً.""")
+        card("الفرضية المركزية", """
+تغيير <b>قواعد اللعبة</b> (الحوافز والمعلومات والتسلسل الزمني) أنجع من تغيير <b>اللاعبين</b> (وعظهم أو معاقبتهم).
+وهذا جوهر <b>تصميم الآليات (Mechanism Design)</b> — «الهندسة العكسية لنظرية الألعاب».""")
+    with c2:
+        card("أسئلة البحث", """
+<ol><li>هل يخفض «سبت المُسلّم» (مسار كريم للتسليم الطوعي) المخالفات والتفتيش؟</li>
+<li>كيف يسعّر المزاد التنازلي سلعة محدودة مقارنة بسعر ثابت؟</li>
+<li>متى تستمر عادة الالتزام بين السكان (سلاسل الأدوار)؟</li>
+<li>ما التقسيم العادل للأرباح بين الشريكين؟</li></ol>""")
+        card("الإسهام", """
+ربط <b>نظام برمجي حي</b> بنماذج رياضية قابلة للتجربة، وإظهار أن ميزات تبدو «واجهة» هي في الحقيقة آليات حوافز.""")
+    st.markdown("#### اللاعبون وأهدافهم")
+    st.dataframe(pd.DataFrame({
+        "اللاعب": ["الساكن", "الإدارة/المشرف", "المقاول", "الفني", "المشتري (لقطة)", "الشريك التجاري"],
+        "الهدف": ["الراحة والكرامة وتجنّب الغرامة", "السلامة وهدوء السكن بأقل تكلفة", "تقليل خسائر الحسم",
+                  "إنهاء البلاغ بأقل جهد", "أقل سعر مع ضمان الحصول على السلعة", "حصة عادلة من الأرباح"],
+        "الاستراتيجيات": ["التزام / مخالفة / تسليم طوعي", "تفتيش / تجاهل / عفو كريم", "إصلاح سريع / تأخير",
+                          "إغلاق حقيقي / إغلاق شكلي", "اضغط الآن / انتظر انخفاض السعر", "تعاون / انسحاب"],
+        "النموذج": ["لعبة التفتيش", "لعبة التفتيش", "لعبة المقاول (SLA)", "تحقق الساكن ?verify=1", "المزاد التنازلي", "شابلي/ناش"],
+    }), use_container_width=True, hide_index=True)
+
+# ───────── المعمارية ─────────
+with tabs[2]:
+    st.subheader("2. المعمارية (Architecture)")
+    dot = """
+digraph G {
+  rankdir=LR; bgcolor="transparent"; fontname="Arial";
+  node [shape=box, style="rounded,filled", fontname="Arial", color="#3b4f8a", fillcolor="#18223f", fontcolor="white"];
+  edge [color="#8fa0c8", fontcolor="#c3cff0", fontname="Arial"];
+  NFC [label="وسم NFC / QR\\n?room=304&basket=1&verify=1", fillcolor="#0f3d33"];
+  Browser [label="المتصفح (iframe)\\nHTML + Tailwind + JavaScript\\nكائن state + محرك الزمن"];
+  Streamlit [label="خادم Streamlit (Python)\\nبوابة PIN + قراءة الروابط\\nحقن القالب __ROOM__/__START__"];
+  Secrets [label="st.secrets\\nMAQSOOM_PIN / أدوار", fillcolor="#3d2a0f"];
+  WA [label="واتساب wa.me\\nتقارير جاهزة", fillcolor="#0f3d33"];
+  Canvas [label="Canvas\\nبطاقة امسح واربح + المنحنيات"];
+  NFC -> Streamlit [label="HTTP GET"];
+  Secrets -> Streamlit;
+  Streamlit -> Browser [label="HTML مُحقَن"];
+  Browser -> Canvas;
+  Browser -> WA [label="رابط مُرمَّز"];
+}
+"""
+    st.graphviz_chart(dot, use_container_width=True)
+    st.markdown("#### الطبقات الأربع")
+    st.dataframe(pd.DataFrame({
+        "الطبقة": ["العرض (Presentation)", "منطق المحاكاة (Simulation)", "الخدمة (Server)", "التكامل (Integration)"],
+        "التقنية": ["HTML + Tailwind CDN + Canvas", "JavaScript: state + tickOneHour()", "Streamlit + hmac + session_state", "wa.me + NFC عبر معاملات الرابط"],
+        "المسؤولية": ["عرض الغرف الـ90 والمؤشرات والمزاد", "تقدّم الزمن ساعة بساعة وسلوك الوكلاء",
+                      "التحقق من الرمز وتمرير الغرفة والعدسة", "إرسال التقارير وفتح الواجهة من وسم المبنى"],
+    }), use_container_width=True, hide_index=True)
+
+    st.markdown("#### قرارات التصميم ولماذا")
+    for t, d in [
+        ("واجهة كاملة داخل iframe", "سرعة التفاعل (لا إعادة تحميل في كل نقرة) واستقلال الحالة؛ الثمن: الحالة لا تُحفظ بين الجلسات."),
+        ("التحقق من الرمز على الخادم بـ hmac.compare_digest", "مقارنة بزمن ثابت تمنع هجمات قياس الزمن؛ مع قفل 60 ثانية بعد 3 محاولات خاطئة."),
+        ("التحقق من رقم الغرفة بتعبير نمطي [1-6][0-9]{2}", "تعقيم المدخلات قبل حقنها في القالب (منع الحقن)."),
+        ("وسوم NFC بدل التطبيقات", "صفر احتكاك: لمسة واحدة = رابط مباشر لغرفة الساكن، دون حساب ودون بيانات شخصية (PDPL)."),
+        ("محرك زمن افتراضي", "اختبار السياسات (إيقاف درع العدالة…) دون المساس بالواقع: «ماذا لو؟» بلا مخاطرة."),
+    ]:
+        with st.expander(t):
+            st.write(d)
+
+    st.markdown("#### شرح مقاطع الكود الأصلي")
+    with st.expander("① بوابة الإدارة: قفل المحاولات"):
+        st.code("""if hmac.compare_digest(given, ADMIN_PIN.encode("utf-8")):
+    ss.adm_ok = True
+...
 else:
-    components.html(PAGE, height=780, scrolling=True)
+    ss.adm_fails += 1
+    if ss.adm_fails >= 3:
+        ss.adm_lock = time.time() + 60""", language="python")
+        st.write("**الفكرة:** رفع كلفة التخمين. في لغة الألعاب: نغيّر مصفوفة العوائد على المهاجم (كل تخمين خاطئ مكلف زمنياً) فيصبح «التخمين» استراتيجية مهيمَناً عليها.")
+    with st.expander("② سعر المزاد التنازلي (لقطة)"):
+        st.code("""const elapsed = Math.max(0, (Date.now() / 1000) - L.startTs);
+const steps = Math.floor(elapsed / L.stepSec);
+L.currentPrice = Math.max(L.floorPrice, L.startPrice - steps * L.stepSar);""", language="javascript")
+        st.write("**الفكرة:** ساعة هولندية: يبدأ السعر عالياً وينزل بخطوة ثابتة حتى «أرضية الاحتياطي». أول من يضغط يفوز بالسعر الحالي. وهذه **لعبة توقيت** (متى أضغط؟).")
+    with st.expander("③ تثبيت السعر وحساب الربح"):
+        st.code("""const netGain = Math.max(0, lockedPrice - L.unitCost);
+L.claimed += 1;
+L.realizedProfit += netGain;""", language="javascript")
+        st.write("ربح البائع لكل وحدة = السعر المثبّت − التكلفة. المخزون المحدود (stock) يعمل كـ**التزام مصداقي** بالندرة.")
+    with st.expander("④ سبت المُسلّم مقابل المخالفة"):
+        st.code("""if (rm.status === "cooking" && Math.random() < 0.32) {
+  if (state.policies.basketReturn) { rm.status = "basket"; state.peakMoments += 1; }
+  else { rm.status = "violation"; state.complaintsCount += 1; }
+}""", language="javascript")
+        st.write("**الفكرة:** نفس الحدث (ساكن يطبخ) يقود إلى مآلين حسب السياسة؛ هذه هي **الآلية** التي نحلّلها في تبويب «لعبة السخان».")
+    with st.expander("⑤ درع العدالة (Poka-Yoke)"):
+        st.code("""if (state.policies.justiceShield && rm.fault) {
+  showToast("درع العدالة منع مخالفة ..."); return;
+}""", language="javascript")
+        st.write("يمنع تغريم غرفة لديها عطل صيانة مفتوح. **مكسب:** عدالة أعلى وشكاوى أقل. **كلفة محتملة:** *خطر أخلاقي (Moral Hazard)* — سنقيسه في المحاكاة.")
+    with st.expander("⑥ شلال التصفية (Waterfall)"):
+        st.code("""const net = gross - r.capital - r.fuelSpent;
+const dist = Math.max(0, net);
+const farisP = Math.round(dist * (r.farisSharePct / 100));""", language="javascript")
+        st.write("رأس المال والبنزين يُسترجعان أولاً كـ«تعويض مساهمات» لا ربحاً، ثم يُقسَّم **الفائض فقط** بالنسبة المتفق عليها — انظر تبويب «الشراكة».")
+    warn("""ملاحظات نقدية على الكود الأصلي (تذكر في المناقشة كـ«أعمال مستقبلية»):
+<ul><li>الحالة كلها في ذاكرة المتصفح؛ لا حفظ دائم ولا قاعدة بيانات.</li>
+<li>متغير الدور <code>CURRENT_ROLE</code> يُحسب في الخادم لكن الواجهة لا تستخدمه، فالصلاحيات شكلية حالياً.</li>
+<li>رقم واتساب مكتوب في كود الواجهة (ظاهر لكل من يفحص الصفحة) — الأفضل جلبه من الإعدادات.</li>
+<li>وجود رمز افتراضي احتياطي عند غياب الأسرار؛ يجب تعطيله في الإنتاج.</li>
+<li>أسماء المشترين تُدرج في HTML دون تعقيم (خطر XSS) — يُستحسن استخدام <code>textContent</code>.</li></ul>""")
+
+# ───────── خريطة النظرية ─────────
+with tabs[3]:
+    st.subheader("3. خريطة: ميزة في النظام ← نظرية ← أداة التحليل")
+    st.dataframe(pd.DataFrame({
+        "ميزة في النظام": ["لقطة: السعر ينزل كل 15 ثانية", "سبت المُسلّم (?basket=1)", "درع العدالة",
+                           "سلاسل التزام الأدوار", "بوابة التمهّل (النظام 2)", "تصفية الشراكة (Waterfall)",
+                           "السقف الأدنى لسعر لقطة", "حارس السيولة (4/4 مقاعد قبل الطلب)", "تأكيد الساكن ?verify=1"],
+        "نظرية الألعاب / الاقتصاد": ["المزاد الهولندي ≡ المزاد بالسعر الأول", "لعبة التفتيش + تصميم الآليات",
+                                     "عدالة إجرائية / خطر أخلاقي", "الألعاب المتكررة ومبرهنة الشعب (Folk)",
+                                     "اقتصاد سلوكي (كانيمان)", "قيمة شابلي + مساومة ناش",
+                                     "سعر الاحتياطي الأمثل (مايرسون 1981)", "الالتزام المصداقي (Commitment)",
+                                     "إشارات مكلفة / حلقة جودة"],
+        "المختبر": ["🔨 المزاد", "🔥 السخان", "🤖 المحاكاة", "🔁 التعاون", "—", "⚖️ الشراكة", "🔨 المزاد", "—", "—"],
+    }), use_container_width=True, hide_index=True)
+    key("المفهوم الأهم: <b>تصميم الآلية</b> يبدأ من <i>النتيجة المرغوبة</i> (سكن آمن، ربح معقول) ثم يصمم القواعد بحيث يكون السلوك المرغوب هو <b>رد الفعل الأمثل</b> لكل لاعب.")
+    st.markdown("""
+**مفاهيم أساسية يجب إتقانها للمناقشة**
+- **توازن ناش:** ملف استراتيجيات لا يرغب أي لاعب في الانحراف عنه منفرداً.
+- **الاستراتيجية المهيمَنة:** أفضل دائماً مهما فعل الآخرون (مثل التخمين بعد قفل البوابة).
+- **التوازن المختلط:** يعشّي اللاعب بين فعلين باحتمالات تجعل الخصم غير مبالٍ بينهما (مثل التفتيش العشوائي).
+- **التكافؤ الاستراتيجي:** المزاد الهولندي والمزاد المغلق بالسعر الأول متكافئان (فيكري 1961).
+- **تكافؤ العائد:** تحت شروط معينة، تدرّ أنواع المزادات الشائعة نفس العائد المتوقع للبائع.
+""")
+
+# ───────── مختبر المزاد ─────────
+with tabs[4]:
+    st.subheader("4. مختبر المزاد التنازلي (لقطة)")
+    st.markdown("""
+**القاعدة في النظام:** السعر يبدأ عند `start` وينزل `step` ريال كل `stepSec` ثانية حتى `floor`. من يضغط أولاً يحجز بالسعر الحالي.
+**النمذجة:** لكل مشتري قيمة خاصة $v_i$ (أقصى ما يدفعه). يقرر **متى** يضغط، أي يختار سعراً $b_i$ ويضغط حين تصل الساعة إليه.
+بما أن الفائز يدفع سعره هو، فهو يُخفّض عرضه عن قيمته: $b_i = L + \\alpha\\,(v_i - L)$ حيث $\\alpha$ **معامل التظليل**.
+""")
+    st.latex(r"\text{توازن (وحدة واحدة، قيم منتظمة } U[L,H]):\quad \alpha^* = \frac{n-1}{n},\qquad E[\text{سعر الفوز}] = L + \frac{n-1}{n+1}(H-L)")
+    c = st.columns(4)
+    n = c[0].slider("عدد المشترين المحتملين n", 2, 15, 6)
+    k = c[1].slider("المخزون (وحدات)", 1, 8, 2)
+    L = c[2].number_input("أدنى قيمة للمشترين L", 10.0, 200.0, 35.0, 1.0)
+    H = c[3].number_input("أعلى قيمة H", 20.0, 300.0, 85.0, 1.0)
+    c = st.columns(4)
+    start = c[0].number_input("سعر البداية", 10.0, 300.0, 75.0, 1.0)
+    reserve = c[1].number_input("الأرضية (الاحتياطي)", 0.0, 300.0, 45.0, 1.0)
+    step = c[2].number_input("خطوة النزول (ريال)", 0.1, 10.0, 1.0, 0.1)
+    cost = c[3].number_input("تكلفة الوحدة", 0.0, 200.0, 30.0, 1.0)
+    alpha = st.slider("معامل التظليل α للجميع (1 = يضغط عند قيمته الكاملة)", 0.40, 1.00, float(round((n - 1) / n, 2)), 0.01)
+    if H <= L or start <= reserve:
+        st.error("تأكد أن H > L وأن سعر البداية > الأرضية.")
+    else:
+        res = dutch_experiment(n, k, L, H, start, reserve, step, cost, alpha, 20000, 7)
+        kpis([("ربح البائع/جولة (مزاد)", f"{res['profit']:.1f}"), ("متوسط سعر البيع", f"{res['avg_price']:.1f}"),
+              ("وحدات مباعة/جولة", f"{res['units']:.2f}"),
+              (f"أفضل سعر ثابت ({res['best_p']:.0f})", f"{res['best_profit']:.1f}")])
+        if res["profit"] > res["best_profit"] + 0.3:
+            key("المزاد التنازلي **تفوّق** على أفضل سعر ثابت: الساعة تلتقط قيماً مختلفة بدل سعر واحد.")
+        elif res["profit"] < res["best_profit"] - 0.3:
+            warn("السعر الثابت الأمثل تفوّق هنا. غالباً لأن α بعيد عن التوازن أو الأرضية/البداية تقيّدان المزاد. جرّب α قرب (n−1)/n.")
+        else:
+            st.info("النتيجتان متقاربتان.")
+        st.markdown("**ربح السعر الثابت عند كل سعر** (لاحظ الذروة: هذا «السعر الاحتكاري» المقابل)")
+        st.line_chart(pd.DataFrame({"ربح السعر الثابت": res["curve"]}, index=np.round(res["grid"], 1)))
+
+        st.markdown("#### أ) اختبار التوازن: هل يربح أحد بالانحراف؟")
+        st.write("نثبّت الجميع عند α ونترك مشترياً واحداً يجرّب معاملات مختلفة. قمة المنحنى = **أفضل رد** له. إن وقعت قمته عند α نفسه فنحن عند توازن.")
+        grid, util = dutch_best_response(n, k, L, H, start, reserve, step, alpha, 20000, 11)
+        st.line_chart(pd.DataFrame({"المنفعة المتوقعة للمنحرف": util}, index=grid))
+        best_a = grid[int(np.argmax(util))]
+        kpis([("أفضل رد رقمياً", f"{best_a:.2f}"), ("α المفترض للآخرين", f"{alpha:.2f}"),
+              ("α النظري (k=1، بلا قيود)", f"{(n - 1) / n:.2f}")])
+        if abs(best_a - alpha) <= 0.04:
+            key("الانحراف لا يفيد: <b>توازن ناش تقريبي</b>.")
+        else:
+            warn(f"أفضل رد ({best_a:.2f}) يختلف عن α ({alpha:.2f}) ⇒ هذا ليس توازناً؛ سيتجه اللاعبون نحو {best_a:.2f}.")
+
+        st.markdown("#### ب) فحص النظرية (تكافؤ العائد)")
+        chk = dutch_experiment(n, 1, L, H, 10_000.0, 0.0, 0.01, 0.0, (n - 1) / n, 20000, 3, posted=False)
+        theo = L + (n - 1) / (n + 1) * (H - L)
+        kpis([("المتوسط المحاكى", f"{chk['avg_price']:.2f}"), ("المعادلة النظرية", f"{theo:.2f}")])
+        st.caption("وحدة واحدة، بلا أرضية، بداية عالية جداً وخطوة دقيقة: يجب أن يتطابق الرقمان تقريباً — هذا اختبار صحة للمحاكاة.")
+    key("لماذا الأرضية مهمة؟ في نظرية مايرسون: <b>سعر احتياطي</b> أعلى من تكلفة البائع يرفع عائده المتوقع لأنه يقتطع قيماً منخفضة. لكنه يخاطر بعدم البيع — وهذه المفاضلة هي ما يعالجه شريط الأرضية في «لقطة».")
+
+# ───────── لعبة السخان ─────────
+with tabs[5]:
+    st.subheader("5. لعبة السخان: التفتيش مقابل «سبت المُسلّم»")
+    st.markdown("""
+**اللاعبان:** الساكن (يطبخ / يلتزم) والإدارة (تفتّش / تتجاهل). هذه **لعبة تفتيش (Inspection Game)** كلاسيكية؛ لا يوجد فيها توازن نقي، بل **توازن مختلط**:
+الإدارة تفتّش بعشوائية محسوبة، والساكن يخالف بنسبة محسوبة.
+""")
+    c = st.columns(3)
+    b = c[0].slider("منفعة الطبخ للساكن (b)", 1.0, 20.0, 6.0, 0.5)
+    F = c[1].slider("الغرامة (F)", 1.0, 60.0, 20.0, 1.0)
+    p = c[2].slider("احتمال الكشف عند التفتيش (p)", 0.1, 1.0, 0.7, 0.05)
+    c = st.columns(3)
+    cc = c[0].slider("تكلفة التفتيش على الإدارة (c)", 0.1, 10.0, 2.0, 0.1)
+    D = c[1].slider("ضرر الحريق المتوقع من مخالفة غير مكتشفة (D)", 1.0, 100.0, 30.0, 1.0)
+    h = c[2].slider("احتكاك/شكاوى عند التغريم (h)", 0.0, 50.0, 12.0, 0.5)
+    st.markdown("**مع السبت:** يتوفر خيار ثالث للساكن (تسليم طوعي) بمنفعة معنوية g، وتكلفة معالجة m على الإدارة، واحتكاك أقل h'.")
+    c = st.columns(3)
+    g = c[0].slider("منفعة الكرامة/المعاملة الكريمة (g)", 0.0, 10.0, 2.0, 0.5)
+    m_ = c[1].slider("تكلفة معالجة السبت (m)", 0.0, 5.0, 0.5, 0.1)
+    h2 = c[2].slider("الاحتكاك مع السبت (h')", 0.0, 50.0, 4.0, 0.5)
+
+    A1, B1 = inspection_game(b, F, p, cc, D, h)
+    A2, B2 = inspection_game(b, F, p, cc, D, h2, True, g, m_)
+    e1, e2 = nash_equilibria(A1, B1), nash_equilibria(A2, B2)
+
+    def show(eq, rows, cols, title):
+        st.markdown(f"##### {title}")
+        if not eq:
+            st.write("لا توازن مكتشف (لعبة منحلّة؟).")
+            return None
+        for X, Y, ua, ub in eq:
+            dd = {r: f"{x:.1%}" for r, x in zip(rows, X)}
+            dd.update({c_: f"{y:.1%}" for c_, y in zip(cols, Y)})
+            st.dataframe(pd.DataFrame([dd]), hide_index=True, use_container_width=True)
+            kpis([("منفعة الساكن", f"{ua:.2f}"), ("منفعة الإدارة", f"{ub:.2f}")])
+        return eq[0]
+
+    col1, col2 = st.columns(2)
+    with col1:
+        r1 = show(e1, ["يطبخ", "يلتزم"], ["تفتيش", "تجاهل"], "بدون سبت (غرامة فقط)")
+    with col2:
+        r2 = show(e2, ["يطبخ", "تسليم طوعي", "يلتزم"], ["تفتيش", "تجاهل"], "مع سبت المُسلّم")
+
+    st.latex(r"q^{*}=\Pr[\text{مخالفة}]=\frac{c}{p\,(D-h)}\qquad x^{*}_{\text{بدون}}=\frac{b}{pF}\qquad x^{*}_{\text{مع السبت}}=\frac{b-g}{pF}")
+    st.markdown("""
+**قراءة النتيجة (وهي غير بديهية):**
+- **نسبة المخالفة** في التوازن تحددها **حوافز المفتِّش** لا حوافز المخالف! ($c, p, D, h$). رفع الغرامة F **لا** يخفض المخالفة، بل **يخفض كمية التفتيش اللازمة**.
+- السبت يخفض احتكاك التنفيذ ($h'<h$) فتزداد **مصداقية** التفتيش ⇒ تنخفض المخالفة؛ ويخفض التفتيش اللازم بمقدار $g$.
+- ليس مجانياً: الإدارة تتحمل تكلفة المعالجة m — لذا قد ينخفض عائدها المباشر.
+""")
+    if D <= h or D <= h2:
+        warn("D ≤ h: ضرر الحريق أقل من الاحتكاك؛ الصيغة الجبرية تنهار (لا تفتيش مجدٍ). هذه حالة تعليمية: الإدارة لا تفتّش أصلاً.")
+    # مخطط حساسية: المخالفة مقابل الاحتكاك
+    hs = np.linspace(0, max(D - 0.5, 1), 40)
+    qs = [cc / (p * (D - x)) if D > x else np.nan for x in hs]
+    st.markdown("**حساسية نسبة المخالفة تجاه الاحتكاك h** (كلما قلّ الاحتكاك قلّت المخالفة)")
+    st.line_chart(pd.DataFrame({"نسبة المخالفة q*": np.clip(qs, 0, 1)}, index=np.round(hs, 1)))
+    key("درس التصميم: لا تعاقب أكثر — <b>اجعل الإنفاذ أرخص وأكثر مصداقية</b>. هذا ما يفعله السبت و«درع العدالة».")
+
+# ───────── التعاون المتكرر ─────────
+with tabs[6]:
+    st.subheader("6. التعاون المتكرر وسلاسل الأدوار")
+    st.markdown("""
+اللعبة المفردة بين سكّانين قد تكون **معضلة سجين**: الخيانة (مخالفة) مغرية رغم أن التعاون الجماعي أفضل.
+لكن السكان **يلتقون يومياً** (لعبة مكررة). تُظهر **مبرهنة الشعب (Folk Theorem)** أن التعاون يصبح توازناً حين يكون وزن المستقبل كافياً.
+""")
+    c = st.columns(4)
+    Tt = c[0].number_input("إغراء الخيانة T", 2.0, 20.0, 5.0, 0.5)
+    R = c[1].number_input("مكافأة التعاون R", 1.0, 19.0, 3.0, 0.5)
+    P = c[2].number_input("عقوبة الخيانة المتبادلة P", 0.0, 18.0, 1.0, 0.5)
+    S = c[3].number_input("خسارة المخدوع S", -10.0, 17.0, 0.0, 0.5)
+    if not (Tt > R > P > S and 2 * R > Tt + S):
+        st.error("شروط معضلة السجين: T > R > P > S و 2R > T + S.")
+    else:
+        dstar = (Tt - R) / (Tt - P)
+        delta = st.slider("وزن المستقبل δ (كم يهتم الساكن بالغد؟)", 0.0, 0.99, 0.6, 0.01)
+        st.latex(r"\delta^{*}=\frac{T-R}{T-P}\quad\Rightarrow\quad \text{التعاون (الحقد الأبدي) توازن إن } \delta\ge\delta^{*}")
+        kpis([("δ الحرج", f"{dstar:.2f}"), ("δ الحالي", f"{delta:.2f}"),
+              ("الحكم", "✅ التعاون مستدام" if delta >= dstar else "❌ الخيانة أربح")])
+        st.markdown("##### ما علاقة سلاسل الأدوار؟")
+        st.write("إن كانت سلسلة الدور تمنح قيمة يومية s (فخر/سمعة/مكافأة)، وكانت منفعة المخالفة الواحدة b، فالامتناع توازن إذا:")
+        st.latex(r"b\;\le\;s\cdot\frac{\delta}{1-\delta}")
+        cs = st.columns(2)
+        s_ = cs[0].slider("قيمة السلسلة اليومية s", 0.0, 5.0, 1.0, 0.1)
+        b_ = cs[1].slider("منفعة مخالفة واحدة b", 0.0, 20.0, 4.0, 0.5)
+        thr = s_ * delta / (1 - delta)
+        kpis([("الحد الأقصى المحتمل للإغراء", f"{thr:.2f}"), ("الإغراء الفعلي b", f"{b_:.2f}")])
+        (key if b_ <= thr else warn)("سلسلة الدور كافية لردع المخالفة." if b_ <= thr else "السلسلة ضعيفة: الإغراء يفوق ما يخسره الساكن من فقدانها. ارفع القيمة اليومية أو أطل أفق العلاقة.")
+
+        st.markdown("##### بطولة أكسلرود (Axelrod): من يفوز في بيئة مليئة بالأخطاء؟")
+        noise = st.slider("احتمال الخطأ في التنفيذ (ضجيج)", 0.0, 0.2, 0.02, 0.01)
+        names, M = tournament(Tt, R, P, S, 100, noise, 12, 5)
+        score = M.mean(axis=1)
+        df = pd.DataFrame({"متوسط العائد": score}, index=names).sort_values("متوسط العائد", ascending=False)
+        st.bar_chart(df)
+        st.dataframe(pd.DataFrame(M, index=names, columns=names).round(2), use_container_width=True)
+        key("الاستراتيجيات «الطيبة لكن الحازمة» (المعاملة بالمثل، بافلوف، المتسامح) تتفوق عادةً، ومع الضجيج يتفوق <b>التسامح</b> على الحقد الأبدي. وهذا يبرر «التشجيع الإيجابي 5:1» بدل التشهير.")
+
+# ───────── الشراكة ─────────
+with tabs[7]:
+    st.subheader("7. الشراكة: ما التقسيم العادل؟ (لعبة تعاونية)")
+    st.markdown("""
+فارس يضع رأس المال والسيارة والبنزين، والشريك اختار المنتجات وصمّم اللوجو. كم يستحق كل منهما من **الربح**؟ أداتان:
+**قيمة شابلي** (مساهمة كل لاعب بالمتوسط على كل ترتيبات الانضمام) و**حل ناش للمساومة** (توزيع الفائض فوق نقطة التهديد).
+""")
+    c = st.columns(3)
+    pk = c[0].number_input("سعر البكج", 10.0, 200.0, 60.0, 1.0)
+    npk = c[1].number_input("عدد البكجات", 1, 100, 10, 1)
+    cap = c[2].number_input("رأس المال", 0.0, 2000.0, 300.0, 10.0)
+    c = st.columns(3)
+    fuel = c[0].number_input("البنزين والمواقف", 0.0, 500.0, 40.0, 5.0)
+    vF = c[1].number_input("ربح فارس منفرداً v({F}) (بدون الشريك)", 0.0, 1000.0, 20.0, 5.0)
+    vP = c[2].number_input("ربح الشريك منفرداً v({P}) (بلا رأس مال)", 0.0, 1000.0, 0.0, 5.0)
+    Vtot = max(0.0, pk * npk - cap - fuel)
+    phi_F = 0.5 * vF + 0.5 * (Vtot - vP)
+    phi_P = 0.5 * vP + 0.5 * (Vtot - vF)
+    st.latex(r"\varphi_F=\tfrac12 v(F)+\tfrac12\big[v(FP)-v(P)\big]\qquad \varphi_P=\tfrac12 v(P)+\tfrac12\big[v(FP)-v(F)\big]")
+    beta = st.slider("قوة مساومة فارس β (ناش غير المتماثل)", 0.0, 1.0, 0.5, 0.05)
+    surplus = Vtot - vF - vP
+    nb_F = vF + beta * surplus
+    nb_P = vP + (1 - beta) * surplus
+    split = st.slider("نسبة فارس المتفق عليها (النظام: 60%)", 0, 100, 60, 1) / 100
+    kpis([("الربح الصافي الكلي", f"{Vtot:.0f}"), ("فارس (شابلي)", f"{phi_F:.1f}"), ("الشريك (شابلي)", f"{phi_P:.1f}"),
+          ("فارس (ناش β)", f"{nb_F:.1f}"), ("الشريك (ناش β)", f"{nb_P:.1f}")])
+    st.dataframe(pd.DataFrame({
+        "الطريقة": ["شابلي", "ناش (β)", f"النظام ({split:.0%}/{1 - split:.0%})"],
+        "فارس": [phi_F, nb_F, Vtot * split], "الشريك": [phi_P, nb_P, Vtot * (1 - split)],
+        "نسبة فارس": [phi_F / Vtot if Vtot else 0, nb_F / Vtot if Vtot else 0, split]}).round(2),
+        hide_index=True, use_container_width=True)
+    if surplus > 0:
+        implied = (Vtot * split - vF) / surplus
+        kpis([("قوة المساومة الضمنية لفارس في تقسيم النظام", f"{implied:.2f}")])
+        st.caption("إن كانت قريبة من 0.5 فالتقسيم قريب من «العدل المتماثل»؛ أعلى بكثير تعني أن فارس يأخذ فوق مساهمته الهامشية (ربما مبرر برأس المال والمخاطرة).")
+    st.markdown("""
+**الشلال (Waterfall):** 1) إرجاع رأس المال لفارس ← 2) إرجاع البنزين ← 3) تقسيم **الفائض** فقط.
+منطقياً هذا يعامل الأولين كـ«استرداد مساهمات» لا ربح، وهو متسق مع شابلي لأن مساهمة فارس النقدية تُعوَّض قبل الاقتسام.
+""")
+    warn("قيمة v({F}) و v({P}) تقديرات تفاوضية: هي ما يحصل عليه كل طرف لو انفصل. اتفقا عليها **قبل** البدء (إغلاق أبواب النزاع مسبقاً).")
+
+# ───────── محاكاة الوكلاء ─────────
+with tabs[8]:
+    st.subheader("8. محاكاة بالوكلاء المتعلمين (Agent-Based + Roth–Erev)")
+    st.markdown("""
+كل ساكن **يتعلم بالتجربة**: يزيد ميله إلى الفعل الذي أعطاه عائداً أفضل (تعلم تعزيزي بسيط). الإدارة تفتّش نسبة ثابتة من الغرف يومياً.
+نقارن **أربع سياسات**: (غرامة فقط) / (+درع العدالة) / (+سبت المُسلّم) / (الاثنان معاً).
+""")
+    c = st.columns(4)
+    days = c[0].slider("عدد الأيام", 30, 200, 120, 10)
+    runs = c[1].slider("عدد التكرارات", 5, 40, 15, 5)
+    rho = c[2].slider("نسبة الغرف المفتَّشة يومياً ρ", 0.02, 0.6, 0.15, 0.01)
+    phi_ = c[3].slider("نسبة الغرف ذات العطل المفتوح φ", 0.0, 0.6, 0.2, 0.05)
+    c = st.columns(4)
+    Fa = c[0].slider("الغرامة F", 1.0, 60.0, 15.0, 1.0, key="Fa")
+    pa = c[1].slider("احتمال الكشف p", 0.1, 1.0, 0.6, 0.05, key="pa")
+    ga = c[2].slider("منفعة التسليم الطوعي g", 0.0, 10.0, 3.0, 0.5, key="ga")
+    blo, bhi = c[3].slider("نطاق منفعة الطبخ b عبر السكان", 0.0, 20.0, (2.0, 10.0), 0.5)
+    c = st.columns(2)
+    kf = c[0].slider("احتمال شكوى من غرامة عادلة", 0.0, 1.0, 0.1, 0.05)
+    ku = c[1].slider("احتمال شكوى من غرامة ظالمة (غرفة لديها عطل)", 0.0, 1.0, 0.6, 0.05)
+
+    scen = [("غرامة فقط", False, False), ("+ درع العدالة", False, True),
+            ("+ سبت المُسلّم", True, False), ("سبت + درع", True, True)]
+    series, rows = {}, []
+    for name, bk, sh in scen:
+        cr, comp, fn, ex = abm(bk, sh, 90, days, runs, blo, bhi, Fa, pa, rho, ga, phi_, kf, ku, 42)
+        series[name] = cr
+        rows.append({"السياسة": name, "مخالفات (آخر 30 يوماً)": f"{cr[-30:].mean():.1%}",
+                     "إجمالي الشكاوى": round(comp, 1), "إجمالي الغرامات": round(fn, 0),
+                     "مخالفات معفاة بالدرع": round(ex, 0)})
+    st.line_chart(pd.DataFrame(series))
+    st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+    st.markdown("""
+**كيف تقرأ النتائج؟**
+- الخط الأدنى = أنجح سياسة في خفض المخالفة.
+- **درع العدالة** يخفض الشكاوى لكنه يخلق **معفيين** (عمود «مخالفات معفاة») — هذا **الخطر الأخلاقي**: قد يتعلم بعض السكان أن العطل «تذكرة إعفاء». التوصية: الدرع لا يُفعَّل إلا بعد توثيق العطل فعلاً من الفني.
+- **السبت** يفتح مساراً مقبولاً للتراجع؛ كلما زادت g تحوّل السكان إلى التسليم الطوعي.
+""")
+    warn("المحاكاة تبسّط الواقع (وكلاء مستقلون، تفتيش عشوائي، لا تأثير بين الجيران). هي أداة <b>استكشاف فرضيات</b> لا دليل إثبات؛ التحقق الحقيقي يتطلب تجربة ميدانية.")
+
+# ───────── الماكيتات ─────────
+with tabs[9]:
+    st.subheader("9. الماكيتات الحيّة (Tinkercad-style) — من النظرية إلى النموذج الأولي")
+    st.markdown("""
+تحوّل هذه الماكيتات الفكرة من معادلات إلى **نموذج أولي يعمل**: لوحة Arduino مع حساسات ومخارج، تُحاكى لحظياً داخل المتصفح.
+كل ماكيت يطابق **آلية** في اللعبة: الكاشف يغيّر <b>احتمال الكشف p</b> و<b>تكلفة التفتيش c</b>، والكشك يجسّد <b>المزاد التنازلي</b>.
+""", unsafe_allow_html=True)
+    st.markdown("<div class='key'>🔒 لا تخزين سحابي: الماكيتات تعمل بالكامل في متصفحك، ولا يُرسل شيء لأي خادم. «الأثر» (Trace) يبقى في الذاكرة ويُنزَّل <b>محلياً</b> CSV عند طلبك.</div>", unsafe_allow_html=True)
+    mt = st.tabs(["① كاشف السخان + السبت", "② كشك لقطة (LCD)", "③ الأثر على اللعبة", "④ تطور التجربة", "⑤ انقله إلى Tinkercad"])
+
+    with mt[0]:
+        st.markdown("جرّب: وصّل **لابتوب** (مسموح) ثم **نبضة عابرة** — لن يُنذر بفضل نافذة التأكيد. ثم وصّل **سخان طبخ** وانتظر 3 ثوانٍ، ثم اضغط «سلّمتُ السخان».")
+        components.html(mockup_html(MOCKUP_A), height=880, scrolling=True)
+        key("نافذة التأكيد الزمني تحوّل النبضات العابرة (إنذارات كاذبة) إلى لا حدث؛ وهذا يرفع <b>مصداقية</b> الإنفاذ ويخفض احتكاك h.")
+
+    with mt[1]:
+        st.markdown("أنت تنافس مشترين افتراضيين على المخزون: السعر ينزل، ومن يضغط أولاً يثبّت السعر. غيّر α وn وراقب متوسط سعر البيع والربح.")
+        components.html(mockup_html(MOCKUP_B), height=830, scrolling=True)
+        key("إذا ضبطت α قرب (n−1)/n فالمشترون في وضع التوازن؛ ومع α=1 (صدق كامل) يتراجع ربح البائع، ومع α صغير يفوت المشترون الصفقات.")
+
+    with mt[2]:
+        st.markdown("**كيف يغيّر الماكيت قواعد اللعبة؟** الحساس يعطي $p$ (الكشف) و$f$ (الإنذار الكاذب)، والإنذار الكاذب يرفع الاحتكاك: $h_{\\text{eff}} = h_{\\text{سبت}} + H_f\\cdot f$.")
+        c = st.columns(4)
+        thr = c[0].slider("عتبة التيار (أمبير)", 0.5, 8.0, 2.5, 0.1, key="mk_thr")
+        conf = c[1].slider("نافذة التأكيد (ثانية)", 0.0, 6.0, 3.0, 0.5, key="mk_conf")
+        cs = c[2].slider("تكلفة الفحص الآلي c", 0.05, 2.0, 0.4, 0.05, key="mk_cs")
+        Hf = c[3].slider("كلفة الاتهام الخاطئ H_f", 0.0, 80.0, 30.0, 1.0, key="mk_hf")
+        pS, fS = sensor_pf(thr, conf)
+        thrs = np.linspace(0.5, 8.0, 60)
+        roc = pd.DataFrame({"الكشف p": [sensor_pf(t, conf)[0] for t in thrs],
+                            "الإنذار الكاذب f": [sensor_pf(t, conf)[1] for t in thrs]}, index=np.round(thrs, 2))
+        st.line_chart(roc)
+        st.caption("المحور الأفقي = عتبة التيار. العتبة المنخفضة تكشف أكثر لكن تُنذر خطأً أكثر (المفاضلة الكلاسيكية).")
+        D_, b_, F_, g_, m_ = 30.0, 6.0, 20.0, 2.0, 0.5
+        hS = 4.0 + Hf * fS
+        q_man = 2.0 / (0.7 * (D_ - 12.0))
+        q_sen = cs / (pS * (D_ - hS)) if D_ > hS and pS > 0 else float("nan")
+        kpis([("p (الكشف)", f"{pS:.2f}"), ("f (إنذار كاذب)", f"{fS:.3f}"),
+              ("إنذارات كاذبة/100 جهاز مسموح", f"{fS * 100:.1f}"),
+              ("h الفعلي", f"{hS:.1f}"), ("المخالفة q* يدوي", f"{q_man:.1%}"),
+              ("المخالفة q* بالكاشف", "—" if math.isnan(q_sen) else f"{min(q_sen, 1):.1%}")])
+        A_, B_ = inspection_game(b_, F_, max(pS, 0.01), cs, D_, hS, True, g_, m_)
+        eqs = nash_equilibria(A_, B_)
+        if eqs:
+            X, Y, ua, ub = eqs[0]
+            st.dataframe(pd.DataFrame([{**{r: f"{x:.1%}" for r, x in zip(["يطبخ", "تسليم طوعي", "يلتزم"], X)},
+                                        **{c_: f"{y:.1%}" for c_, y in zip(["تفتيش", "تجاهل"], Y)}}]),
+                         hide_index=True, use_container_width=True)
+        if not math.isnan(q_sen) and q_sen < q_man:
+            key(f"الكاشف خفّض المخالفة التوازنية من {q_man:.1%} إلى {min(q_sen, 1):.1%}: ما فعله الماكيت هو خفض c ورفع p دون تضخيم الغرامة.")
+        else:
+            warn("ضبط الكاشف الحالي لا يحسّن التوازن: إما الإنذارات الكاذبة مرتفعة (ارفع العتبة/النافذة) أو الكشف ضعيف.")
+
+    with mt[3]:
+        st.markdown("**تطور التجربة**: خمس نسخ متتالية، كل نسخة تغيّر معاملات اللعبة (تقديرات توضيحية قابلة للتعديل بالقياس الفعلي).")
+        Hf2 = st.slider("كلفة الاتهام الخاطئ H_f", 0.0, 80.0, 30.0, 1.0, key="ev_hf")
+        p1, f1 = sensor_pf(2.5, 0.0)
+        p2, f2 = sensor_pf(2.5, 3.0)
+        rows_ev = [
+            ("V0 يدوي", "جولات تفتيش بشرية", 2.0, 0.5, 12.0, 0.0),
+            ("V1 كاشف تيار", "Arduino + حساس + جرس (بلا تأكيد)", 0.6, p1, 12.0 + Hf2 * f1, f1),
+            ("V2 + تأكيد زمني", "نفس العتاد + نافذة 3 ثوانٍ", 0.6, p2, 12.0 + Hf2 * f2, f2),
+            ("V3 + سبت ذكي", "زر/حساس تسليم + LED أخضر", 0.6, p2, 4.0 + Hf2 * f2, f2),
+            ("V4 + لوحة شبكية", "ESP32 + لوحة متابعة (محلية)", 0.25, p2, 4.0 + Hf2 * f2, f2),
+        ]
+        out = []
+        for nm, comp, c_, p_, h_, f_ in rows_ev:
+            q_ = c_ / (p_ * (30.0 - h_)) if 30.0 > h_ and p_ > 0 else float("nan")
+            out.append({"النسخة": nm, "المكوّنات": comp, "c": c_, "p": round(p_, 2), "f": round(f_, 3),
+                        "h": round(h_, 1), "مخالفة التوازن q*": None if math.isnan(q_) else round(min(q_, 1.0), 3)})
+        dfe = pd.DataFrame(out)
+        st.dataframe(dfe, hide_index=True, use_container_width=True)
+        st.bar_chart(dfe.set_index("النسخة")["مخالفة التوازن q*"])
+        st.markdown("""
+**كيف تقرأ التطور؟**
+- **V1** يخفض c لكنه يرفع h بسبب الإنذارات الكاذبة — قد يكون أسوأ من اليدوي!
+- **V2** يعالج ذلك بنافذة التأكيد (إشارة أنظف).
+- **V3** يخفض الاحتكاك بمسار تسليم كريم.
+- **V4** يخفض تكلفة المتابعة، لكنه يضيف تعقيداً: قيّمه بتجربة ميدانية قبل اعتماده.
+
+**الأثر المتوقع على الأطراف:** السكان (أقل احتكاكاً وأعدل)، الإدارة (تفتيش أرخص)، السلامة (مخالفة أقل). **المخاطر:** الخصوصية (حساس تيار على غرفة السكن)، لذا يُقتصر القياس على «نمط الحمل» دون تسجيل هوية أو تتبع الأجهزة المسموحة، وتُعلَن السياسة للسكان.
+""")
+        warn("قيم c وh وأسعار المكونات تقديرية. القياس الفعلي لتيار الأجهزة وأعداد الإنذارات الكاذبة في غرفة تجريبية هو ما يجعل هذا الجدول دليلاً علمياً.")
+
+    with mt[4]:
+        st.markdown("نفس الماكيت الأول يمكن بناؤه في **Tinkercad Circuits** (كما في صورتك) وتشغيله هناك:")
+        st.dataframe(pd.DataFrame({
+            "المكوّن في Tinkercad": ["Arduino Uno R3", "Potentiometer (يحاكي حساس التيار)", "TMP36 Temperature Sensor",
+                                     "Pushbutton", "LED أخضر + مقاومة 220Ω", "LED أحمر + مقاومة 220Ω", "Piezo"],
+            "الدبوس": ["—", "A0", "A1", "D2 (INPUT_PULLUP، الطرف الآخر GND)", "D6", "D7", "D8 (الطرف الآخر GND)"],
+        }), hide_index=True, use_container_width=True)
+        st.markdown("الخطوات: Circuits ← Create ← ضع المكونات ← **Code ← Text** ← الصق الكود ← Start Simulation. حرّك المقاومة المتغيرة فوق العتبة 3 ثوانٍ ليُنذر، ثم اضغط الزر.")
+        st.code(ARDUINO_SKETCH, language="cpp")
+        st.download_button("⬇️ تنزيل ملف .ino", ARDUINO_SKETCH.encode("utf-8"), "heater_detector.ino", "text/plain")
+        warn("في الواقع لا يُوصَّل حساس تيار بجهد الشبكة (220 فولت) إلا بوحدات معتمدة وتحت إشراف مختص كهرباء. الماكيت هنا تعليمي بجهد منخفض فقط.")
+
+# ───────── الخاتمة ─────────
+with tabs[10]:
+    st.subheader("9. النتائج والتوصيات والقيود")
+    st.markdown("""
+**النتائج الرئيسية**
+1. **المزاد التنازلي** يستخرج قيماً متباينة من المشترين ويقترب من سعر ثابت أمثل حين يكون التظليل قرب التوازن؛ وتتحقق نظرية تكافؤ العائد رقمياً.
+2. **لعبة السخان:** مخالفة التوازن تُحدَّد بحوافز المفتِّش؛ لذلك أفضل أدوات التخفيض هي خفض تكلفة التفتيش ورفع مصداقية الإنفاذ (احتكاك أقل) لا تضخيم الغرامة.
+3. **التعاون المتكرر:** سلاسل الأدوار تعمل حين يكون أفق العلاقة طويلاً بما يكفي ($\\delta \\ge \\delta^*$)؛ والتسامح أفضل من الحقد في بيئة الأخطاء.
+4. **الشراكة:** قيمة شابلي وحل ناش يوفران مرجعاً موضوعياً لتقييم تقسيم 60/40.
+5. **المحاكاة:** درع العدالة يحسّن العدالة الإجرائية لكنه يحتاج حارساً ضد الخطر الأخلاقي.
+
+**التوصيات**
+- فعّل السبت مع إبقاء تفتيش عشوائي منخفض الكلفة.
+- اربط درع العدالة بتوثيق فني للعطل.
+- حافظ على أرضية سعر في «لقطة» وعلى مخزون محدود ومعلن (التزام مصداقي).
+- وثّق اتفاق الشراكة قبل البدء بأرقام v({F}) و v({P}).
+
+**القيود وأعمال مستقبلية**
+- معاملات توضيحية غير مقاسة؛ تُجمع بيانات حقيقية (احتمال الكشف، منفعة الطبخ، قيم المشترين).
+- نموذج المزاد افتراضه قيماً خاصة مستقلة منتظمة؛ الواقع قد يختلف (ارتباط، توقعات).
+- النظام يحتاج حفظاً دائماً وصلاحيات فعلية (انظر الملاحظات النقدية في تبويب المعمارية).
+- اختبار A/B ميداني بين مبنيين لقياس أثر السبت فعلياً.
+""")
+    st.markdown("#### أسئلة متوقعة في المناقشة (واستعد لها)")
+    for q, a in [
+        ("لماذا لا يوجد توازن نقي في لعبة السخان؟", "لو فتّشت الإدارة دائماً لالتزم الجميع فلا فائدة من التفتيش؛ ولو تجاهلت دائماً لخالف الجميع. لذا يُحافظ على عدم اليقين بتوازن مختلط."),
+        ("ما الفرق بين المزاد الهولندي ومزاد فيكري؟", "فيكري (السعر الثاني): الفائز يدفع ثاني أعلى عرض والصدق استراتيجية مهيمنة. الهولندي ≡ السعر الأول: الفائز يدفع عرضه فيُظلِّل. العائد المتوقع متساوٍ نظرياً."),
+        ("هل نتائجك قابلة للتعميم؟", "لا؛ هي نماذج مبسطة بمعاملات توضيحية. قيمتها في كشف **الاتجاهات والعلاقات** (مثل أن المخالفة تتحدد بحوافز المفتش) لا في الأرقام المطلقة."),
+        ("لماذا تعدّ السبت آلية وليس مجرد لطف؟", "لأنه يغيّر مجموعة الاستراتيجيات المتاحة وعوائدها فيُحرّك التوازن؛ اللطف وحده لا يغيّر البنية."),
+        ("ما الخطر الأخلاقي في درع العدالة؟", "الاستفادة الانتهازية: تعمد تسجيل عطل لتحصين الغرفة. العلاج: التحقق من الفني (إشارة مكلفة) وحد أقصى للإعفاء."),
+        ("ما المقصود بتصميم الآليات؟", "الهندسة العكسية للألعاب: نختار القواعد بحيث يؤدي سعي كل لاعب لمصلحته إلى نتيجة مرغوبة اجتماعياً (توافق الحوافز)."),
+    ]:
+        with st.expander(q):
+            st.write(a)
+
+    st.markdown("#### المراجع")
+    st.markdown("""
+1. Nash, J. (1950). *Equilibrium points in n-person games.* PNAS.
+2. Vickrey, W. (1961). *Counterspeculation, auctions, and competitive sealed tenders.* Journal of Finance.
+3. Myerson, R. (1981). *Optimal auction design.* Mathematics of Operations Research.
+4. Shapley, L. (1953). *A value for n-person games.* Contributions to the Theory of Games II.
+5. Rubinstein, A. (1982). *Perfect equilibrium in a bargaining model.* Econometrica.
+6. Axelrod, R. (1984). *The Evolution of Cooperation.* Basic Books.
+7. Roth, A. & Erev, I. (1995). *Learning in extensive-form games.* Games and Economic Behavior.
+8. Kahneman, D. & Tversky, A. (1979). *Prospect theory.* Econometrica.
+9. Thaler, R. & Sunstein, C. (2008). *Nudge.* Yale University Press.
+10. Milgrom, P. (2004). *Putting Auction Theory to Work.* Cambridge University Press.
+11. Coase, R. (1972). *Durability and monopoly.* Journal of Law and Economics.
+""")
