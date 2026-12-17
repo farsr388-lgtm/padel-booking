@@ -11,6 +11,7 @@ from itertools import combinations
 import numpy as np
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 
 st.set_page_config(page_title="مشروع التخرج — نظرية الألعاب في المنظومة الذكية",
                    page_icon="🎓", layout="wide")
@@ -241,6 +242,314 @@ def abm(basket, shield, n, days, runs, b_lo, b_hi, F, p, rho, g, phi, k_fair, k_
     return cook_rate / runs, complaints / runs, fines / runs, exempt / runs
 
 
+# ───────────────────────── 5) الماكيتات (محاكاة Arduino حية في المتصفح) ─────────────────────────
+import math
+
+ARDUINO_SKETCH = """// ماكيت 1: كاشف السخان + سبت المُسلّم  (Tinkercad Circuits - Arduino Uno R3)
+// التوصيل: A0=مقاومة متغيرة (تحاكي حساس تيار) | A1=TMP36 | D2=زر (INPUT_PULLUP)
+//          D6=LED أخضر | D7=LED أحمر | D8=Piezo
+const int PIN_CURRENT = A0;
+const int PIN_TEMP    = A1;
+const int PIN_BASKET  = 2;
+const int LED_GREEN   = 6;
+const int LED_RED     = 7;
+const int BUZZER      = 8;
+
+const int   THRESH_ADC     = 256;    // ~2.5 امبير من مقياس 10 امبير
+const float TEMP_LIMIT_C   = 45.0;
+const unsigned long CONFIRM_MS = 3000;  // نافذة التأكيد الزمني (تقلل الإنذارات الكاذبة)
+
+unsigned long overSince = 0;
+unsigned long greenUntil = 0;
+bool alarmLatched = false;
+int handedCount = 0;
+
+void setup() {
+  pinMode(LED_GREEN, OUTPUT);
+  pinMode(LED_RED, OUTPUT);
+  pinMode(BUZZER, OUTPUT);
+  pinMode(PIN_BASKET, INPUT_PULLUP);
+  Serial.begin(9600);
+}
+
+void loop() {
+  int adc = analogRead(PIN_CURRENT);
+  float volts = analogRead(PIN_TEMP) * 5.0 / 1024.0;
+  float tempC = (volts - 0.5) * 100.0;
+  bool over = (adc > THRESH_ADC) || (tempC > TEMP_LIMIT_C);
+  unsigned long now = millis();
+
+  if (over) {
+    if (overSince == 0) overSince = now;
+    if (!alarmLatched && now - overSince >= CONFIRM_MS) {
+      alarmLatched = true;
+      Serial.println("ALARM,confirmed");
+    }
+  } else {
+    overSince = 0;
+  }
+
+  if (digitalRead(PIN_BASKET) == LOW && alarmLatched) {
+    alarmLatched = false;
+    overSince = 0;
+    handedCount++;
+    greenUntil = now + 2000;
+    Serial.print("HANDED,");
+    Serial.println(handedCount);
+    delay(250);                    // تخلص من ارتداد الزر
+  }
+
+  digitalWrite(LED_RED, alarmLatched ? HIGH : LOW);
+  digitalWrite(LED_GREEN, now < greenUntil ? HIGH : LOW);
+  if (alarmLatched) tone(BUZZER, 1800); else noTone(BUZZER);
+  delay(20);
+}
+"""
+
+_MK_CSS = """
+*{box-sizing:border-box} body{margin:0;background:#0b1020;color:#e6ebf7;font-family:'Segoe UI',Tahoma,Arial,sans-serif;font-size:13px}
+.wrap{padding:6px} .panel{background:#121a30;border:1px solid #243256;border-radius:14px;padding:8px;margin-bottom:8px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:4px 0}
+label{font-size:12px;color:#9db4ff;display:flex;gap:6px;align-items:center}
+button{background:#1d2a50;color:#fff;border:1px solid #3a4f8a;border-radius:10px;padding:9px 13px;cursor:pointer;font-weight:700;font-size:13px}
+button:active{transform:scale(.96)} button.good{background:#0f766e;border-color:#14b8a6} button.bad{background:#9f1239;border-color:#fb7185}
+input[type=range]{width:130px} select{background:#0e1730;color:#fff;border:1px solid #3a4f8a;border-radius:8px;padding:6px}
+pre{direction:ltr;text-align:left;background:#080c18;border:1px solid #243256;border-radius:10px;padding:8px;margin:0;height:190px;overflow:auto;font-size:11px;color:#b8f3d8;white-space:pre-wrap}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px} .k{display:inline-block;background:#0e1730;border:1px solid #243256;border-radius:10px;padding:5px 10px;margin:2px;text-align:center}
+.k b{display:block;font-size:16px;color:#fff} .k span{font-size:11px;color:#8fa0c8} .note{color:#8fa0c8;font-size:11px}
+svg{width:100%;height:auto;display:block;direction:ltr} text{font-family:'Segoe UI',Tahoma,Arial,sans-serif}
+"""
+
+_MK_CSV_JS = """
+function toCSV(rows){return '\\ufeff'+rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\\n');}
+function downloadTrace(name,rows){
+  const blob=new Blob([toCSV(rows)],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name;
+  document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);
+}
+"""
+
+MOCKUP_A = """<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>__CSS__</style></head><body><div class="wrap">
+<div class="panel">
+<svg id="svg" viewBox="0 0 660 335">
+  <rect x="8" y="30" width="190" height="280" rx="10" fill="#0c6fb0" stroke="#064a78" stroke-width="3"/>
+  <text x="103" y="58" fill="#fff" font-size="16" font-weight="700" text-anchor="middle">ARDUINO UNO</text>
+  <text x="103" y="78" fill="#bfe3ff" font-size="11" text-anchor="middle">ATmega328P</text>
+  <rect x="70" y="95" width="60" height="34" rx="4" fill="#111"/><text x="100" y="116" fill="#888" font-size="9" text-anchor="middle">CHIP</text>
+  <g font-size="11" fill="#fff">
+    <circle cx="198" cy="90" r="5" fill="#ffd54a"/><text x="186" y="94" text-anchor="end">A0</text>
+    <circle cx="198" cy="125" r="5" fill="#ffd54a"/><text x="186" y="129" text-anchor="end">A1</text>
+    <circle cx="198" cy="170" r="5" fill="#ffd54a"/><text x="186" y="174" text-anchor="end">D2</text>
+    <circle cx="198" cy="215" r="5" fill="#ffd54a"/><text x="186" y="219" text-anchor="end">D6</text>
+    <circle cx="198" cy="250" r="5" fill="#ffd54a"/><text x="186" y="254" text-anchor="end">D7</text>
+    <circle cx="198" cy="285" r="5" fill="#ffd54a"/><text x="186" y="289" text-anchor="end">D8</text>
+  </g>
+  <rect x="250" y="20" width="400" height="300" rx="10" fill="#e9e9e4" stroke="#c9c9c0"/>
+  <g stroke-width="3" fill="none">
+    <path id="w0" d="M203 90 H300" stroke="#f59e0b"/><path id="w1" d="M203 125 H300" stroke="#22c55e"/>
+    <path id="w2" d="M203 170 H300" stroke="#3b82f6"/><path id="w3" d="M203 215 H300" stroke="#16a34a"/>
+    <path id="w4" d="M203 250 H300" stroke="#dc2626"/><path id="w5" d="M203 285 H300" stroke="#a855f7"/>
+  </g>
+  <!-- A0 حساس التيار -->
+  <circle cx="330" cy="90" r="22" fill="#333"/><line id="knob" x1="330" y1="90" x2="330" y2="72" stroke="#ffd54a" stroke-width="4" stroke-linecap="round"/>
+  <text x="372" y="86" fill="#111" font-size="12" font-weight="700">حساس التيار</text><text id="adcTxt" x="372" y="104" fill="#444" font-size="11">A0 = 0</text>
+  <!-- A1 TMP36 -->
+  <path d="M312 140 h36 v-8 a18 18 0 0 0 -36 0z" fill="#222" transform="translate(0,2)"/>
+  <text x="372" y="124" fill="#111" font-size="12" font-weight="700">حرارة TMP36</text><text id="tempTxt" x="372" y="141" fill="#444" font-size="11">26 C</text>
+  <!-- D2 زر -->
+  <rect x="312" y="155" width="36" height="30" rx="5" fill="#444"/><circle id="btnCap" cx="330" cy="170" r="9" fill="#999"/>
+  <text x="372" y="168" fill="#111" font-size="12" font-weight="700">زر تسليم السبت</text><text x="372" y="184" fill="#444" font-size="11">D2 (INPUT_PULLUP)</text>
+  <!-- LED أخضر D6 -->
+  <circle id="ledG" cx="330" cy="215" r="13" fill="#14532d" stroke="#052e16" stroke-width="2"/>
+  <text x="372" y="219" fill="#111" font-size="12" font-weight="700">LED أخضر: تم التسليم</text>
+  <!-- LED أحمر D7 -->
+  <circle id="ledR" cx="330" cy="250" r="13" fill="#450a0a" stroke="#220505" stroke-width="2"/>
+  <text x="372" y="254" fill="#111" font-size="12" font-weight="700">LED أحمر: إنذار مؤكَّد</text>
+  <!-- Buzzer D8 -->
+  <circle cx="330" cy="285" r="14" fill="#222"/><circle cx="330" cy="285" r="4" fill="#666"/>
+  <g id="waves" stroke="#ef4444" stroke-width="3" fill="none" opacity="0"><path d="M352 275 q8 10 0 20"/><path d="M360 270 q13 15 0 30"/></g>
+  <text x="372" y="289" fill="#111" font-size="12" font-weight="700">جرس Piezo</text>
+  <!-- الجهاز والسبت -->
+  <rect x="520" y="30" width="122" height="70" rx="10" fill="#fff" stroke="#bbb"/>
+  <text x="581" y="58" font-size="26" text-anchor="middle" id="devIcon">💻</text>
+  <text id="devName" x="581" y="85" fill="#111" font-size="12" font-weight="700" text-anchor="middle">لابتوب</text>
+  <rect x="520" y="200" width="122" height="100" rx="10" fill="#fff" stroke="#bbb"/>
+  <text x="581" y="240" font-size="34" text-anchor="middle">🧺</text>
+  <text x="581" y="265" fill="#111" font-size="12" font-weight="700" text-anchor="middle">سبت المُسلّم</text>
+  <text id="handedTxt" x="581" y="286" fill="#0f766e" font-size="13" font-weight="700" text-anchor="middle">0 مسلَّم</text>
+  <rect x="270" y="298" width="360" height="12" rx="6" fill="#cfcfc8"/><rect id="bar" x="270" y="298" width="0" height="12" rx="6" fill="#f59e0b"/>
+  <text x="450" y="324" fill="#555" font-size="10" text-anchor="middle">مؤقّت التأكيد الزمني</text>
+</svg>
+<div class="row">
+  <label>الجهاز الموصول <select id="sel">
+    <option value="phone">شاحن جوال (مسموح)</option><option value="laptop" selected>لابتوب (مسموح)</option>
+    <option value="fan">مروحة (مسموح)</option><option value="fridge">ثلاجة صغيرة (مسموح)</option>
+    <option value="heater">سخان طبخ 4.5A (ممنوع)</option><option value="hotplate">سخان كهربائي 7A (ممنوع)</option>
+    <option value="none">لا شيء</option></select></label>
+  <label>عتبة التيار <input id="thr" type="range" min="1" max="8" step="0.1" value="2.5"><b id="thrV">2.5A</b></label>
+  <label>نافذة التأكيد <input id="conf" type="range" min="0" max="6" step="0.5" value="3"><b id="confV">3s</b></label>
+</div>
+<div class="row">
+  <button id="spike">⚡ نبضة عابرة 1 ثانية (تشغيل مروحة/شاحن)</button>
+  <button id="basket" class="good">🧺 سلّمتُ السخان للسبت</button>
+  <button id="clear">🧹 تصفير العدّادات</button>
+  <button id="csv">⬇️ تنزيل الأثر CSV</button>
+</div>
+<div>
+  <span class="k"><b id="kTP">0</b><span>إنذارات صحيحة</span></span>
+  <span class="k"><b id="kFP">0</b><span>إنذارات كاذبة</span></span>
+  <span class="k"><b id="kPR">—</b><span>الدقة (Precision)</span></span>
+  <span class="k"><b id="kH">0</b><span>تسليم طوعي</span></span>
+</div>
+<div class="note">🔒 يعمل بالكامل داخل المتصفح: لا إرسال ولا تخزين سحابي. الأثر (Trace) في الذاكرة فقط ويُنزَّل محلياً عند طلبك.</div>
+</div>
+<div class="grid2"><div><div class="note">Serial Monitor (الأثر الحي)</div><pre id="serial"></pre></div>
+<div><div class="note">الكود يتحدّث بقيمك الحالية</div><pre id="code"></pre></div></div>
+</div>
+<script>
+__CSV__
+const $=id=>document.getElementById(id), FULL=10;
+const P={phone:{n:"شاحن جوال",a:.1,bad:false,i:"🔌"},laptop:{n:"لابتوب",a:.4,bad:false,i:"💻"},fan:{n:"مروحة",a:.5,bad:false,i:"🌀"},
+ fridge:{n:"ثلاجة صغيرة",a:1,bad:false,i:"🧊"},heater:{n:"سخان طبخ",a:4.5,bad:true,i:"🔥"},hotplate:{n:"سخان كهربائي",a:7,bad:true,i:"♨️"},none:{n:"لا شيء",a:0,bad:false,i:"—"}};
+const S={key:"laptop",temp:26,since:null,alarm:false,greenUntil:0,TP:0,FP:0,handed:0,spikeUntil:0,log:[],t0:Date.now(),lastStat:0};
+function log(ev,d){const t=((Date.now()-S.t0)/1000).toFixed(1);S.log.push([t,ev,d]);if(S.log.length>2000)S.log.shift();
+  $("serial").textContent=S.log.slice(-14).map(r=>r[0].padStart(6)+"s  "+r[1]+"  "+r[2]).join("\\n");$("serial").scrollTop=1e9;}
+function setDevice(k){S.key=k;$("sel").value=k;$("devIcon").textContent=P[k].i;$("devName").textContent=P[k].n+(P[k].bad?" ⚠":"");log("LOAD",P[k].n+" "+P[k].a+"A");}
+$("sel").onchange=e=>setDevice(e.target.value);
+$("spike").onclick=()=>{S.spikeUntil=Date.now()+1000;log("SPIKE","6A / 1s");};
+$("basket").onclick=()=>{ if(S.alarm){S.alarm=false;S.since=null;S.handed++;S.greenUntil=Date.now()+2000;setDevice("none");log("HANDED",S.handed);}
+  else log("BTN","pressed (no alarm)"); $("btnCap").setAttribute("fill","#e11d48");setTimeout(()=>$("btnCap").setAttribute("fill","#999"),200);};
+$("clear").onclick=()=>{S.TP=S.FP=S.handed=0;S.log=[];S.alarm=false;S.since=null;$("serial").textContent="";};
+$("csv").onclick=()=>downloadTrace("heater_detector_trace.csv",[["t_seconds","event","detail"]].concat(S.log));
+function render(adc,thrAdc,confMs,now){
+  $("thrV").textContent=(+$("thr").value).toFixed(1)+"A";$("confV").textContent=$("conf").value+"s";
+  $("adcTxt").textContent="A0 = "+adc;$("tempTxt").textContent=S.temp.toFixed(1)+" C";
+  $("knob").setAttribute("transform","rotate("+(adc/1023*270-135)+" 330 90)");
+  $("ledR").setAttribute("fill",S.alarm?"#ff2d2d":"#450a0a");$("ledR").setAttribute("style",S.alarm?"filter:drop-shadow(0 0 8px #ff2d2d)":"");
+  const g=now<S.greenUntil;$("ledG").setAttribute("fill",g?"#22ff6a":"#14532d");$("ledG").setAttribute("style",g?"filter:drop-shadow(0 0 8px #22ff6a)":"");
+  $("waves").setAttribute("opacity",S.alarm&&Math.floor(now/250)%2?1:0);
+  const prog=S.since&&!S.alarm&&confMs>0?Math.min(1,(now-S.since)/confMs):(S.alarm?1:0);$("bar").setAttribute("width",360*prog);
+  $("w0").setAttribute("stroke",adc>thrAdc?"#ef4444":"#f59e0b");
+  $("handedTxt").textContent=S.handed+" مسلَّم";$("kTP").textContent=S.TP;$("kFP").textContent=S.FP;$("kH").textContent=S.handed;
+  $("kPR").textContent=(S.TP+S.FP)?Math.round(S.TP/(S.TP+S.FP)*100)+"%":"—";
+  $("code").textContent="const int   THRESH_ADC   = "+thrAdc+";   // ~"+(+$("thr").value).toFixed(1)+" A\\nconst float TEMP_LIMIT_C = 45.0;\\nconst unsigned long CONFIRM_MS = "+confMs+";\\n\\n// مباشر الآن:\\n// adc="+adc+"  temp="+S.temp.toFixed(1)+"C\\n// over="+(adc>thrAdc||S.temp>45)+"  alarmLatched="+S.alarm+"\\n// handedCount="+S.handed;
+}
+function tick(){
+  const now=Date.now(),spike=now<S.spikeUntil,base=P[S.key].a;
+  const amps=(spike?6:base)+(Math.random()-.5)*.1;
+  const adc=Math.max(0,Math.min(1023,Math.round(amps/FULL*1023)));
+  S.temp+=((26+(base>2.5?22:base*2))-S.temp)*.01;
+  const thrAdc=Math.round(+$("thr").value/FULL*1023),confMs=Math.round(+$("conf").value*1000);
+  const over=adc>thrAdc||S.temp>45;
+  if(over){ if(S.since===null)S.since=now;
+    if(!S.alarm&&now-S.since>=confMs){S.alarm=true;if(P[S.key].bad){S.TP++;log("ALARM","TRUE  "+P[S.key].n);}else{S.FP++;log("ALARM","FALSE "+P[S.key].n);}} }
+  else S.since=null;
+  if(now-S.lastStat>1000){S.lastStat=now;log("STAT","A0="+adc+" T="+S.temp.toFixed(1)+" over="+(over?1:0));}
+  render(adc,thrAdc,confMs,now);
+}
+setDevice("laptop");setInterval(tick,50);
+</script></body></html>"""
+
+MOCKUP_B = """<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>__CSS__
+.lcd{fill:#9bd16b;stroke:#2f4a1b;stroke-width:3} .lcdt{font-family:'Courier New',monospace;font-size:20px;font-weight:700;fill:#1c2b0f}
+table{width:100%;border-collapse:collapse;font-size:11px} td,th{padding:3px 4px;border-bottom:1px solid #243256;text-align:center}
+</style></head><body><div class="wrap">
+<div class="panel">
+<svg viewBox="0 0 660 250">
+  <rect x="8" y="10" width="170" height="230" rx="10" fill="#0c6fb0" stroke="#064a78" stroke-width="3"/>
+  <text x="93" y="40" fill="#fff" font-size="15" font-weight="700" text-anchor="middle">ARDUINO UNO</text>
+  <text x="93" y="60" fill="#bfe3ff" font-size="11" text-anchor="middle">كشك لقطة LAQTA</text>
+  <path d="M178 80 H260" stroke="#3b82f6" stroke-width="3" fill="none"/><path d="M178 130 H260" stroke="#16a34a" stroke-width="3" fill="none"/>
+  <path d="M178 170 H260" stroke="#dc2626" stroke-width="3" fill="none"/><path d="M178 210 H260" stroke="#a855f7" stroke-width="3" fill="none"/>
+  <rect x="215" y="12" width="430" height="228" rx="10" fill="#e9e9e4"/>
+  <rect x="250" y="25" width="300" height="80" rx="8" class="lcd"/>
+  <text id="l1" x="266" y="58" class="lcdt">PRICE 75 SAR</text><text id="l2" x="266" y="88" class="lcdt">NEXT -1 IN 15s</text>
+  <rect x="250" y="120" width="40" height="30" rx="5" fill="#444"/><circle id="cap" cx="270" cy="135" r="10" fill="#999"/>
+  <text x="300" y="140" fill="#111" font-size="12" font-weight="700">زر «اثبت السعر» D2</text>
+  <circle id="gl" cx="270" cy="170" r="12" fill="#14532d"/><text x="292" y="174" fill="#111" font-size="12" font-weight="700">أخضر: متاح</text>
+  <circle id="rl" cx="270" cy="205" r="12" fill="#450a0a"/><text x="292" y="209" fill="#111" font-size="12" font-weight="700">أحمر: نفد</text>
+  <text x="520" y="190" font-size="40" text-anchor="middle">🛍️</text><text id="stk" x="520" y="222" fill="#111" font-size="13" font-weight="700" text-anchor="middle">5/5</text>
+</svg>
+<div class="row">
+  <label>سعر البداية <input id="start" type="range" min="50" max="120" value="75"><b id="startV">75</b></label>
+  <label>الأرضية <input id="floor" type="range" min="20" max="70" value="45"><b id="floorV">45</b></label>
+  <label>خطوة كل (ث) <input id="step" type="range" min="3" max="30" value="15"><b id="stepV">15</b></label>
+  <label>سرعة الزمن ×<input id="speed" type="range" min="1" max="60" value="8"><b id="speedV">8</b></label>
+</div>
+<div class="row">
+  <label>مشترون افتراضيون n <input id="n" type="range" min="2" max="12" value="6"><b id="nV">6</b></label>
+  <label>تظليل α <input id="alpha" type="range" min="0.5" max="1" step="0.01" value="0.83"><b id="alphaV">0.83</b></label>
+  <label>المخزون <input id="stock" type="range" min="1" max="8" value="5"><b id="stockV">5</b></label>
+  <label>تكلفة الوحدة <input id="cost" type="range" min="10" max="60" value="30"><b id="costV">30</b></label>
+</div>
+<div class="row">
+  <button id="claim" class="good">⚡ اثبت السعر واحجز (أنت ضد المشترين)</button>
+  <button id="newr">🔄 جولة جديدة</button><button id="csv">⬇️ تنزيل الأثر CSV</button>
+</div>
+<div>
+  <span class="k"><b id="kRound">1</b><span>الجولة</span></span><span class="k"><b id="kSold">0</b><span>وحدات مباعة (كلياً)</span></span>
+  <span class="k"><b id="kRev">0</b><span>الإيراد</span></span><span class="k"><b id="kProf">0</b><span>الربح</span></span>
+  <span class="k"><b id="kAvg">—</b><span>متوسط سعر البيع</span></span>
+  <span class="k"><b id="kStar">0.83</b><span>α* النظري (n−1)/n</span></span>
+</div>
+<div class="note">🔒 كل شيء داخل المتصفح بلا خادم ولا تخزين. المشترون الافتراضيون يضغطون عند b = L + α(v−L) (نفس نموذج مختبر المزاد).</div>
+</div>
+<div class="grid2"><div><div class="note">المشترون (قيمتهم ومتى يضغطون)</div><div style="height:190px;overflow:auto"><table id="bots"></table></div></div>
+<div><div class="note">Serial Monitor (الأثر الحي)</div><pre id="serial"></pre></div></div>
+</div>
+<script>
+__CSV__
+const $=id=>document.getElementById(id);
+const B={t0:Date.now(),round:1,sold:0,roundSold:0,rev:0,prof:0,bots:[],log:[],endAt:0,over:false};
+const v=id=>+$(id).value;
+function log(ev,d){const t=((Date.now()-B.t0)/1000).toFixed(1);B.log.push([t,ev,d]);if(B.log.length>3000)B.log.shift();
+  $("serial").textContent=B.log.slice(-14).map(r=>r[0].padStart(6)+"s  "+r[1]+"  "+r[2]).join("\\n");$("serial").scrollTop=1e9;}
+function newRound(){B.t0r=Date.now();B.roundSold=0;B.over=false;B.endAt=0;const n=v("n"),L=35,H=85;
+  B.bots=[];for(let i=0;i<n;i++){const val=L+(H-L)*Math.random();B.bots.push({id:i+1,val,bid:L+v("alpha")*(val-L),done:false,paid:null});}
+  B.bots.sort((a,b)=>b.bid-a.bid);log("ROUND",B.round+" n="+n+" stock="+v("stock"));}
+function price(){const el=(Date.now()-B.t0r)/1000*v("speed");return Math.max(v("floor"),v("start")-Math.floor(el/v("step")));}
+function sell(who,p){B.sold++;B.roundSold++;B.rev+=p;B.prof+=p-v("cost");log("SOLD",who+" @ "+p);}
+$("claim").onclick=()=>{ if(B.over||B.roundSold>=v("stock")){log("BTN","sold out");return;} sell("YOU",price());$("cap").setAttribute("fill","#e11d48");setTimeout(()=>$("cap").setAttribute("fill","#999"),200);};
+$("newr").onclick=()=>{B.round++;newRound();};
+$("csv").onclick=()=>downloadTrace("laqta_kiosk_trace.csv",[["t_seconds","event","detail"]].concat(B.log));
+["start","floor","step","speed","n","alpha","stock","cost"].forEach(id=>$(id).oninput=()=>{$(id+"V").textContent=$(id).value;$("kStar").textContent=((v("n")-1)/v("n")).toFixed(2);if(id==="n"||id==="alpha"){B.round++;newRound();}});
+function tick(){
+  const p=price(),stock=v("stock"),now=Date.now();
+  if(!B.over){
+    for(const b of B.bots){ if(!b.done&&B.roundSold<stock&&b.bid>=p&&b.bid>=v("floor")){b.done=true;b.paid=p;sell("BOT"+b.id,p);} }
+    const el=(now-B.t0r)/1000*v("speed"),maxT=(v("start")-v("floor")+2)*v("step");
+    if(B.roundSold>=stock||el>maxT){B.over=true;B.endAt=now;log("END",B.roundSold>=stock?"sold out":"time up @"+p);}
+  } else if(now-B.endAt>2500){B.round++;newRound();}
+  const left=stock-B.roundSold,el=(now-B.t0r)/1000*v("speed"),nextIn=Math.max(0,Math.ceil(v("step")-(el%v("step"))));
+  $("l1").textContent=B.over&&left<=0?"SOLD OUT":"PRICE "+p+" SAR";
+  $("l2").textContent=B.over?(left<=0?"ROUND "+B.round+" DONE":"NO BUYER @ "+p):(p<=v("floor")?"FLOOR REACHED":"NEXT -1 IN "+nextIn+"s");
+  $("gl").setAttribute("fill",!B.over&&left>0?"#22ff6a":"#14532d");$("rl").setAttribute("fill",left<=0?"#ff2d2d":"#450a0a");
+  $("stk").textContent=Math.max(0,left)+"/"+stock;
+  $("kRound").textContent=B.round;$("kSold").textContent=B.sold;$("kRev").textContent=B.rev;$("kProf").textContent=B.prof;
+  $("kAvg").textContent=B.sold?(B.rev/B.sold).toFixed(1):"—";
+  $("bots").innerHTML="<tr><th>#</th><th>قيمته v</th><th>يضغط عند b</th><th>الحالة</th></tr>"+B.bots.map(b=>"<tr><td>"+b.id+"</td><td>"+b.val.toFixed(1)+"</td><td>"+b.bid.toFixed(1)+"</td><td>"+(b.done?"اشترى @"+b.paid:(b.bid<v("floor")?"أقل من الأرضية":"ينتظر"))+"</td></tr>").join("");
+}
+newRound();setInterval(tick,100);
+</script></body></html>"""
+
+
+def mockup_html(tpl):
+    return tpl.replace("__CSS__", _MK_CSS).replace("__CSV__", _MK_CSV_JS)
+
+
+# نموذج حساس السخان: كشف/إنذار كاذب كدالة في العتبة ونافذة التأكيد
+def _sf(x, mu, sd):
+    return 0.5 * math.erfc((x - mu) / (sd * math.sqrt(2)))
+
+
+def sensor_pf(thr, confirm_s, heater_mu=4.5, heater_sd=0.9):
+    p = _sf(thr, heater_mu, heater_sd)
+    steady = [(0.10, 0.1, 0.1), (0.35, 0.4, 0.12), (0.30, 0.5, 0.12), (0.25, 1.0, 0.2)]  # (وزن، متوسط، انحراف)
+    f_steady = sum(w * _sf(thr, mu, sd) for w, mu, sd in steady)
+    f_spike = 0.3 * _sf(thr, 6.0, 1.0) * math.exp(-confirm_s / 1.2)  # نبضات عابرة متوسط مدتها 1.2 ثانية
+    return p, min(1.0, f_steady + f_spike)
+
+
 # ═════════════════════════ الواجهة ═════════════════════════
 st.markdown("""
 <div class='hero'>
@@ -250,7 +559,7 @@ st.markdown("""
 </div>""", unsafe_allow_html=True)
 
 tabs = st.tabs(["🎓 الملخص", "💡 الفكرة", "🏗️ المعمارية", "🧩 خريطة النظرية", "🔨 مختبر المزاد",
-                "🔥 لعبة السخان", "🔁 التعاون المتكرر", "⚖️ الشراكة", "🤖 محاكاة الوكلاء", "📝 الخاتمة"])
+                "🔥 لعبة السخان", "🔁 التعاون المتكرر", "⚖️ الشراكة", "🤖 محاكاة الوكلاء", "🔌 الماكيتات", "📝 الخاتمة"])
 
 # ───────── الملخص ─────────
 with tabs[0]:
@@ -640,8 +949,104 @@ with tabs[8]:
 """)
     warn("المحاكاة تبسّط الواقع (وكلاء مستقلون، تفتيش عشوائي، لا تأثير بين الجيران). هي أداة <b>استكشاف فرضيات</b> لا دليل إثبات؛ التحقق الحقيقي يتطلب تجربة ميدانية.")
 
-# ───────── الخاتمة ─────────
+# ───────── الماكيتات ─────────
 with tabs[9]:
+    st.subheader("9. الماكيتات الحيّة (Tinkercad-style) — من النظرية إلى النموذج الأولي")
+    st.markdown("""
+تحوّل هذه الماكيتات الفكرة من معادلات إلى **نموذج أولي يعمل**: لوحة Arduino مع حساسات ومخارج، تُحاكى لحظياً داخل المتصفح.
+كل ماكيت يطابق **آلية** في اللعبة: الكاشف يغيّر <b>احتمال الكشف p</b> و<b>تكلفة التفتيش c</b>، والكشك يجسّد <b>المزاد التنازلي</b>.
+""", unsafe_allow_html=True)
+    st.markdown("<div class='key'>🔒 لا تخزين سحابي: الماكيتات تعمل بالكامل في متصفحك، ولا يُرسل شيء لأي خادم. «الأثر» (Trace) يبقى في الذاكرة ويُنزَّل <b>محلياً</b> CSV عند طلبك.</div>", unsafe_allow_html=True)
+    mt = st.tabs(["① كاشف السخان + السبت", "② كشك لقطة (LCD)", "③ الأثر على اللعبة", "④ تطور التجربة", "⑤ انقله إلى Tinkercad"])
+
+    with mt[0]:
+        st.markdown("جرّب: وصّل **لابتوب** (مسموح) ثم **نبضة عابرة** — لن يُنذر بفضل نافذة التأكيد. ثم وصّل **سخان طبخ** وانتظر 3 ثوانٍ، ثم اضغط «سلّمتُ السخان».")
+        components.html(mockup_html(MOCKUP_A), height=880, scrolling=True)
+        key("نافذة التأكيد الزمني تحوّل النبضات العابرة (إنذارات كاذبة) إلى لا حدث؛ وهذا يرفع <b>مصداقية</b> الإنفاذ ويخفض احتكاك h.")
+
+    with mt[1]:
+        st.markdown("أنت تنافس مشترين افتراضيين على المخزون: السعر ينزل، ومن يضغط أولاً يثبّت السعر. غيّر α وn وراقب متوسط سعر البيع والربح.")
+        components.html(mockup_html(MOCKUP_B), height=830, scrolling=True)
+        key("إذا ضبطت α قرب (n−1)/n فالمشترون في وضع التوازن؛ ومع α=1 (صدق كامل) يتراجع ربح البائع، ومع α صغير يفوت المشترون الصفقات.")
+
+    with mt[2]:
+        st.markdown("**كيف يغيّر الماكيت قواعد اللعبة؟** الحساس يعطي $p$ (الكشف) و$f$ (الإنذار الكاذب)، والإنذار الكاذب يرفع الاحتكاك: $h_{\\text{eff}} = h_{\\text{سبت}} + H_f\\cdot f$.")
+        c = st.columns(4)
+        thr = c[0].slider("عتبة التيار (أمبير)", 0.5, 8.0, 2.5, 0.1, key="mk_thr")
+        conf = c[1].slider("نافذة التأكيد (ثانية)", 0.0, 6.0, 3.0, 0.5, key="mk_conf")
+        cs = c[2].slider("تكلفة الفحص الآلي c", 0.05, 2.0, 0.4, 0.05, key="mk_cs")
+        Hf = c[3].slider("كلفة الاتهام الخاطئ H_f", 0.0, 80.0, 30.0, 1.0, key="mk_hf")
+        pS, fS = sensor_pf(thr, conf)
+        thrs = np.linspace(0.5, 8.0, 60)
+        roc = pd.DataFrame({"الكشف p": [sensor_pf(t, conf)[0] for t in thrs],
+                            "الإنذار الكاذب f": [sensor_pf(t, conf)[1] for t in thrs]}, index=np.round(thrs, 2))
+        st.line_chart(roc)
+        st.caption("المحور الأفقي = عتبة التيار. العتبة المنخفضة تكشف أكثر لكن تُنذر خطأً أكثر (المفاضلة الكلاسيكية).")
+        D_, b_, F_, g_, m_ = 30.0, 6.0, 20.0, 2.0, 0.5
+        hS = 4.0 + Hf * fS
+        q_man = 2.0 / (0.7 * (D_ - 12.0))
+        q_sen = cs / (pS * (D_ - hS)) if D_ > hS and pS > 0 else float("nan")
+        kpis([("p (الكشف)", f"{pS:.2f}"), ("f (إنذار كاذب)", f"{fS:.3f}"),
+              ("إنذارات كاذبة/100 جهاز مسموح", f"{fS * 100:.1f}"),
+              ("h الفعلي", f"{hS:.1f}"), ("المخالفة q* يدوي", f"{q_man:.1%}"),
+              ("المخالفة q* بالكاشف", "—" if math.isnan(q_sen) else f"{min(q_sen, 1):.1%}")])
+        A_, B_ = inspection_game(b_, F_, max(pS, 0.01), cs, D_, hS, True, g_, m_)
+        eqs = nash_equilibria(A_, B_)
+        if eqs:
+            X, Y, ua, ub = eqs[0]
+            st.dataframe(pd.DataFrame([{**{r: f"{x:.1%}" for r, x in zip(["يطبخ", "تسليم طوعي", "يلتزم"], X)},
+                                        **{c_: f"{y:.1%}" for c_, y in zip(["تفتيش", "تجاهل"], Y)}}]),
+                         hide_index=True, use_container_width=True)
+        if not math.isnan(q_sen) and q_sen < q_man:
+            key(f"الكاشف خفّض المخالفة التوازنية من {q_man:.1%} إلى {min(q_sen, 1):.1%}: ما فعله الماكيت هو خفض c ورفع p دون تضخيم الغرامة.")
+        else:
+            warn("ضبط الكاشف الحالي لا يحسّن التوازن: إما الإنذارات الكاذبة مرتفعة (ارفع العتبة/النافذة) أو الكشف ضعيف.")
+
+    with mt[3]:
+        st.markdown("**تطور التجربة**: خمس نسخ متتالية، كل نسخة تغيّر معاملات اللعبة (تقديرات توضيحية قابلة للتعديل بالقياس الفعلي).")
+        Hf2 = st.slider("كلفة الاتهام الخاطئ H_f", 0.0, 80.0, 30.0, 1.0, key="ev_hf")
+        p1, f1 = sensor_pf(2.5, 0.0)
+        p2, f2 = sensor_pf(2.5, 3.0)
+        rows_ev = [
+            ("V0 يدوي", "جولات تفتيش بشرية", 2.0, 0.5, 12.0, 0.0),
+            ("V1 كاشف تيار", "Arduino + حساس + جرس (بلا تأكيد)", 0.6, p1, 12.0 + Hf2 * f1, f1),
+            ("V2 + تأكيد زمني", "نفس العتاد + نافذة 3 ثوانٍ", 0.6, p2, 12.0 + Hf2 * f2, f2),
+            ("V3 + سبت ذكي", "زر/حساس تسليم + LED أخضر", 0.6, p2, 4.0 + Hf2 * f2, f2),
+            ("V4 + لوحة شبكية", "ESP32 + لوحة متابعة (محلية)", 0.25, p2, 4.0 + Hf2 * f2, f2),
+        ]
+        out = []
+        for nm, comp, c_, p_, h_, f_ in rows_ev:
+            q_ = c_ / (p_ * (30.0 - h_)) if 30.0 > h_ and p_ > 0 else float("nan")
+            out.append({"النسخة": nm, "المكوّنات": comp, "c": c_, "p": round(p_, 2), "f": round(f_, 3),
+                        "h": round(h_, 1), "مخالفة التوازن q*": None if math.isnan(q_) else round(min(q_, 1.0), 3)})
+        dfe = pd.DataFrame(out)
+        st.dataframe(dfe, hide_index=True, use_container_width=True)
+        st.bar_chart(dfe.set_index("النسخة")["مخالفة التوازن q*"])
+        st.markdown("""
+**كيف تقرأ التطور؟**
+- **V1** يخفض c لكنه يرفع h بسبب الإنذارات الكاذبة — قد يكون أسوأ من اليدوي!
+- **V2** يعالج ذلك بنافذة التأكيد (إشارة أنظف).
+- **V3** يخفض الاحتكاك بمسار تسليم كريم.
+- **V4** يخفض تكلفة المتابعة، لكنه يضيف تعقيداً: قيّمه بتجربة ميدانية قبل اعتماده.
+
+**الأثر المتوقع على الأطراف:** السكان (أقل احتكاكاً وأعدل)، الإدارة (تفتيش أرخص)، السلامة (مخالفة أقل). **المخاطر:** الخصوصية (حساس تيار على غرفة السكن)، لذا يُقتصر القياس على «نمط الحمل» دون تسجيل هوية أو تتبع الأجهزة المسموحة، وتُعلَن السياسة للسكان.
+""")
+        warn("قيم c وh وأسعار المكونات تقديرية. القياس الفعلي لتيار الأجهزة وأعداد الإنذارات الكاذبة في غرفة تجريبية هو ما يجعل هذا الجدول دليلاً علمياً.")
+
+    with mt[4]:
+        st.markdown("نفس الماكيت الأول يمكن بناؤه في **Tinkercad Circuits** (كما في صورتك) وتشغيله هناك:")
+        st.dataframe(pd.DataFrame({
+            "المكوّن في Tinkercad": ["Arduino Uno R3", "Potentiometer (يحاكي حساس التيار)", "TMP36 Temperature Sensor",
+                                     "Pushbutton", "LED أخضر + مقاومة 220Ω", "LED أحمر + مقاومة 220Ω", "Piezo"],
+            "الدبوس": ["—", "A0", "A1", "D2 (INPUT_PULLUP، الطرف الآخر GND)", "D6", "D7", "D8 (الطرف الآخر GND)"],
+        }), hide_index=True, use_container_width=True)
+        st.markdown("الخطوات: Circuits ← Create ← ضع المكونات ← **Code ← Text** ← الصق الكود ← Start Simulation. حرّك المقاومة المتغيرة فوق العتبة 3 ثوانٍ ليُنذر، ثم اضغط الزر.")
+        st.code(ARDUINO_SKETCH, language="cpp")
+        st.download_button("⬇️ تنزيل ملف .ino", ARDUINO_SKETCH.encode("utf-8"), "heater_detector.ino", "text/plain")
+        warn("في الواقع لا يُوصَّل حساس تيار بجهد الشبكة (220 فولت) إلا بوحدات معتمدة وتحت إشراف مختص كهرباء. الماكيت هنا تعليمي بجهد منخفض فقط.")
+
+# ───────── الخاتمة ─────────
+with tabs[10]:
     st.subheader("9. النتائج والتوصيات والقيود")
     st.markdown("""
 **النتائج الرئيسية**
