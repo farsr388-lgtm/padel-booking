@@ -6,8 +6,8 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 # ==============================================================================
-# سكن جامعة 3 — الإصدار v20.0 (الجولة الذكية + عناصر المشروع + محاكيات Tinkercad)
-# 3D Designs (Place/View/Move) • Circuits (Arduino/Breadboard/NMOS 9V) • Codeblocks
+# سكن جامعة 3 — الإصدار v21.0 (الجولة + التنسيق والاستمرارية + المحاكيات + التقارير)
+# لوحة 4 أعمدة (Trello) • مواعيد وتصدير .ics لتقويم أبل • واتساب • محاكاة 14 يوماً
 # ==============================================================================
 
 
@@ -38,7 +38,7 @@ ROLE_PINS = _role_pins()
 RBAC_ON = bool(ROLE_PINS)
 
 st.set_page_config(
-    page_title="سكن جامعة 3 | الجولة الذكية والمحاكيات v20.0",
+    page_title="سكن جامعة 3 | الجولة والتنسيق والمحاكيات v21.0",
     page_icon="🏢",
     layout="wide",
     initial_sidebar_state="collapsed",
@@ -65,7 +65,7 @@ iframe {
     display: block !important;
 }
 div[data-testid="stExpander"] {
-    max-width: 480px;
+    max-width: 500px;
     margin: 4px auto 0 auto;
     background: #0f172a;
     border: 1px solid rgba(56, 189, 248, 0.3);
@@ -153,7 +153,7 @@ HTML_APP = r"""<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>سكن جامعة 3 | الجولة الذكية والمحاكيات v20.0</title>
+  <title>سكن جامعة 3 | الجولة والتنسيق والمحاكيات v21.0</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -169,7 +169,7 @@ HTML_APP = r"""<!DOCTYPE html>
       overflow-x: hidden;
     }
     button:active { transform: scale(0.96); }
-    input[type="range"] { accent-color: #38bdf8; cursor: pointer; }
+    input[type="range"] { accent-color: #10b981; cursor: pointer; }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
@@ -206,10 +206,10 @@ HTML_APP = r"""<!DOCTYPE html>
     }
   </style>
 </head>
-<body class="max-w-[500px] mx-auto px-2.5 pt-2 pb-16">
+<body class="max-w-[520px] mx-auto px-2.5 pt-2 pb-16">
 
   <!-- ===================================================================== -->
-  <!-- 1. شاشة الفحص الميداني المتراصة في متناول الإبهام (كما هي في v19.0)   -->
+  <!-- 1. شاشة الفحص الميداني المتراصة في متناول الإبهام                     -->
   <!-- ===================================================================== -->
   <div id="inspector-screen" class="space-y-1.5">
 
@@ -249,11 +249,45 @@ HTML_APP = r"""<!DOCTYPE html>
   </div>
 
   <!-- ===================================================================== -->
-  <!-- 2. شاشة المحاكيات الجديدة (3D Designs • Circuits • Codeblocks)        -->
+  <!-- 2. شاشة التنسيق والاستمرارية (لوحة 4 أعمدة • مواعيد .ics • واتساب • محاكاة) -->
+  <!-- ===================================================================== -->
+  <div id="coord-screen" class="hidden space-y-2">
+
+    <div class="bg-[#0d1424] border border-teal-400/35 rounded-2xl p-2 space-y-1.5">
+      <div class="flex justify-between items-center gap-2 px-0.5">
+        <span class="text-xs font-black text-teal-300">📋 مركز التنسيق والاستمرارية</span>
+        <span id="coord-kpi-pill" class="text-[10px] font-black px-2 py-0.5 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-200">
+          انتظار: 0 • جاري: 0/3
+        </span>
+      </div>
+      <div class="grid grid-cols-4 gap-1">
+        <button onclick="openCoordTab('board')" id="ctab-board" class="py-2 rounded-xl bg-teal-500 text-slate-950 font-black text-[11px]">
+          📌 اللوحة
+        </button>
+        <button onclick="openCoordTab('schedule')" id="ctab-schedule" class="py-2 rounded-xl bg-slate-800 text-slate-300 font-black text-[11px]">
+          📅 المواعيد
+        </button>
+        <button onclick="openCoordTab('comms')" id="ctab-comms" class="py-2 rounded-xl bg-slate-800 text-slate-300 font-black text-[11px]">
+          💬 التواصل
+        </button>
+        <button onclick="openCoordTab('sim')" id="ctab-sim" class="py-2 rounded-xl bg-slate-800 text-slate-300 font-black text-[11px]">
+          📈 المحاكاة
+        </button>
+      </div>
+    </div>
+
+    <div id="coord-panel-board" class="space-y-2"></div>
+    <div id="coord-panel-schedule" class="hidden space-y-2"></div>
+    <div id="coord-panel-comms" class="hidden space-y-2"></div>
+    <div id="coord-panel-sim" class="hidden space-y-2"></div>
+
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 3. شاشة المحاكيات (3D Designs • Circuits • Codeblocks)                -->
   <!-- ===================================================================== -->
   <div id="simulators-screen" class="hidden space-y-2">
 
-    <!-- شريط التبديل العلوي بأسلوب Tinkercad -->
     <div class="bg-[#0d1424] border border-sky-400/30 rounded-2xl p-2 space-y-1.5">
       <div class="flex justify-between items-center gap-2 px-0.5">
         <span class="text-xs font-black text-sky-300">🧪 مختبر المحاكيات</span>
@@ -276,19 +310,14 @@ HTML_APP = r"""<!DOCTYPE html>
       </div>
     </div>
 
-    <!-- المحاكي الأول: 3D Designs (Place It / View It / Move It) -->
     <div id="sim-panel-3d" class="space-y-2"></div>
-
-    <!-- المحاكي الثاني: Circuits (Arduino + Breadboard + NMOS 9V) -->
     <div id="sim-panel-circuits" class="hidden space-y-2"></div>
-
-    <!-- المحاكي الثالث: Codeblocks (الكتل البرمجية للقواعد الذكية) -->
     <div id="sim-panel-codeblocks" class="hidden space-y-2"></div>
 
   </div>
 
   <!-- ===================================================================== -->
-  <!-- 3. شاشة التقارير ومصفوفة ربط عناصر المشروع التسعة                     -->
+  <!-- 4. شاشة التقارير ومصفوفة ربط عناصر المشروع التسعة                     -->
   <!-- ===================================================================== -->
   <div id="reports-screen" class="hidden space-y-2">
     <div class="grid grid-cols-3 gap-1">
@@ -328,7 +357,7 @@ HTML_APP = r"""<!DOCTYPE html>
   </div>
 
   <!-- ===================================================================== -->
-  <!-- 4. شاشة الساكن (تفتح تلقائياً عند دخول الرابط ?room=XXX)              -->
+  <!-- 5. شاشة الساكن (تفتح تلقائياً عند دخول الرابط ?room=XXX)              -->
   <!-- ===================================================================== -->
   <div id="resident-screen" class="hidden space-y-2.5"></div>
 
@@ -336,17 +365,20 @@ HTML_APP = r"""<!DOCTYPE html>
   <div id="toast-msg" class="fixed top-2.5 left-1/2 -translate-x-1/2 z-50 pointer-events-none"></div>
 
   <!-- ===================================================================== -->
-  <!-- شريط التنقل السفلي الثابت للإبهام (3 أزرار متناسقة)                   -->
+  <!-- شريط التنقل السفلي الثابت للإبهام (4 أزرار متناسقة)                   -->
   <!-- ===================================================================== -->
   <nav class="fixed bottom-0 left-0 right-0 z-40 bg-[#090e1a]/95 backdrop-blur border-t border-white/15">
-    <div class="max-w-[500px] mx-auto grid grid-cols-3 gap-1.5 p-1.5">
-      <button onclick="openMainTab('inspector')" id="bnav-inspector" class="py-2.5 rounded-2xl bg-emerald-500 text-slate-950 font-black text-xs">
+    <div class="max-w-[520px] mx-auto grid grid-cols-4 gap-1 p-1.5">
+      <button onclick="openMainTab('inspector')" id="bnav-inspector" class="py-2.5 rounded-2xl bg-emerald-500 text-slate-950 font-black text-[11px]">
         🧭 الجولة
       </button>
-      <button onclick="openMainTab('simulators')" id="bnav-simulators" class="py-2.5 rounded-2xl bg-slate-900 text-slate-300 font-black text-xs">
+      <button onclick="openMainTab('coord')" id="bnav-coord" class="py-2.5 rounded-2xl bg-slate-900 text-slate-300 font-black text-[11px]">
+        📋 التنسيق
+      </button>
+      <button onclick="openMainTab('simulators')" id="bnav-simulators" class="py-2.5 rounded-2xl bg-slate-900 text-slate-300 font-black text-[11px]">
         🧪 المحاكيات
       </button>
-      <button onclick="openMainTab('reports')" id="bnav-reports" class="py-2.5 rounded-2xl bg-slate-900 text-slate-300 font-black text-xs">
+      <button onclick="openMainTab('reports')" id="bnav-reports" class="py-2.5 rounded-2xl bg-slate-900 text-slate-300 font-black text-[11px]">
         📲 التقارير
       </button>
     </div>
@@ -368,9 +400,88 @@ HTML_APP = r"""<!DOCTYPE html>
       el: { label: "كهرباء", emoji: "⚡", urdu: "بجلی / ساکٹ ٹھیک کرنا ہے", prefix: "EL" }
     };
 
+    const COORD_COLS = [
+      { id: "todo", lbl: "مطلوب", badge: "bg-slate-700 text-slate-200" },
+      { id: "doing", lbl: "جاري (حد 3)", badge: "bg-sky-500/25 text-sky-200" },
+      { id: "waiting", lbl: "بانتظار طرف", badge: "bg-amber-500/25 text-amber-200" },
+      { id: "done", lbl: "تم الإغلاق", badge: "bg-emerald-500/25 text-emerald-200" }
+    ];
+
     const INIT_ROOM = "__ROOM__";
     const INIT_ACTION = "__ACTION__";
-    const STORE_KEY = "sakan_u3_tinker_v20";
+    const STORE_KEY = "sakan_u3_coord_v21";
+
+    function defaultCoordData() {
+      const now = Date.now();
+      return {
+        subTab: "board",
+        filterCol: "all",
+        tasks: [
+          {
+            id: "t-starter-1",
+            title: "مراجعة الغرف المقفلة بنهاية الجولة",
+            room: "",
+            column: "todo",
+            owner: "فارس العصيمي",
+            dueLabel: "اليوم 4:30 م",
+            urgent: false,
+            updatedTs: now
+          },
+          {
+            id: "t-starter-2",
+            title: "تأكيد إصلاح التكييف والسباكة المتأخرة",
+            room: "",
+            column: "waiting",
+            owner: "المشغّل (الفني)",
+            dueLabel: "بكرة 10:00 ص",
+            urgent: true,
+            updatedTs: now - 1000 * 60 * 60 * 5
+          },
+          {
+            id: "t-starter-3",
+            title: "رفع ملخص الجولة لأستاذ باسم",
+            room: "",
+            column: "doing",
+            owner: "أ. باسم السلمي",
+            dueLabel: "اليوم 5:15 م",
+            urgent: false,
+            updatedTs: now - 1000 * 60 * 60
+          }
+        ],
+        dailyChecks: [
+          { id: "d1", text: "مرور 5 دقائق على عمود «بانتظار طرف آخر»", done: false },
+          { id: "d2", text: "إرسال تحديث استباقي لأي طلب متأخر قبل السؤال", done: false },
+          { id: "d3", text: "تسجيل أي طلب شفهي أو واتساب كبطاقة في «مطلوب»", done: false },
+          { id: "d4", text: "عدم نقل أي بطاقة إلى «تم الإغلاق» إلا بعد التأكيد", done: false }
+        ],
+        weeklyChecks: [
+          { id: "w1", text: "فرز المهام العالقة أكثر من 3 أيام", done: false },
+          { id: "w2", text: "اختيار أهم 3 أولويات فقط للأسبوع القادم", done: false },
+          { id: "w3", text: "تحديث المواعيد والتذكيرات المتكررة في تقويم أبل", done: false }
+        ],
+        events: [
+          { id: "ev1", title: "إغلاق التنسيق والمتابعة اليومي (5 د)", time: "17:00", repeat: "daily" },
+          { id: "ev2", title: "المراجعة الأسبوعية وتحديد أهم 3 أولويات (15 د)", time: "16:45", repeat: "weekly" },
+          { id: "ev3", title: "دورة فحص سكن جامعة 3", time: "09:00", repeat: "every5d" }
+        ],
+        comms: {
+          mode: "confirm", // confirm | proactive
+          what: "فحص وإصلاح التكييف في غرفة 304",
+          who: "المشغّل (الفني)",
+          when: "بكرة 10:00 ص",
+          reason: "بانتظار توفر القطعة من المورد"
+        },
+        simCfg: {
+          dailyLoad: 5,
+          days: 14,
+          useBoard: true,
+          useDaily5pm: true,
+          useProactiveWA: true,
+          useWeeklyReview: true,
+          stressSpike: true
+        }
+      };
+    }
 
     function createDefaultData() {
       const rooms = {};
@@ -401,6 +512,7 @@ HTML_APP = r"""<!DOCTYPE html>
           hide5Days: true,
           supplyToOp: true
         },
+        coord: defaultCoordData(),
         rooms
       };
     }
@@ -409,24 +521,33 @@ HTML_APP = r"""<!DOCTYPE html>
     let undoSnapshot = null;
     let navTimer = null;
 
-    // حالة مختبر المحاكيات (3D Designs + Circuits + Codeblocks)
     let sim = {
       tab: "3d",
       viewName: "iso",
       rx: 34,
       ry: -14,
       scale: 0.96,
-      tool3d: "view", // view | clean | heater | ac | pl | supply | locked
-      circuitModel: "nmos", // nmos | sensor | floorleds
-      loadType: "ac",       // ac | pl | heater
+      tool3d: "view",
+      circuitModel: "nmos",
+      loadType: "ac",
       gateV: 0.0,
       lastTrace: []
     };
+
+    function esc(s) {
+      return String(s == null ? "" : s)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
 
     function loadApp() {
       try {
         const raw =
           localStorage.getItem(STORE_KEY) ||
+          localStorage.getItem("sakan_u3_tinker_v20") ||
           localStorage.getItem("sakan_u3_pm9_v19") ||
           localStorage.getItem("sakan_u3_smartnav_v18_3");
         if (raw) {
@@ -442,6 +563,19 @@ HTML_APP = r"""<!DOCTYPE html>
                 hide5Days: true,
                 supplyToOp: true
               };
+            }
+            if (!parsed.coord) {
+              parsed.coord = defaultCoordData();
+            } else {
+              const def = defaultCoordData();
+              if (!Array.isArray(parsed.coord.tasks)) parsed.coord.tasks = def.tasks;
+              if (!Array.isArray(parsed.coord.dailyChecks)) parsed.coord.dailyChecks = def.dailyChecks;
+              if (!Array.isArray(parsed.coord.weeklyChecks)) parsed.coord.weeklyChecks = def.weeklyChecks;
+              if (!Array.isArray(parsed.coord.events)) parsed.coord.events = def.events;
+              if (!parsed.coord.comms) parsed.coord.comms = def.comms;
+              if (!parsed.coord.simCfg) parsed.coord.simCfg = def.simCfg;
+              if (!parsed.coord.subTab) parsed.coord.subTab = "board";
+              if (!parsed.coord.filterCol) parsed.coord.filterCol = "all";
             }
             Object.values(parsed.rooms).forEach(r => {
               if (typeof r.warnings !== "number") r.warnings = r.status === "violation" ? 2 : 0;
@@ -462,8 +596,8 @@ HTML_APP = r"""<!DOCTYPE html>
 
     function toast(text) {
       const el = document.getElementById("toast-msg");
-      el.innerHTML = `<div class="bg-slate-900/95 border border-emerald-400 text-emerald-200 px-3.5 py-1.5 rounded-full text-xs font-black shadow-2xl whitespace-nowrap">${text}</div>`;
-      setTimeout(() => { if (el) el.innerHTML = ""; }, 1850);
+      el.innerHTML = `<div class="bg-slate-900/95 border border-emerald-400 text-emerald-200 px-3.5 py-1.5 rounded-full text-xs font-black shadow-2xl whitespace-nowrap">${esc(text)}</div>`;
+      setTimeout(() => { if (el) el.innerHTML = ""; }, 1900);
     }
 
     function isHidden5Days(rm) {
@@ -569,7 +703,7 @@ HTML_APP = r"""<!DOCTYPE html>
         toast(rm.supplyNeed ? `📦 طُلب تزويد/قطع غيار لغرفة ${recordedCode}` : `✅ أُغلق طلب التزويد لغرفة ${recordedCode}`);
       } else if (action === "warn_or_violate") {
         if (app.rules.justiceShield && rm.fault) {
-          toast(`🛡️ درع العدالة: لا مخالفة لوجود عطل مفتوح`);
+          toast("🛡️ درع العدالة: لا مخالفة لوجود عطل مفتوح");
           return;
         }
         if (!app.rules.graduatedWarn || rm.warnings >= 1) {
@@ -618,9 +752,7 @@ HTML_APP = r"""<!DOCTYPE html>
       undoSnapshot = JSON.stringify(app);
       document.getElementById("btn-undo").classList.remove("hidden");
       rm.warnings = 0;
-      if (rm.status === "warning" || rm.status === "violation") {
-        rm.status = "clean";
-      }
+      if (rm.status === "warning" || rm.status === "violation") rm.status = "clean";
       saveApp();
       renderInspector(false);
       toast(`🧹 تم تصفير سجل إنذارات غرفة ${code}`);
@@ -662,37 +794,42 @@ HTML_APP = r"""<!DOCTYPE html>
     }
 
     function openMainTab(tab) {
-      const insp = document.getElementById("inspector-screen");
-      const sims = document.getElementById("simulators-screen");
-      const reps = document.getElementById("reports-screen");
-      const b1 = document.getElementById("bnav-inspector");
-      const b2 = document.getElementById("bnav-simulators");
-      const b3 = document.getElementById("bnav-reports");
+      const screens = {
+        inspector: document.getElementById("inspector-screen"),
+        coord: document.getElementById("coord-screen"),
+        simulators: document.getElementById("simulators-screen"),
+        reports: document.getElementById("reports-screen")
+      };
+      const btns = {
+        inspector: document.getElementById("bnav-inspector"),
+        coord: document.getElementById("bnav-coord"),
+        simulators: document.getElementById("bnav-simulators"),
+        reports: document.getElementById("bnav-reports")
+      };
 
-      insp.classList.add("hidden");
-      sims.classList.add("hidden");
-      reps.classList.add("hidden");
-      b1.className = "py-2.5 rounded-2xl bg-slate-900 text-slate-300 font-black text-xs";
-      b2.className = "py-2.5 rounded-2xl bg-slate-900 text-slate-300 font-black text-xs";
-      b3.className = "py-2.5 rounded-2xl bg-slate-900 text-slate-300 font-black text-xs";
+      Object.keys(screens).forEach(k => {
+        screens[k].classList.add("hidden");
+        btns[k].className = "py-2.5 rounded-2xl bg-slate-900 text-slate-300 font-black text-[11px]";
+      });
 
-      if (tab === "inspector") {
-        insp.classList.remove("hidden");
-        b1.className = "py-2.5 rounded-2xl bg-emerald-500 text-slate-950 font-black text-xs";
-        renderInspector(false);
+      screens[tab].classList.remove("hidden");
+      if (tab === "coord") {
+        btns[tab].className = "py-2.5 rounded-2xl bg-teal-500 text-slate-950 font-black text-[11px]";
+        renderCoord();
       } else if (tab === "simulators") {
-        sims.classList.remove("hidden");
-        b2.className = "py-2.5 rounded-2xl bg-sky-500 text-slate-950 font-black text-xs";
+        btns[tab].className = "py-2.5 rounded-2xl bg-sky-500 text-slate-950 font-black text-[11px]";
         renderSimulators();
-      } else {
-        reps.classList.remove("hidden");
-        b3.className = "py-2.5 rounded-2xl bg-emerald-500 text-slate-950 font-black text-xs";
+      } else if (tab === "reports") {
+        btns[tab].className = "py-2.5 rounded-2xl bg-emerald-500 text-slate-950 font-black text-[11px]";
         renderReports();
+      } else {
+        btns[tab].className = "py-2.5 rounded-2xl bg-emerald-500 text-slate-950 font-black text-[11px]";
+        renderInspector(false);
       }
     }
 
     // =========================================================================
-    // 1. عرض شاشة الفحص الميداني (v19.0)
+    // 1. عرض شاشة الفحص الميداني
     // =========================================================================
     function renderInspector(justRecorded = false) {
       const allRooms = Object.values(app.rooms);
@@ -823,9 +960,7 @@ HTML_APP = r"""<!DOCTYPE html>
       const warnBtnClass = isRepeat
         ? "col-span-4 py-3.5 rounded-2xl bg-rose-500/25 border border-rose-400 text-rose-200 font-black text-xs"
         : "col-span-4 py-3.5 rounded-2xl bg-orange-500/25 border border-orange-400 text-orange-200 font-black text-xs";
-      const warnBtnLabel = isRepeat
-        ? `🚨 مخالفة تكرار ➔`
-        : `⚠️ إنذار (1) ➔`;
+      const warnBtnLabel = isRepeat ? "🚨 مخالفة تكرار ➔" : "⚠️ إنذار (1) ➔";
 
       document.getElementById("thumb-controls").innerHTML = `
         <div class="grid grid-cols-5 gap-1">
@@ -868,7 +1003,733 @@ HTML_APP = r"""<!DOCTYPE html>
     }
 
     // =========================================================================
-    // 2. مختبر المحاكيات (Tinkercad Style: 3D Designs + Circuits + Codeblocks)
+    // 2. مركز التنسيق والاستمرارية (لوحة 4 أعمدة + مواعيد .ics + واتساب + محاكاة 14 يوم)
+    // =========================================================================
+    function openCoordTab(t) {
+      app.coord.subTab = t;
+      saveApp();
+      renderCoord();
+    }
+
+    function renderCoord() {
+      const c = app.coord;
+      const waitCount = c.tasks.filter(t => t.column === "waiting").length;
+      const doingCount = c.tasks.filter(t => t.column === "doing").length;
+      const kpiPill = document.getElementById("coord-kpi-pill");
+      if (kpiPill) {
+        kpiPill.textContent = `انتظار: ${waitCount} • جاري: ${doingCount}/3`;
+        kpiPill.className = doingCount > 3
+          ? "text-[10px] font-black px-2 py-0.5 rounded-lg bg-rose-500/25 border border-rose-400 text-rose-200"
+          : "text-[10px] font-black px-2 py-0.5 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-200";
+      }
+
+      ["board", "schedule", "comms", "sim"].forEach(k => {
+        const b = document.getElementById(`ctab-${k}`);
+        const p = document.getElementById(`coord-panel-${k}`);
+        if (k === c.subTab) {
+          b.className = "py-2 rounded-xl bg-teal-500 text-slate-950 font-black text-[11px]";
+          p.classList.remove("hidden");
+        } else {
+          b.className = "py-2 rounded-xl bg-slate-800 text-slate-300 font-black text-[11px]";
+          p.classList.add("hidden");
+        }
+      });
+
+      if (c.subTab === "board") renderCoordBoard();
+      else if (c.subTab === "schedule") renderCoordSchedule();
+      else if (c.subTab === "comms") renderCoordComms();
+      else renderCoordSim();
+    }
+
+    // ---------- 2A. لوحة Trello (4 أعمدة) ----------
+    function addCoordTask() {
+      const titleEl = document.getElementById("ct-title");
+      const ownerEl = document.getElementById("ct-owner");
+      const dueEl = document.getElementById("ct-due");
+      const colEl = document.getElementById("ct-col");
+      const title = (titleEl?.value || "").trim();
+      if (!title) {
+        toast("اكتب عنوان المهمة أولاً");
+        return;
+      }
+      const col = colEl?.value || "todo";
+      app.coord.tasks.unshift({
+        id: "t-" + Date.now() + "-" + Math.floor(Math.random() * 999),
+        title,
+        room: "",
+        column: col,
+        owner: (ownerEl?.value || "فارس العصيمي").trim(),
+        dueLabel: (dueEl?.value || "اليوم 5:00 م").trim(),
+        urgent: false,
+        updatedTs: Date.now()
+      });
+      saveApp();
+      renderCoord();
+      toast("📌 تمت إضافة البطاقة إلى اللوحة");
+    }
+
+    function moveCoordTask(taskId, targetCol) {
+      const t = app.coord.tasks.find(x => x.id === taskId);
+      if (!t) return;
+      if (targetCol === "doing" && t.column !== "doing") {
+        const currentDoing = app.coord.tasks.filter(x => x.column === "doing").length;
+        if (currentDoing >= 3) {
+          toast("⚠️ تنبيه: لديك 3 مهام جارية بالفعل (ركّز قبل ما تزيد)");
+        }
+      }
+      t.column = targetCol;
+      t.updatedTs = Date.now();
+      saveApp();
+      renderCoord();
+    }
+
+    function deleteCoordTask(taskId) {
+      app.coord.tasks = app.coord.tasks.filter(x => x.id !== taskId);
+      saveApp();
+      renderCoord();
+      toast("🗑️ حُذفت البطاقة");
+    }
+
+    function setBoardFilter(col) {
+      app.coord.filterCol = col;
+      saveApp();
+      renderCoordBoard();
+    }
+
+    function syncHousingToBoard() {
+      const existingRooms = new Set(app.coord.tasks.filter(t => t.column !== "done" && t.room).map(t => `${t.room}:${t.kind || ""}`));
+      let added = 0;
+      Object.values(app.rooms).forEach(r => {
+        if (r.fault && !existingRooms.has(`${r.code}:fault`)) {
+          const fm = FAULT_META[r.fault.type];
+          const hrs = Math.round((Date.now() - r.fault.createdTs) / 3600000);
+          app.coord.tasks.unshift({
+            id: "sync-f-" + r.code + "-" + Date.now() + "-" + added,
+            title: `${fm.emoji} ${fm.label} — غرفة ${r.code}`,
+            room: r.code,
+            kind: "fault",
+            column: "waiting",
+            owner: "المشغّل (الفني)",
+            dueLabel: hrs > 48 ? "عاجل (+48س)" : "خلال 48س",
+            urgent: hrs > 48,
+            updatedTs: Date.now()
+          });
+          added += 1;
+        }
+        if (r.supplyNeed && !existingRooms.has(`${r.code}:supply`)) {
+          app.coord.tasks.unshift({
+            id: "sync-s-" + r.code + "-" + Date.now() + "-" + added,
+            title: `📦 تزويد / قطع غيار — غرفة ${r.code}`,
+            room: r.code,
+            kind: "supply",
+            column: "waiting",
+            owner: "المورد / المشتريات",
+            dueLabel: "بكرة 12:00 م",
+            urgent: false,
+            updatedTs: Date.now()
+          });
+          added += 1;
+        }
+        if (r.status === "heater" && !existingRooms.has(`${r.code}:heater`)) {
+          app.coord.tasks.unshift({
+            id: "sync-h-" + r.code + "-" + Date.now() + "-" + added,
+            title: `🍳 متابعة تسليم السخان بالسبت — غرفة ${r.code}`,
+            room: r.code,
+            kind: "heater",
+            column: "todo",
+            owner: "ساكن غرفة " + r.code,
+            dueLabel: "اليوم 5:00 م",
+            urgent: false,
+            updatedTs: Date.now()
+          });
+          added += 1;
+        }
+      });
+      saveApp();
+      renderCoord();
+      toast(added > 0 ? `⚡ تمت مزامنة ${added} مهمة جديدة من السكن` : "✅ اللوحة محدّثة ولا توجد مهام ناقصة");
+    }
+
+    function sendProactiveForTask(taskId) {
+      const t = app.coord.tasks.find(x => x.id === taskId);
+      if (!t) return;
+      app.coord.comms = {
+        mode: "proactive",
+        what: t.title,
+        who: t.owner,
+        when: "بكرة 10:00 ص",
+        reason: `ما زالت في عمود «${t.column === "waiting" ? "بانتظار طرف آخر" : "قيد التنفيذ"}»`
+      };
+      app.coord.subTab = "comms";
+      saveApp();
+      renderCoord();
+    }
+
+    function renderCoordBoard() {
+      const panel = document.getElementById("coord-panel-board");
+      const c = app.coord;
+      const doingCount = c.tasks.filter(t => t.column === "doing").length;
+      const colsToShow = c.filterCol === "all" ? COORD_COLS : COORD_COLS.filter(x => x.id === c.filterCol);
+
+      panel.innerHTML = `
+        <!-- إضافة بطاقة جديدة + مزامنة السكن -->
+        <div class="bg-[#0d1424] border border-white/10 rounded-2xl p-2.5 space-y-1.5">
+          <div class="flex justify-between items-center gap-2">
+            <span class="text-[11px] font-black text-teal-300">➕ إضافة مهمة سريعة (قاعدة 3 عناصر)</span>
+            <button onclick="syncHousingToBoard()" class="px-2 py-1 rounded-lg bg-sky-500/20 border border-sky-400 text-sky-200 font-black text-[10px]">
+              ⚡ اسحب من السكن
+            </button>
+          </div>
+          <input id="ct-title" type="text" placeholder="المطلوب (مثال: تأكيد موعد المورد أو تسليم اختبار)..."
+                 class="w-full bg-[#070b14] border border-white/15 rounded-xl px-2.5 py-2 text-xs font-bold text-white placeholder-slate-400" />
+          <div class="grid grid-cols-3 gap-1">
+            <input id="ct-owner" type="text" value="المشغّل (الفني)" placeholder="المسؤول"
+                   class="bg-[#070b14] border border-white/15 rounded-xl px-2 py-1.5 text-[11px] font-bold text-white" />
+            <input id="ct-due" type="text" value="بكرة 10:00 ص" placeholder="الموعد"
+                   class="bg-[#070b14] border border-white/15 rounded-xl px-2 py-1.5 text-[11px] font-bold text-white" />
+            <select id="ct-col" class="bg-[#070b14] border border-white/15 rounded-xl px-1.5 py-1.5 text-[11px] font-bold text-white">
+              <option value="todo">مطلوب</option>
+              <option value="doing">جاري</option>
+              <option value="waiting">بانتظار طرف</option>
+            </select>
+          </div>
+          <button onclick="addCoordTask()" class="w-full py-2 rounded-xl bg-teal-500 text-slate-950 font-black text-xs">
+            📌 أضف للوحة
+          </button>
+        </div>
+
+        ${doingCount > 3 ? `
+          <div class="bg-rose-500/15 border border-rose-400/50 rounded-xl px-3 py-1.5 text-[11px] font-black text-rose-200">
+            ⚠️ عندك ${doingCount} مهام جارية الآن (أكثر من حد 3 مهام) — انقل إحداها إلى «بانتظار طرف» أو أغلقها أولاً.
+          </div>
+        ` : ""}
+
+        <!-- فلاتر الأعمدة -->
+        <div class="flex gap-1 overflow-x-auto no-scrollbar">
+          <button onclick="setBoardFilter('all')" class="px-2.5 py-1 rounded-xl text-[10px] font-black border shrink-0 ${c.filterCol === "all" ? "bg-white text-slate-950 border-white" : "bg-[#0d1424] text-slate-300 border-white/15"}">الكل (${c.tasks.length})</button>
+          ${COORD_COLS.map(col => {
+            const cnt = c.tasks.filter(t => t.column === col.id).length;
+            return `<button onclick="setBoardFilter('${col.id}')" class="px-2.5 py-1 rounded-xl text-[10px] font-black border shrink-0 ${c.filterCol === col.id ? "bg-teal-500 text-slate-950 border-teal-300" : "bg-[#0d1424] text-slate-300 border-white/15"}">${col.lbl} (${cnt})</button>`;
+          }).join("")}
+        </div>
+
+        <!-- عرض الأعمدة الأربعة -->
+        <div class="space-y-2">
+          ${colsToShow.map(col => {
+            const items = c.tasks.filter(t => t.column === col.id);
+            const highlight = col.id === "waiting" ? "border-amber-400/45" : (col.id === "doing" ? "border-sky-400/35" : "border-white/10");
+            return `
+              <div class="bg-[#0d1424] border ${highlight} rounded-2xl p-2 space-y-1.5">
+                <div class="flex justify-between items-center px-1">
+                  <span class="text-xs font-black text-white">${col.lbl}</span>
+                  <span class="text-[10px] font-black px-2 py-0.5 rounded-lg ${col.badge}">${items.length}</span>
+                </div>
+                ${items.length ? items.map(t => `
+                  <div class="bg-[#070b14] border ${t.urgent ? "border-rose-400/60" : "border-white/10"} rounded-xl p-2 space-y-1.5">
+                    <div class="flex justify-between items-start gap-2">
+                      <div class="text-xs font-black text-slate-100 leading-snug">${esc(t.title)}</div>
+                      <button onclick="deleteCoordTask('${esc(t.id)}')" class="text-[10px] text-slate-500 shrink-0">✕</button>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5 text-[10px] text-slate-300 font-bold">
+                      <span class="bg-slate-800 px-1.5 py-0.5 rounded">👤 ${esc(t.owner)}</span>
+                      <span class="bg-slate-800 px-1.5 py-0.5 rounded">⏰ ${esc(t.dueLabel)}</span>
+                    </div>
+                    <div class="grid grid-cols-4 gap-1 pt-0.5">
+                      ${COORD_COLS.filter(target => target.id !== col.id).map(target => {
+                        const shortLbl = target.id === "todo" ? "مطلوب" : (target.id === "doing" ? "جاري" : (target.id === "waiting" ? "انتظار" : "تم ✅"));
+                        return `<button onclick="moveCoordTask('${esc(t.id)}','${target.id}')" class="py-1 rounded-lg bg-slate-800/90 border border-white/10 text-[9px] font-black text-slate-200">${shortLbl}</button>`;
+                      }).join("")}
+                      <button onclick="sendProactiveForTask('${esc(t.id)}')" class="py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-[9px] font-black text-emerald-200">💬 تحديث</button>
+                    </div>
+                  </div>
+                `).join("") : `<div class="text-[10px] text-slate-500 text-center py-2">لا توجد بطاقات هنا</div>`}
+              </div>
+            `;
+          }).join("")}
+        </div>
+      `;
+    }
+
+    // ---------- 2B. المواعيد والروتين + تصدير .ics لتقويم أبل ----------
+    function toggleRoutineCheck(group, id) {
+      const list = group === "daily" ? app.coord.dailyChecks : app.coord.weeklyChecks;
+      const item = list.find(x => x.id === id);
+      if (!item) return;
+      item.done = !item.done;
+      saveApp();
+      renderCoordSchedule();
+    }
+
+    function resetRoutineChecks(group) {
+      const list = group === "daily" ? app.coord.dailyChecks : app.coord.weeklyChecks;
+      list.forEach(x => { x.done = false; });
+      saveApp();
+      renderCoordSchedule();
+      toast("🔄 تم تجديد القائمة");
+    }
+
+    function addCoordEvent() {
+      const title = (document.getElementById("ev-title")?.value || "").trim();
+      const timeVal = document.getElementById("ev-time")?.value || "17:00";
+      const repeat = document.getElementById("ev-repeat")?.value || "daily";
+      if (!title) { toast("اكتب عنوان الموعد"); return; }
+      app.coord.events.push({ id: "ev-" + Date.now(), title, time: timeVal, repeat });
+      saveApp();
+      renderCoordSchedule();
+      toast("📅 أُضيف الموعد (جاهز للتصدير لتقويم أبل)");
+    }
+
+    function deleteCoordEvent(id) {
+      app.coord.events = app.coord.events.filter(x => x.id !== id);
+      saveApp();
+      renderCoordSchedule();
+    }
+
+    function pad2(n) { return String(n).padStart(2, "0"); }
+
+    function exportAppleCalendarICS() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = pad2(now.getMonth() + 1);
+      const d = pad2(now.getDate());
+      const stamp = `${y}${m}${d}T${pad2(now.getHours())}${pad2(now.getMinutes())}00`;
+      const lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//Faris Al-Osaimi//Coordination v21//AR",
+        "CALSCALE:GREGORIAN"
+      ];
+      app.coord.events.forEach(ev => {
+        const parts = (ev.time || "17:00").split(":");
+        const hh = pad2(parseInt(parts[0], 10) || 17);
+        const mm = pad2(parseInt(parts[1], 10) || 0);
+        const endH = pad2(Math.min(23, (parseInt(parts[0], 10) || 17)));
+        const endM = pad2(Math.min(59, (parseInt(parts[1], 10) || 0) + 15));
+        const rrule = ev.repeat === "daily" ? "FREQ=DAILY"
+          : (ev.repeat === "weekly" ? "FREQ=WEEKLY"
+          : (ev.repeat === "every5d" ? "FREQ=DAILY;INTERVAL=5" : ""));
+        lines.push("BEGIN:VEVENT");
+        lines.push(`UID:${ev.id}@sakan-u3-coord`);
+        lines.push(`DTSTAMP:${stamp}`);
+        lines.push(`DTSTART:${y}${m}${d}T${hh}${mm}00`);
+        lines.push(`DTEND:${y}${m}${d}T${endH}${endM}00`);
+        lines.push(`SUMMARY:${ev.title}`);
+        if (rrule) lines.push(`RRULE:${rrule}`);
+        lines.push("BEGIN:VALARM");
+        lines.push("ACTION:DISPLAY");
+        lines.push(`DESCRIPTION:تذكير مبكر: ${ev.title}`);
+        lines.push("TRIGGER:-P1D");
+        lines.push("END:VALARM");
+        lines.push("BEGIN:VALARM");
+        lines.push("ACTION:DISPLAY");
+        lines.push(`DESCRIPTION:موعد قريب: ${ev.title}`);
+        lines.push("TRIGGER:-PT1H");
+        lines.push("END:VALARM");
+        lines.push("END:VEVENT");
+      });
+      lines.push("END:VCALENDAR");
+
+      const blob = new Blob([lines.join("\r\n")], { type: "text/calendar;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "sakan_u3_continuity_schedule.ics";
+      a.click();
+      toast("🍎 تم تنزيل ملف .ics — افتحه لإضافته لتقويم أبل");
+    }
+
+    function renderCoordSchedule() {
+      const panel = document.getElementById("coord-panel-schedule");
+      const c = app.coord;
+      const dDone = c.dailyChecks.filter(x => x.done).length;
+      const wDone = c.weeklyChecks.filter(x => x.done).length;
+      const repLabel = { once: "مرة واحدة", daily: "يومياً", weekly: "أسبوعياً", every5d: "كل 5 أيام" };
+
+      panel.innerHTML = `
+        <!-- روتين الإغلاق اليومي 5:00 م -->
+        <div class="bg-[#0d1424] border border-emerald-400/35 rounded-2xl p-2.5 space-y-1.5">
+          <div class="flex justify-between items-center">
+            <span class="text-xs font-black text-emerald-300">🕔 روتين الإغلاق اليومي (5 د • 5:00 م)</span>
+            <button onclick="resetRoutineChecks('daily')" class="text-[10px] font-black text-slate-300 underline">تصفير (${dDone}/${c.dailyChecks.length})</button>
+          </div>
+          <div class="space-y-1">
+            ${c.dailyChecks.map(item => `
+              <button onclick="toggleRoutineCheck('daily','${item.id}')"
+                      class="w-full text-right rounded-xl border px-2.5 py-2 text-[11px] font-bold flex items-center gap-2 ${item.done ? "bg-emerald-500/15 border-emerald-400/50 text-emerald-200 line-through" : "bg-[#070b14] border-white/10 text-slate-200"}">
+                <span>${item.done ? "✅" : "⬜"}</span>
+                <span>${esc(item.text)}</span>
+              </button>
+            `).join("")}
+          </div>
+        </div>
+
+        <!-- المراجعة الأسبوعية 15 د -->
+        <div class="bg-[#0d1424] border border-sky-400/35 rounded-2xl p-2.5 space-y-1.5">
+          <div class="flex justify-between items-center">
+            <span class="text-xs font-black text-sky-300">📆 التثبيت الأسبوعي (15 د • خميس / أحد)</span>
+            <button onclick="resetRoutineChecks('weekly')" class="text-[10px] font-black text-slate-300 underline">تصفير (${wDone}/${c.weeklyChecks.length})</button>
+          </div>
+          <div class="space-y-1">
+            ${c.weeklyChecks.map(item => `
+              <button onclick="toggleRoutineCheck('weekly','${item.id}')"
+                      class="w-full text-right rounded-xl border px-2.5 py-2 text-[11px] font-bold flex items-center gap-2 ${item.done ? "bg-sky-500/15 border-sky-400/50 text-sky-200 line-through" : "bg-[#070b14] border-white/10 text-slate-200"}">
+                <span>${item.done ? "✅" : "⬜"}</span>
+                <span>${esc(item.text)}</span>
+              </button>
+            `).join("")}
+          </div>
+        </div>
+
+        <!-- المواعيد المتكررة + تصدير .ics لتقويم أبل -->
+        <div class="bg-[#0d1424] border border-white/10 rounded-2xl p-2.5 space-y-2">
+          <div class="flex justify-between items-center gap-2">
+            <span class="text-xs font-black text-amber-300">🍎 المواعيد المتكررة (تقويم أبل والساعة)</span>
+            <button onclick="exportAppleCalendarICS()" class="px-2.5 py-1 rounded-xl bg-white text-slate-950 font-black text-[10px]">
+              ⬇️ تصدير .ics
+            </button>
+          </div>
+          <div class="space-y-1">
+            ${c.events.map(ev => `
+              <div class="bg-[#070b14] border border-white/10 rounded-xl px-2.5 py-1.5 flex justify-between items-center text-[11px]">
+                <div>
+                  <div class="font-black text-slate-100">${esc(ev.title)}</div>
+                  <div class="text-[10px] text-slate-400">⏰ ${esc(ev.time)} • ${repLabel[ev.repeat] || ev.repeat} • تنبيه قبل يوم وساعة</div>
+                </div>
+                <button onclick="deleteCoordEvent('${esc(ev.id)}')" class="text-slate-500 px-1.5">✕</button>
+              </div>
+            `).join("")}
+          </div>
+          <div class="grid grid-cols-12 gap-1 pt-0.5">
+            <input id="ev-title" type="text" placeholder="موعد أو تذكير جديد..." class="col-span-6 bg-[#070b14] border border-white/15 rounded-xl px-2 py-1.5 text-[11px] font-bold text-white placeholder-slate-400" />
+            <input id="ev-time" type="time" value="17:00" class="col-span-3 bg-[#070b14] border border-white/15 rounded-xl px-1 py-1.5 text-[11px] font-bold text-white" />
+            <select id="ev-repeat" class="col-span-3 bg-[#070b14] border border-white/15 rounded-xl px-1 py-1.5 text-[10px] font-bold text-white">
+              <option value="daily">يومياً</option>
+              <option value="weekly">أسبوعياً</option>
+              <option value="every5d">كل 5 أيام</option>
+              <option value="once">مرة واحدة</option>
+            </select>
+          </div>
+          <button onclick="addCoordEvent()" class="w-full py-2 rounded-xl bg-amber-500 text-slate-950 font-black text-xs">
+            ➕ إضافة موعد
+          </button>
+        </div>
+      `;
+    }
+
+    // ---------- 2C. بروتوكول التواصل (واتساب بيزنس — 3 عناصر) ----------
+    function updateCommsField(k, v) {
+      app.coord.comms[k] = v;
+      saveApp();
+      updateCommsPreview();
+    }
+
+    function setCommsMode(m) {
+      app.coord.comms.mode = m;
+      saveApp();
+      renderCoordComms();
+    }
+
+    function buildCommsText() {
+      const cm = app.coord.comms;
+      if (cm.mode === "proactive") {
+        return [
+          "السلام عليكم ورحمة الله وبركاته 🌹",
+          `تحديث سريع بخصوص: *${cm.what}*`,
+          `• الحالة الحالية: *${cm.reason || "ما زال قيد المتابعة مع الطرف المختص"}*`,
+          `• الجهة المتابع معها: *${cm.who}*`,
+          `• موعد التحديث القادم مني: *${cm.when}*`
+        ].join("\n");
+      }
+      return [
+        "السلام عليكم ورحمة الله وبركاته 🌹",
+        "توثيق سريع بعد الاتفاق:",
+        `• المطلوب: *${cm.what}*`,
+        `• المسؤول: *${cm.who}*`,
+        `• موعد التحديث / التسليم: *${cm.when}*`
+      ].join("\n");
+    }
+
+    function updateCommsPreview() {
+      const txt = buildCommsText();
+      const box = document.getElementById("comms-preview-box");
+      const link = document.getElementById("comms-wa-link");
+      if (box) box.textContent = txt;
+      if (link) link.href = `https://wa.me/?text=${encodeURIComponent(txt)}`;
+    }
+
+    function copyCommsText() {
+      const txt = buildCommsText();
+      if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => {});
+      toast("📋 تم نسخ رسالة المتابعة");
+    }
+
+    function renderCoordComms() {
+      const panel = document.getElementById("coord-panel-comms");
+      const cm = app.coord.comms;
+      const txt = buildCommsText();
+
+      panel.innerHTML = `
+        <div class="bg-[#0d1424] border border-white/10 rounded-2xl p-2.5 space-y-2">
+          <div class="grid grid-cols-2 gap-1">
+            <button onclick="setCommsMode('confirm')" class="py-2 rounded-xl text-[11px] font-black border ${cm.mode === "confirm" ? "bg-teal-500 text-slate-950 border-teal-300" : "bg-[#070b14] text-slate-300 border-white/15"}">
+              ✅ تثبيت اتفاق (3 عناصر)
+            </button>
+            <button onclick="setCommsMode('proactive')" class="py-2 rounded-xl text-[11px] font-black border ${cm.mode === "proactive" ? "bg-amber-400 text-slate-950 border-amber-200" : "bg-[#070b14] text-slate-300 border-white/15"}">
+              ⚡ تحديث استباقي عند التأخير
+            </button>
+          </div>
+
+          <div class="space-y-1.5 text-xs">
+            <input type="text" value="${esc(cm.what)}" oninput="updateCommsField('what', this.value)" placeholder="1. المطلوب بالضبط..."
+                   class="w-full bg-[#070b14] border border-white/15 rounded-xl px-2.5 py-2 font-bold text-white" />
+            <div class="grid grid-cols-2 gap-1.5">
+              <input type="text" value="${esc(cm.who)}" oninput="updateCommsField('who', this.value)" placeholder="2. المسؤول..."
+                     class="bg-[#070b14] border border-white/15 rounded-xl px-2.5 py-2 font-bold text-white" />
+              <input type="text" value="${esc(cm.when)}" oninput="updateCommsField('when', this.value)" placeholder="3. موعد التحديث..."
+                     class="bg-[#070b14] border border-white/15 rounded-xl px-2.5 py-2 font-bold text-white" />
+            </div>
+            ${cm.mode === "proactive" ? `
+              <input type="text" value="${esc(cm.reason)}" oninput="updateCommsField('reason', this.value)" placeholder="سبب الانتظار / الوضع الحالي..."
+                     class="w-full bg-[#070b14] border border-amber-400/40 rounded-xl px-2.5 py-2 font-bold text-amber-100" />
+            ` : ""}
+          </div>
+
+          <pre id="comms-preview-box" class="bg-[#060a12] border border-white/10 rounded-xl p-2.5 text-xs text-slate-100 whitespace-pre-wrap font-sans leading-relaxed">${esc(txt)}</pre>
+
+          <div class="grid grid-cols-2 gap-1.5">
+            <a id="comms-wa-link" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank"
+               class="py-2.5 rounded-xl bg-[#25D366] text-slate-950 font-black text-xs text-center no-underline">
+              📲 إرسال واتساب
+            </a>
+            <button onclick="copyCommsText()" class="py-2.5 rounded-xl bg-slate-800 border border-white/15 text-white font-black text-xs">
+              📋 نسخ الرسالة
+            </button>
+          </div>
+
+          <div class="bg-[#070b14] border border-white/10 rounded-xl p-2 text-[10px] text-slate-300 leading-relaxed">
+            <b class="text-teal-300">تصنيفات WhatsApp Business المقترحة:</b>
+            <span class="inline-block bg-rose-500/20 text-rose-200 px-1.5 py-0.5 rounded mx-0.5">عاجل</span>
+            <span class="inline-block bg-amber-500/20 text-amber-200 px-1.5 py-0.5 rounded mx-0.5">بانتظار رد</span>
+            <span class="inline-block bg-sky-500/20 text-sky-200 px-1.5 py-0.5 rounded mx-0.5">سكن جامعة 3</span>
+            <span class="inline-block bg-emerald-500/20 text-emerald-200 px-1.5 py-0.5 rounded mx-0.5">مشاريع جانبية</span>
+          </div>
+        </div>
+      `;
+    }
+
+    // ---------- 2D. محاكاة 14 يوماً: القديم (تشتت) vs الجديد (تنسيق واستمرارية) ----------
+    function runCoordSimulation(cfg) {
+      const days = 14;
+      const trace = [];
+      let backlog = 2;
+      let totalIncoming = 0;
+      let totalLost = 0;
+      let totalDone = 0;
+      let reactiveChases = 0;
+      let proactiveUpdates = 0;
+      let cumDelayHours = 0;
+
+      for (let d = 1; d <= days; d++) {
+        const isSpike = cfg.stressSpike && (d === 4 || d === 9);
+        const incoming = cfg.dailyLoad + (isSpike ? 6 : 0);
+        totalIncoming += incoming;
+
+        // 1. المهام المنسية / الضائعة في الرسائل
+        const forgetRate = (cfg.useBoard ? 0.05 : 0.21) + (backlog > 12 && !cfg.useBoard ? 0.08 : 0);
+        const lostToday = Math.max(0, Math.round(incoming * forgetRate));
+        totalLost += lostToday;
+
+        const captured = incoming - lostToday;
+        backlog += captured;
+
+        // 2. الطاقة الإنتاجية اليومية (التشتت بدون حد WIP يقلّل الإنجاز الفعلي)
+        const baseCap = Math.max(4, cfg.dailyLoad + 0.5);
+        const focusFactor = cfg.useBoard ? 1.05 : 0.78;
+        const reviewBoost = (cfg.useWeeklyReview && (d === 7 || d === 14)) ? 2.5 : 0;
+        const cap = Math.round(baseCap * focusFactor + reviewBoost);
+
+        const doneToday = Math.min(backlog, cap);
+        backlog = Math.max(0, backlog - doneToday);
+        totalDone += doneToday;
+
+        // 3. المطاردة التفاعلية مقابل التحديث الاستباقي الساعة 5:00 م
+        const waitingPool = Math.round(backlog * 0.6);
+        let proactiveToday = 0;
+        let reactiveToday = 0;
+        if (cfg.useDaily5pm && cfg.useProactiveWA) {
+          proactiveToday = waitingPool;
+          reactiveToday = backlog > 10 ? 1 : 0;
+        } else if (cfg.useDaily5pm || cfg.useProactiveWA) {
+          proactiveToday = Math.round(waitingPool * 0.45);
+          reactiveToday = Math.round(waitingPool * 0.35);
+        } else {
+          reactiveToday = Math.max(0, Math.round(waitingPool * 0.72) + (isSpike ? 2 : 0));
+        }
+        proactiveUpdates += proactiveToday;
+        reactiveChases += reactiveToday;
+
+        // 4. متوسط زمن التأخير ومؤشر الاستمرارية اليومي
+        const dayDelayH = Math.round(10 + backlog * (cfg.useBoard ? 4.5 : 9.0));
+        cumDelayHours += dayDelayH;
+
+        const lostRatio = totalLost / Math.max(1, totalIncoming);
+        const chasePenalty = Math.min(35, (reactiveChases / Math.max(1, d)) * 7);
+        const overloadPenalty = Math.min(25, backlog * 1.4);
+        const score = Math.max(15, Math.min(99, Math.round(100 - lostRatio * 95 - chasePenalty - overloadPenalty)));
+
+        trace.push({ day: d, isSpike, backlog, score, lostToday, reactiveToday, proactiveToday });
+      }
+
+      const avgDelayHours = Math.round(cumDelayHours / days);
+      const finalScore = trace[trace.length - 1].score;
+      return { trace, totalIncoming, totalLost, totalDone, reactiveChases, proactiveUpdates, avgDelayHours, finalScore, endBacklog: backlog };
+    }
+
+    function setSimCfg(key, val) {
+      app.coord.simCfg[key] = val;
+      saveApp();
+      renderCoordSim();
+    }
+
+    function applySimPreset(mode) {
+      const cfg = app.coord.simCfg;
+      if (mode === "old") {
+        cfg.useBoard = false;
+        cfg.useDaily5pm = false;
+        cfg.useProactiveWA = false;
+        cfg.useWeeklyReview = false;
+      } else {
+        cfg.useBoard = true;
+        cfg.useDaily5pm = true;
+        cfg.useProactiveWA = true;
+        cfg.useWeeklyReview = true;
+      }
+      saveApp();
+      renderCoordSim();
+    }
+
+    function renderCoordSim() {
+      const panel = document.getElementById("coord-panel-sim");
+      const cfg = app.coord.simCfg;
+      const oldRes = runCoordSimulation({
+        dailyLoad: cfg.dailyLoad,
+        days: 14,
+        useBoard: false,
+        useDaily5pm: false,
+        useProactiveWA: false,
+        useWeeklyReview: false,
+        stressSpike: cfg.stressSpike
+      });
+      const curRes = runCoordSimulation(cfg);
+
+      // رسم SVG للمنحنى المقارن (14 يوماً)
+      const W = 320, H = 128, padL = 28, padR = 12, padT = 14, padB = 22;
+      const innerW = W - padL - padR;
+      const innerH = H - padT - padB;
+      const toX = (i) => padL + (i / 13) * innerW;
+      const toY = (score) => padT + innerH - (score / 100) * innerH;
+
+      const oldPath = oldRes.trace.map((pt, i) => `${i === 0 ? "M" : "L"} ${toX(i).toFixed(1)} ${toY(pt.score).toFixed(1)}`).join(" ");
+      const curPath = curRes.trace.map((pt, i) => `${i === 0 ? "M" : "L"} ${toX(i).toFixed(1)} ${toY(pt.score).toFixed(1)}`).join(" ");
+      const spikeMarks = cfg.stressSpike ? [3, 8].map(idx => {
+        const x = toX(idx).toFixed(1);
+        return `<line x1="${x}" y1="${padT}" x2="${x}" y2="${padT + innerH}" stroke="#f59e0b" stroke-width="1" stroke-dasharray="3 3" opacity="0.65"/>`;
+      }).join("") : "";
+
+      const levers = [
+        { k: "useBoard", lbl: "لوحة 4 أعمدة (انتظار + حد 3)" },
+        { k: "useDaily5pm", lbl: "إغلاق يومي 5 د (5:00 م)" },
+        { k: "useProactiveWA", lbl: "تحديث استباقي قبل السؤال" },
+        { k: "useWeeklyReview", lbl: "مراجعة أسبوعية (15 د)" },
+        { k: "stressSpike", lbl: "🔥 ضغط مفاجئ (+6 طلبات يوم 4 و9)" }
+      ];
+
+      const deltaScore = curRes.finalScore - oldRes.finalScore;
+
+      panel.innerHTML = `
+        <div class="bg-[#0d1424] border border-teal-400/35 rounded-2xl p-2.5 space-y-2">
+          <div class="flex justify-between items-center gap-1">
+            <span class="text-xs font-black text-teal-300">📈 محاكاة 14 يوماً (أثر التنسيق والاستمرارية)</span>
+            <div class="flex gap-1">
+              <button onclick="applySimPreset('old')" class="px-2 py-0.5 rounded-lg bg-rose-500/20 border border-rose-400/50 text-rose-200 text-[9px] font-black">القديم</button>
+              <button onclick="applySimPreset('new')" class="px-2 py-0.5 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-[9px] font-black">الجديد</button>
+            </div>
+          </div>
+
+          <div class="text-[10px] text-slate-400 leading-snug">
+            أرقام تقديرية للمقارنة السلوكية داخل المحاكي — جرّب إطفاء أي قاعدة وشاهد هبوط المنحنى الأخضر عند ضغط العمل.
+          </div>
+
+          <!-- منحنى SVG المقارن -->
+          <svg viewBox="0 0 ${W} ${H}" class="w-full rounded-xl bg-[#060a12] border border-white/10">
+            <line x1="${padL}" y1="${toY(100)}" x2="${W - padR}" y2="${toY(100)}" stroke="#1e293b" stroke-width="1"/>
+            <line x1="${padL}" y1="${toY(50)}" x2="${W - padR}" y2="${toY(50)}" stroke="#1e293b" stroke-width="1"/>
+            <line x1="${padL}" y1="${toY(0)}" x2="${W - padR}" y2="${toY(0)}" stroke="#334155" stroke-width="1"/>
+            ${spikeMarks}
+            <path d="${oldPath}" fill="none" stroke="#f43f5e" stroke-width="2" stroke-dasharray="4 3"/>
+            <path d="${curPath}" fill="none" stroke="#10b981" stroke-width="2.6"/>
+            <text x="${padL - 4}" y="${toY(100) + 3}" text-anchor="end" fill="#64748b" font-size="7">100%</text>
+            <text x="${padL - 4}" y="${toY(50) + 3}" text-anchor="end" fill="#64748b" font-size="7">50%</text>
+            <text x="${padL - 4}" y="${toY(0) + 3}" text-anchor="end" fill="#64748b" font-size="7">0%</text>
+            <text x="${toX(0)}" y="${H - 6}" text-anchor="middle" fill="#64748b" font-size="7">ي1</text>
+            <text x="${toX(3)}" y="${H - 6}" text-anchor="middle" fill="#fbbf24" font-size="7">ي4</text>
+            <text x="${toX(6)}" y="${H - 6}" text-anchor="middle" fill="#64748b" font-size="7">ي7</text>
+            <text x="${toX(8)}" y="${H - 6}" text-anchor="middle" fill="#fbbf24" font-size="7">ي9</text>
+            <text x="${toX(13)}" y="${H - 6}" text-anchor="middle" fill="#64748b" font-size="7">ي14</text>
+            <text x="${W - 12}" y="11" text-anchor="end" fill="#10b981" font-size="7.5" font-weight="900">● إعدادك الحالي (${curRes.finalScore}%)</text>
+            <text x="${W - 135}" y="11" text-anchor="end" fill="#f43f5e" font-size="7.5" font-weight="900">┅ القديم (${oldRes.finalScore}%)</text>
+          </svg>
+
+          <!-- مقارنة رقمية مباشرة -->
+          <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+            <div class="bg-[#070b14] border border-emerald-500/30 rounded-xl p-2 text-center">
+              <div class="text-[9px] text-slate-400">مؤشر الاستمرارية (اليوم 14)</div>
+              <div class="text-base font-black text-emerald-300">${curRes.finalScore}% <span class="text-[10px] ${deltaScore >= 0 ? "text-emerald-400" : "text-rose-300"}">(${deltaScore >= 0 ? "+" : ""}${deltaScore})</span></div>
+              <div class="text-[9px] text-slate-400">مقابل القديم: ${oldRes.finalScore}%</div>
+            </div>
+            <div class="bg-[#070b14] border border-rose-500/30 rounded-xl p-2 text-center">
+              <div class="text-[9px] text-slate-400">مهام ضائعة / منسية</div>
+              <div class="text-base font-black text-amber-200">${curRes.totalLost} <span class="text-[10px] text-slate-400">من ${curRes.totalIncoming}</span></div>
+              <div class="text-[9px] text-rose-300">مقابل القديم: ${oldRes.totalLost} مهمة</div>
+            </div>
+            <div class="bg-[#070b14] border border-sky-500/30 rounded-xl p-2 text-center">
+              <div class="text-[9px] text-slate-400">مرات «سألوك قبل ما تبلّغ»</div>
+              <div class="text-base font-black text-sky-300">${curRes.reactiveChases}</div>
+              <div class="text-[9px] text-slate-400">مقابل القديم: ${oldRes.reactiveChases} مرة</div>
+            </div>
+            <div class="bg-[#070b14] border border-indigo-500/30 rounded-xl p-2 text-center">
+              <div class="text-[9px] text-slate-400">متوسط زمن الإغلاق (تقريبي)</div>
+              <div class="text-base font-black text-indigo-300">${curRes.avgDelayHours} س</div>
+              <div class="text-[9px] text-slate-400">مقابل القديم: ${oldRes.avgDelayHours} س</div>
+            </div>
+          </div>
+
+          <!-- منزلق حجم الطلبات اليومية -->
+          <div class="bg-[#070b14] border border-white/10 rounded-xl p-2 space-y-1">
+            <div class="flex justify-between text-[11px]">
+              <span class="text-slate-300">متوسط الطلبات اليومية:</span>
+              <b class="text-emerald-300">${cfg.dailyLoad} طلبات / يوم</b>
+            </div>
+            <input type="range" min="2" max="12" step="1" value="${cfg.dailyLoad}"
+                   oninput="setSimCfg('dailyLoad', parseInt(this.value, 10))" class="w-full" />
+          </div>
+
+          <!-- مفاتيح القواعد -->
+          <div class="grid grid-cols-1 gap-1">
+            ${levers.map(l => {
+              const on = Boolean(cfg[l.k]);
+              return `<button onclick="setSimCfg('${l.k}', ${!on})"
+                              class="w-full flex justify-between items-center rounded-xl border px-2.5 py-2 text-[11px] font-black ${on ? "bg-teal-500/15 border-teal-400 text-teal-100" : "bg-[#070b14] border-white/10 text-slate-400"}">
+                        <span>${l.lbl}</span>
+                        <span>${on ? "ON ✅" : "OFF ❌"}</span>
+                      </button>`;
+            }).join("")}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 3. مختبر المحاكيات (3D Designs + Circuits + Codeblocks)
     // =========================================================================
     function populateSimRoomSelect() {
       const sel = document.getElementById("sim-room-select");
@@ -899,9 +1760,7 @@ HTML_APP = r"""<!DOCTYPE html>
 
     function renderSimulators() {
       populateSimRoomSelect();
-
-      const tabs = ["3d", "circuits", "codeblocks"];
-      tabs.forEach(t => {
+      ["3d", "circuits", "codeblocks"].forEach(t => {
         const btn = document.getElementById(`stab-${t}`);
         const pnl = document.getElementById(`sim-panel-${t}`);
         if (t === sim.tab) {
@@ -918,7 +1777,6 @@ HTML_APP = r"""<!DOCTYPE html>
       else renderCodeblocks();
     }
 
-    // ---------- 2A. 3D Designs (Place It / View It / Move It) ----------
     function set3DView(name) {
       sim.viewName = name;
       if (name === "top") { sim.rx = 52; sim.ry = 0; sim.scale = 0.92; }
@@ -1052,21 +1910,9 @@ HTML_APP = r"""<!DOCTYPE html>
       `;
     }
 
-    // ---------- 2B. Circuits (Arduino + Breadboard + 9V + NMOS nmos111) ----------
-    function setCircuitModel(m) {
-      sim.circuitModel = m;
-      renderCircuits();
-    }
-
-    function setCircuitLoad(l) {
-      sim.loadType = l;
-      renderCircuits();
-    }
-
-    function setGateVoltage(v) {
-      sim.gateV = Math.max(0, Math.min(5, parseFloat(v) || 0));
-      renderCircuits();
-    }
+    function setCircuitModel(m) { sim.circuitModel = m; renderCircuits(); }
+    function setCircuitLoad(l) { sim.loadType = l; renderCircuits(); }
+    function setGateVoltage(v) { sim.gateV = Math.max(0, Math.min(5, parseFloat(v) || 0)); renderCircuits(); }
 
     function applyCircuitToRoom() {
       const rm = app.rooms[app.room];
@@ -1092,8 +1938,6 @@ HTML_APP = r"""<!DOCTYPE html>
     }
 
     function tapSensorButton() {
-      const rm = app.rooms[app.room];
-      if (!rm) return;
       doRoomAction("warn_or_violate", true);
       renderCircuits();
     }
@@ -1105,9 +1949,9 @@ HTML_APP = r"""<!DOCTYPE html>
       const isOn = vgs >= 2.0;
       const idMa = isOn ? Math.min(850, Math.round((vgs - 2.0) * 280 + 10)) : 0;
       const loadMeta = {
-        ac: { title: "مروحة التكييف", icon: "❄️", pin: "D9" },
-        pl: { title: "صمام الماء (صوبر)", icon: "💧", pin: "D10" },
-        heater: { title: "جرس إنذار السخان", icon: "🍳", pin: "D11" }
+        ac: { title: "مروحة التكييف", pin: "D9" },
+        pl: { title: "صمام الماء (صوبر)", pin: "D10" },
+        heater: { title: "جرس إنذار السخان", pin: "D11" }
       }[sim.loadType];
 
       let bodyHtml = "";
@@ -1122,22 +1966,18 @@ HTML_APP = r"""<!DOCTYPE html>
               </span>
             </div>
 
-            <!-- رسم SVG مبسّط للدائرة بأسلوب Tinkercad -->
             <svg viewBox="0 0 360 155" class="w-full rounded-xl bg-[#e2e8f0] border border-slate-300">
-              <!-- لوحة تجارب Breadboard -->
               <rect x="132" y="18" width="122" height="120" rx="6" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
               <line x1="138" y1="28" x2="248" y2="28" stroke="#ef4444" stroke-width="2"/>
               <line x1="138" y1="36" x2="248" y2="36" stroke="#2563eb" stroke-width="2"/>
               <line x1="138" y1="120" x2="248" y2="120" stroke="#ef4444" stroke-width="2"/>
               <line x1="138" y1="128" x2="248" y2="128" stroke="#2563eb" stroke-width="2"/>
-              <!-- نقاط ثقوب -->
               <g fill="#64748b" opacity="0.55">
                 <circle cx="148" cy="56" r="1.5"/><circle cx="164" cy="56" r="1.5"/><circle cx="180" cy="56" r="1.5"/><circle cx="196" cy="56" r="1.5"/><circle cx="212" cy="56" r="1.5"/><circle cx="228" cy="56" r="1.5"/>
                 <circle cx="148" cy="74" r="1.5"/><circle cx="164" cy="74" r="1.5"/><circle cx="180" cy="74" r="1.5"/><circle cx="196" cy="74" r="1.5"/><circle cx="212" cy="74" r="1.5"/><circle cx="228" cy="74" r="1.5"/>
                 <circle cx="148" cy="92" r="1.5"/><circle cx="164" cy="92" r="1.5"/><circle cx="180" cy="92" r="1.5"/><circle cx="196" cy="92" r="1.5"/><circle cx="212" cy="92" r="1.5"/><circle cx="228" cy="92" r="1.5"/>
               </g>
 
-              <!-- بطاقة Arduino Uno -->
               <rect x="8" y="34" width="96" height="92" rx="6" fill="#0284c7" stroke="#0369a1" stroke-width="2"/>
               <rect x="1" y="56" width="12" height="22" rx="2" fill="#475569"/>
               <rect x="18" y="42" width="76" height="10" rx="2" fill="#0f172a"/>
@@ -1147,23 +1987,19 @@ HTML_APP = r"""<!DOCTYPE html>
               <text x="57" y="65" text-anchor="middle" fill="#bae6fd" font-size="6.5" font-weight="700">${loadMeta.pin} (PWM)</text>
               <text x="57" y="103" text-anchor="middle" fill="#bae6fd" font-size="6.5" font-weight="700">GND</text>
 
-              <!-- بطارية 9V -->
               <rect x="278" y="18" width="66" height="44" rx="6" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
               <rect x="278" y="18" width="66" height="12" rx="4" fill="#d97706"/>
               <text x="311" y="45" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="900">9V</text>
               <text x="311" y="56" text-anchor="middle" fill="#94a3b8" font-size="6.5">مصدر الحمل</text>
 
-              <!-- الترانزستور NMOS -->
               <rect x="174" y="66" width="38" height="26" rx="3" fill="#0f172a" stroke="${isOn ? "#10b981" : "#64748b"}" stroke-width="2"/>
               <text x="193" y="79" text-anchor="middle" fill="#f8fafc" font-size="7.5" font-weight="900">NMOS</text>
               <text x="193" y="88" text-anchor="middle" fill="#38bdf8" font-size="6">G  D  S</text>
 
-              <!-- مقاومة Pull-down 10k -->
               <rect x="148" y="96" width="18" height="8" rx="2" fill="#d6b48c" stroke="#78350f"/>
               <line x1="157" y1="104" x2="157" y2="128" stroke="#1e293b" stroke-width="1.5"/>
               <text x="157" y="114" text-anchor="middle" fill="#334155" font-size="5.5" font-weight="700">10kΩ</text>
 
-              <!-- الحمل (المروحة / الصمام / الجرس) -->
               <circle cx="311" cy="108" r="24" fill="${isOn ? "#ecfdf5" : "#cbd5e1"}" stroke="${isOn ? "#10b981" : "#475569"}" stroke-width="2.5"/>
               <g class="${isOn ? "spin-active" : ""}">
                 <line x1="311" y1="92" x2="311" y2="124" stroke="${isOn ? "#059669" : "#64748b"}" stroke-width="3" stroke-linecap="round"/>
@@ -1171,7 +2007,6 @@ HTML_APP = r"""<!DOCTYPE html>
               </g>
               <text x="311" y="144" text-anchor="middle" fill="#0f172a" font-size="7" font-weight="900">${loadMeta.title}</text>
 
-              <!-- الأسلاك -->
               <path d="M 104 47 L 157 47 L 157 79 L 174 79" fill="none" stroke="${isOn ? "#f59e0b" : "#94a3b8"}" stroke-width="2.5" class="${isOn ? "wire-active" : ""}"/>
               <path d="M 104 113 L 138 128" fill="none" stroke="#1e293b" stroke-width="2"/>
               <path d="M 206 92 L 206 128 L 248 128" fill="none" stroke="#1e293b" stroke-width="2"/>
@@ -1268,7 +2103,6 @@ HTML_APP = r"""<!DOCTYPE html>
       `;
     }
 
-    // ---------- 2C. Codeblocks (الكتل البرمجية الحية) ----------
     function toggleRuleBlock(key) {
       app.rules[key] = !app.rules[key];
       saveApp();
@@ -1279,34 +2113,21 @@ HTML_APP = r"""<!DOCTYPE html>
       const rm = app.rooms[app.room];
       const trace = [];
       trace.push(`🔍 فحص الكتل على غرفة ${rm.code}:`);
-
-      if (app.rules.justiceShield) {
-        trace.push(rm.fault ? "🛡️ [درع العدالة]: يوجد عطل مفتوح ← منع أي مخالفة." : "🛡️ [درع العدالة]: لا يوجد عطل ← مسموح بالتقييم.");
-      } else {
-        trace.push("⚪ [درع العدالة]: متوقف.");
-      }
-
-      if (app.rules.graduatedWarn) {
-        trace.push(rm.warnings === 0 ? "⚠️ [التدرج]: أول مرة ← يسجّل إنذار (1)." : `🚨 [التدرج]: سجل سابق (${rm.warnings}) ← يسجّل مخالفة تكرار.`);
-      } else {
-        trace.push("🚨 [التدرج متوقف]: المخالفة تُقيّد مباشرة من أول مرة.");
-      }
-
-      if (app.rules.autoNmos) {
-        const trigger = Boolean(rm.fault || rm.status === "heater");
-        trace.push(trigger ? "⚡ [nmos111]: شرط الحمل تحقق ← Gate = 5.0V (ON)." : "⚡ [nmos111]: الغرفة آمنة ← Gate = 0.0V (OFF).");
-      } else {
-        trace.push("⚪ [nmos111]: التشغيل التلقائي متوقف.");
-      }
-
+      trace.push(app.rules.justiceShield
+        ? (rm.fault ? "🛡️ [درع العدالة]: يوجد عطل مفتوح ← منع أي مخالفة." : "🛡️ [درع العدالة]: لا يوجد عطل ← مسموح بالتقييم.")
+        : "⚪ [درع العدالة]: متوقف.");
+      trace.push(app.rules.graduatedWarn
+        ? (rm.warnings === 0 ? "⚠️ [التدرج]: أول مرة ← يسجّل إنذار (1)." : `🚨 [التدرج]: سجل سابق (${rm.warnings}) ← يسجّل مخالفة تكرار.`)
+        : "🚨 [التدرج متوقف]: المخالفة تُقيّد مباشرة من أول مرة.");
+      trace.push(app.rules.autoNmos
+        ? ((rm.fault || rm.status === "heater") ? "⚡ [nmos111]: شرط الحمل تحقق ← Gate = 5.0V (ON)." : "⚡ [nmos111]: الغرفة آمنة ← Gate = 0.0V (OFF).")
+        : "⚪ [nmos111]: التشغيل التلقائي متوقف.");
       if (app.rules.hide5Days) {
         trace.push(isHidden5Days(rm) ? "🧭 [دورة 5 أيام]: مكتملة ونظيفة ← مخفية مؤقتاً." : "🧭 [دورة 5 أيام]: ستبقى ظاهرة في الجولة.");
       }
-
       if (app.rules.supplyToOp) {
         trace.push(rm.supplyNeed ? "📦 [التزويد]: ستُضاف تلقائياً لأمر عمل المشغّل." : "📦 [التزويد]: لا يوجد نقص مسجّل.");
       }
-
       sim.lastTrace = trace;
       renderCodeblocks();
       toast(`▶️ اكتمل اختبار الكتل على غرفة ${rm.code}`);
@@ -1345,14 +2166,14 @@ HTML_APP = r"""<!DOCTYPE html>
 
         ${sim.lastTrace.length ? `
           <div class="bg-[#070b14] border border-purple-400/40 rounded-2xl p-2.5 space-y-1 text-[11px] text-slate-200">
-            ${sim.lastTrace.map(line => `<div>${line}</div>`).join("")}
+            ${sim.lastTrace.map(line => `<div>${esc(line)}</div>`).join("")}
           </div>
         ` : ""}
       `;
     }
 
     // =========================================================================
-    // 3. شاشة التقارير ومصفوفة عناصر المشروع التسعة (كما هي في v19.0)
+    // 4. شاشة التقارير ومصفوفة عناصر المشروع التسعة
     // =========================================================================
     function switchReport(mode) {
       app.reportMode = mode;
@@ -1385,6 +2206,7 @@ HTML_APP = r"""<!DOCTYPE html>
       const all = Object.values(app.rooms);
       const faults = all.filter(r => r.fault);
       const supplies = app.rules.supplyToOp ? all.filter(r => r.supplyNeed).map(r => r.code) : [];
+      const waitingTasks = app.coord.tasks.filter(t => t.column === "waiting").length;
       let txt = "";
 
       if (app.reportMode === "operator") {
@@ -1438,6 +2260,7 @@ HTML_APP = r"""<!DOCTYPE html>
           `• *النطاق والمدة:* فحص *${done5d} / 90 غرفة* (دورة 5 أيام)`,
           `• *الجودة والانضباط:* *${compliancePct}%* (${cleanRooms.length} غرفة منضبطة)`,
           `• *الصيانة والتكلفة:* *${faults.length}* أعطال مفتوحة | تجاوز +48س: *${lateCount}* | الحسم المستحق: *${deduction} ريال*`,
+          `• *المتابعة والتنسيق:* *${waitingTasks}* مهمة في عمود «بانتظار طرف آخر»`,
           `• *المخاطر (الإنذارات والتكرار):*`,
           `   - إنذار أول (تنبيه): *${firstWarnings.length ? firstWarnings.join("، ") : "لا يوجد"}*`,
           `   - مخالفات مقيدة (تكرار): *${repeatViolations.length ? repeatViolations.join("، ") : "لا يوجد"}*`,
@@ -1460,6 +2283,7 @@ HTML_APP = r"""<!DOCTYPE html>
       const repeatViolations = all.filter(r => r.status === "violation");
       const firstWarnings = all.filter(r => r.warnings === 1 && r.status !== "violation");
       const heaters = all.filter(r => r.status === "heater");
+      const waitingCnt = app.coord.tasks.filter(t => t.column === "waiting").length;
       const compliancePct = Math.round(((90 - repeatViolations.length) / 90) * 100);
 
       let lateCount = 0;
@@ -1497,8 +2321,8 @@ HTML_APP = r"""<!DOCTYPE html>
           </div>
         </div>
 
-        <div class="bg-gradient-to-l from-sky-600/30 via-emerald-600/30 to-sky-600/30 border border-emerald-400/50 rounded-xl py-1.5 px-3 text-center text-[11px] font-black text-white">
-          🔗 ربط العناصر: الجولة + المحاكيات (3D / Circuits / Codeblocks) + التقارير
+        <div class="bg-gradient-to-l from-teal-600/30 via-emerald-600/30 to-sky-600/30 border border-emerald-400/50 rounded-xl py-1.5 px-3 text-center text-[11px] font-black text-white">
+          🔗 ربط العناصر: الجولة + التنسيق (4 أعمدة / ${waitingCnt} انتظار) + المحاكيات + التقارير
         </div>
 
         <div class="bg-[#0d1424] border border-emerald-400/30 rounded-2xl p-2.5 space-y-1.5">
@@ -1510,7 +2334,7 @@ HTML_APP = r"""<!DOCTYPE html>
             </div>
             <div class="bg-[#070b14] border border-white/10 rounded-xl p-2 flex justify-between">
               <span class="text-slate-400">6. آلية التواصل:</span>
-              <b class="text-sky-300">واتساب (عربي/أردو) + رابط الغرفة</b>
+              <b class="text-sky-300">واتساب (3 عناصر + أردو) + .ics</b>
             </div>
             <div class="bg-[#070b14] border border-white/10 rounded-xl p-2 flex justify-between">
               <span class="text-slate-400">7. المخاطر (Risks):</span>
@@ -1554,6 +2378,7 @@ HTML_APP = r"""<!DOCTYPE html>
 
     function renderResidentMode(roomCode) {
       document.getElementById("inspector-screen").classList.add("hidden");
+      document.getElementById("coord-screen").classList.add("hidden");
       document.getElementById("simulators-screen").classList.add("hidden");
       document.getElementById("reports-screen").classList.add("hidden");
       document.querySelector("nav").classList.add("hidden");
@@ -1632,6 +2457,6 @@ PAGE = (
 )
 
 if hasattr(st, "iframe"):
-    st.iframe(PAGE, height=760)
+    st.iframe(PAGE, height=780)
 else:
-    components.html(PAGE, height=760, scrolling=True)
+    components.html(PAGE, height=780, scrolling=True)
