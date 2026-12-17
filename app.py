@@ -6,8 +6,8 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 # ==============================================================================
-# سكن جامعة 3 — النسخة الميدانية بالتنقل الذكي ونظام الإنذار والتكرار (v18.3)
-# إنذار أول ثم قيد مخالفة عند التكرار • تنقل ذكي • بيد واحدة • تقارير واتساب
+# سكن جامعة 3 — الإصدار v20.0 (الجولة الذكية + عناصر المشروع + محاكيات Tinkercad)
+# 3D Designs (Place/View/Move) • Circuits (Arduino/Breadboard/NMOS 9V) • Codeblocks
 # ==============================================================================
 
 
@@ -38,7 +38,7 @@ ROLE_PINS = _role_pins()
 RBAC_ON = bool(ROLE_PINS)
 
 st.set_page_config(
-    page_title="سكن جامعة 3 | الجولة الذكية",
+    page_title="سكن جامعة 3 | الجولة الذكية والمحاكيات v20.0",
     page_icon="🏢",
     layout="wide",
     initial_sidebar_state="collapsed",
@@ -60,7 +60,7 @@ header[data-testid="stHeader"], #MainMenu, footer, div[data-testid="stToolbar"] 
 }
 iframe {
     width: 100% !important;
-    min-height: 92vh !important;
+    min-height: 94vh !important;
     border: none !important;
     display: block !important;
 }
@@ -153,7 +153,7 @@ HTML_APP = r"""<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>سكن جامعة 3 | الجولة الذكية</title>
+  <title>سكن جامعة 3 | الجولة الذكية والمحاكيات v20.0</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -169,18 +169,50 @@ HTML_APP = r"""<!DOCTYPE html>
       overflow-x: hidden;
     }
     button:active { transform: scale(0.96); }
+    input[type="range"] { accent-color: #38bdf8; cursor: pointer; }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    @keyframes wireFlow {
+      from { stroke-dashoffset: 24; }
+      to { stroke-dashoffset: 0; }
+    }
+    .wire-active {
+      stroke-dasharray: 6 6;
+      animation: wireFlow 0.55s linear infinite;
+    }
+    @keyframes fanSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .spin-active {
+      transform-origin: center;
+      transform-box: fill-box;
+      animation: fanSpin 0.85s linear infinite;
+    }
+    @keyframes ledPulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+    .led-pulse { animation: ledPulse 0.9s infinite; }
+
+    .floor-slab {
+      transition: transform 0.28s ease, box-shadow 0.28s ease, margin 0.28s ease;
+    }
+    .bb-pattern {
+      background-color: #f1f5f9;
+      background-image: radial-gradient(#94a3b8 1.25px, transparent 1.25px);
+      background-size: 10px 10px;
+    }
   </style>
 </head>
-<body class="max-w-[480px] mx-auto px-2.5 pt-2 pb-16">
+<body class="max-w-[500px] mx-auto px-2.5 pt-2 pb-16">
 
   <!-- ===================================================================== -->
-  <!-- شاشة الفحص الميداني بالتنقل الذكي بعد التسجيل                         -->
+  <!-- 1. شاشة الفحص الميداني المتراصة في متناول الإبهام (كما هي في v19.0)   -->
   <!-- ===================================================================== -->
   <div id="inspector-screen" class="space-y-1.5">
 
-    <!-- 1. شريط الأدوار الستة + مفتاح التنقل الذكي -->
     <div class="bg-[#0d1424] border border-white/10 rounded-2xl p-2 space-y-1.5">
       <div class="flex justify-between items-center gap-1 px-0.5">
         <span class="text-xs font-black text-slate-300">🏢 سكن جامعة 3</span>
@@ -190,17 +222,15 @@ HTML_APP = r"""<!DOCTYPE html>
             🧭 تنقل تلقائي: شغال
           </button>
           <span id="top-stats-pill" class="text-[10px] font-black text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded-lg">
-            0/90 • ⚠️ 0 • 🚨 0
+            0/90 • ⚠️0 • 🚨0
           </span>
         </div>
       </div>
       <div id="floor-bar" class="grid grid-cols-6 gap-1"></div>
     </div>
 
-    <!-- 2. تنبيه السخانات والإنذارات في هذا الدور فقط -->
     <div id="floor-heater-strip"></div>
 
-    <!-- 3. شريط أرقام غرف الدور المتبقية -->
     <div class="bg-[#0d1424] border border-white/10 rounded-2xl p-2 space-y-1">
       <div class="flex justify-between items-center text-[11px] px-1">
         <span id="floor-remaining-lbl" class="font-black text-sky-300">المتبقي في الدور: 19</span>
@@ -212,34 +242,75 @@ HTML_APP = r"""<!DOCTYPE html>
       <div id="room-chips-row" class="flex gap-1.5 overflow-x-auto no-scrollbar py-0.5"></div>
     </div>
 
-    <!-- 4. بطاقة الغرفة الحالية -->
     <div id="center-room-stage"></div>
 
-    <!-- 5. أزرار التسجيل السريع في متناول الإبهام -->
     <div id="thumb-controls" class="space-y-1.5"></div>
 
   </div>
 
   <!-- ===================================================================== -->
-  <!-- شاشة التقارير السريعة (واتساب للمشغّل ولأستاذ باسم)                  -->
+  <!-- 2. شاشة المحاكيات الجديدة (3D Designs • Circuits • Codeblocks)        -->
+  <!-- ===================================================================== -->
+  <div id="simulators-screen" class="hidden space-y-2">
+
+    <!-- شريط التبديل العلوي بأسلوب Tinkercad -->
+    <div class="bg-[#0d1424] border border-sky-400/30 rounded-2xl p-2 space-y-1.5">
+      <div class="flex justify-between items-center gap-2 px-0.5">
+        <span class="text-xs font-black text-sky-300">🧪 مختبر المحاكيات</span>
+        <div class="flex items-center gap-1.5">
+          <span class="text-[10px] text-slate-400 font-bold">الغرفة:</span>
+          <select id="sim-room-select" onchange="selectSimRoom(this.value)"
+                  class="bg-[#161f30] border border-white/15 rounded-lg px-2 py-0.5 text-[11px] font-black text-white"></select>
+        </div>
+      </div>
+      <div class="grid grid-cols-3 gap-1">
+        <button onclick="openSimTab('3d')" id="stab-3d" class="py-2 rounded-xl bg-sky-500 text-slate-950 font-black text-[11px]">
+          🧊 3D Designs
+        </button>
+        <button onclick="openSimTab('circuits')" id="stab-circuits" class="py-2 rounded-xl bg-slate-800 text-slate-300 font-black text-[11px]">
+          🔌 Circuits
+        </button>
+        <button onclick="openSimTab('codeblocks')" id="stab-codeblocks" class="py-2 rounded-xl bg-slate-800 text-slate-300 font-black text-[11px]">
+          🧩 Codeblocks
+        </button>
+      </div>
+    </div>
+
+    <!-- المحاكي الأول: 3D Designs (Place It / View It / Move It) -->
+    <div id="sim-panel-3d" class="space-y-2"></div>
+
+    <!-- المحاكي الثاني: Circuits (Arduino + Breadboard + NMOS 9V) -->
+    <div id="sim-panel-circuits" class="hidden space-y-2"></div>
+
+    <!-- المحاكي الثالث: Codeblocks (الكتل البرمجية للقواعد الذكية) -->
+    <div id="sim-panel-codeblocks" class="hidden space-y-2"></div>
+
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 3. شاشة التقارير ومصفوفة ربط عناصر المشروع التسعة                     -->
   <!-- ===================================================================== -->
   <div id="reports-screen" class="hidden space-y-2">
-    <div class="grid grid-cols-2 gap-1.5">
-      <button onclick="switchReport('operator')" id="rep-tab-op" class="py-2.5 rounded-2xl bg-purple-600 text-white font-black text-xs">
-        👷 1. أمر عمل المشغّل (أردو)
+    <div class="grid grid-cols-3 gap-1">
+      <button onclick="switchReport('operator')" id="rep-tab-op" class="py-2.5 rounded-2xl bg-purple-600 text-white font-black text-[11px]">
+        👷 1. المشغّل (أردو)
       </button>
-      <button onclick="switchReport('basem')" id="rep-tab-bm" class="py-2.5 rounded-2xl bg-slate-800 text-slate-300 font-black text-xs">
-        🏛️ 2. تقرير أستاذ باسم
+      <button onclick="switchReport('basem')" id="rep-tab-bm" class="py-2.5 rounded-2xl bg-slate-800 text-slate-300 font-black text-[11px]">
+        🏛️ 2. أستاذ باسم
+      </button>
+      <button onclick="switchReport('matrix')" id="rep-tab-mx" class="py-2.5 rounded-2xl bg-slate-800 text-slate-300 font-black text-[11px]">
+        🧩 3. عناصر المشروع
       </button>
     </div>
 
-    <pre id="wa-text-box" class="bg-[#0b1120] border border-white/15 rounded-2xl p-3 text-xs text-slate-100 whitespace-pre-wrap font-sans leading-relaxed max-h-[50vh] overflow-y-auto"></pre>
+    <div id="wa-report-wrapper" class="space-y-2">
+      <pre id="wa-text-box" class="bg-[#0b1120] border border-white/15 rounded-2xl p-3 text-xs text-slate-100 whitespace-pre-wrap font-sans leading-relaxed max-h-[48vh] overflow-y-auto"></pre>
 
-    <div class="space-y-1.5">
       <a id="btn-direct-wa" href="#" target="_blank"
          class="block w-full py-3 rounded-2xl bg-[#25D366] text-slate-950 font-black text-sm text-center no-underline shadow-lg">
         📲 إرسال عبر واتساب مباشرة
       </a>
+
       <div class="grid grid-cols-3 gap-1.5">
         <button onclick="copyReportText()" class="py-2.5 rounded-2xl bg-slate-800 border border-white/15 text-white font-black text-[11px]">
           📋 نسخ النص
@@ -252,10 +323,12 @@ HTML_APP = r"""<!DOCTYPE html>
         </button>
       </div>
     </div>
+
+    <div id="project-matrix-wrapper" class="hidden space-y-2"></div>
   </div>
 
   <!-- ===================================================================== -->
-  <!-- شاشة الساكن (تفتح تلقائياً عند دخول الرابط ?room=XXX)                 -->
+  <!-- 4. شاشة الساكن (تفتح تلقائياً عند دخول الرابط ?room=XXX)              -->
   <!-- ===================================================================== -->
   <div id="resident-screen" class="hidden space-y-2.5"></div>
 
@@ -263,15 +336,18 @@ HTML_APP = r"""<!DOCTYPE html>
   <div id="toast-msg" class="fixed top-2.5 left-1/2 -translate-x-1/2 z-50 pointer-events-none"></div>
 
   <!-- ===================================================================== -->
-  <!-- شريط التنقل السفلي الثابت للإبهام (زران فقط)                          -->
+  <!-- شريط التنقل السفلي الثابت للإبهام (3 أزرار متناسقة)                   -->
   <!-- ===================================================================== -->
   <nav class="fixed bottom-0 left-0 right-0 z-40 bg-[#090e1a]/95 backdrop-blur border-t border-white/15">
-    <div class="max-w-[480px] mx-auto grid grid-cols-2 gap-2 p-1.5">
-      <button onclick="openMainTab('inspector')" id="bnav-inspector" class="py-2.5 rounded-2xl bg-emerald-500 text-slate-950 font-black text-sm">
-        🧭 الجولة السريعة
+    <div class="max-w-[500px] mx-auto grid grid-cols-3 gap-1.5 p-1.5">
+      <button onclick="openMainTab('inspector')" id="bnav-inspector" class="py-2.5 rounded-2xl bg-emerald-500 text-slate-950 font-black text-xs">
+        🧭 الجولة
       </button>
-      <button onclick="openMainTab('reports')" id="bnav-reports" class="py-2.5 rounded-2xl bg-slate-900 text-slate-300 font-black text-sm">
-        📲 تقارير واتساب
+      <button onclick="openMainTab('simulators')" id="bnav-simulators" class="py-2.5 rounded-2xl bg-slate-900 text-slate-300 font-black text-xs">
+        🧪 المحاكيات
+      </button>
+      <button onclick="openMainTab('reports')" id="bnav-reports" class="py-2.5 rounded-2xl bg-slate-900 text-slate-300 font-black text-xs">
+        📲 التقارير
       </button>
     </div>
   </nav>
@@ -294,7 +370,7 @@ HTML_APP = r"""<!DOCTYPE html>
 
     const INIT_ROOM = "__ROOM__";
     const INIT_ACTION = "__ACTION__";
-    const STORE_KEY = "sakan_u3_smartnav_v18_3";
+    const STORE_KEY = "sakan_u3_tinker_v20";
 
     function createDefaultData() {
       const rooms = {};
@@ -304,9 +380,10 @@ HTML_APP = r"""<!DOCTYPE html>
           rooms[code] = {
             code,
             floor: f.code,
-            status: "clean", // clean | heater | basket | locked | warning | violation
-            warnings: 0,     // 0 = سجل نظيف، 1 = إنذار أول، >= 2 = قيد مخالفة (تكرار)
-            fault: null,     // { type: 'ac'|'pl'|'el', createdTs }
+            status: "clean",
+            warnings: 0,
+            supplyNeed: false,
+            fault: null,
             checkedTs: 0
           };
         }
@@ -317,6 +394,13 @@ HTML_APP = r"""<!DOCTYPE html>
         walkDir: 1,
         autoNext: true,
         reportMode: "operator",
+        rules: {
+          graduatedWarn: true,
+          justiceShield: true,
+          autoNmos: true,
+          hide5Days: true,
+          supplyToOp: true
+        },
         rooms
       };
     }
@@ -325,18 +409,43 @@ HTML_APP = r"""<!DOCTYPE html>
     let undoSnapshot = null;
     let navTimer = null;
 
+    // حالة مختبر المحاكيات (3D Designs + Circuits + Codeblocks)
+    let sim = {
+      tab: "3d",
+      viewName: "iso",
+      rx: 34,
+      ry: -14,
+      scale: 0.96,
+      tool3d: "view", // view | clean | heater | ac | pl | supply | locked
+      circuitModel: "nmos", // nmos | sensor | floorleds
+      loadType: "ac",       // ac | pl | heater
+      gateV: 0.0,
+      lastTrace: []
+    };
+
     function loadApp() {
       try {
-        const raw = localStorage.getItem(STORE_KEY) || localStorage.getItem("sakan_u3_smartnav_v18_2");
+        const raw =
+          localStorage.getItem(STORE_KEY) ||
+          localStorage.getItem("sakan_u3_pm9_v19") ||
+          localStorage.getItem("sakan_u3_smartnav_v18_3");
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed && parsed.rooms && parsed.rooms["301"]) {
             if (typeof parsed.walkDir !== "number") parsed.walkDir = 1;
             if (typeof parsed.autoNext !== "boolean") parsed.autoNext = true;
+            if (!parsed.rules) {
+              parsed.rules = {
+                graduatedWarn: true,
+                justiceShield: true,
+                autoNmos: true,
+                hide5Days: true,
+                supplyToOp: true
+              };
+            }
             Object.values(parsed.rooms).forEach(r => {
-              if (typeof r.warnings !== "number") {
-                r.warnings = r.status === "violation" ? 2 : 0;
-              }
+              if (typeof r.warnings !== "number") r.warnings = r.status === "violation" ? 2 : 0;
+              if (typeof r.supplyNeed !== "boolean") r.supplyNeed = false;
             });
             return parsed;
           }
@@ -354,14 +463,14 @@ HTML_APP = r"""<!DOCTYPE html>
     function toast(text) {
       const el = document.getElementById("toast-msg");
       el.innerHTML = `<div class="bg-slate-900/95 border border-emerald-400 text-emerald-200 px-3.5 py-1.5 rounded-full text-xs font-black shadow-2xl whitespace-nowrap">${text}</div>`;
-      setTimeout(() => { if (el) el.innerHTML = ""; }, 1800);
+      setTimeout(() => { if (el) el.innerHTML = ""; }, 1850);
     }
 
     function isHidden5Days(rm) {
-      if (!rm.checkedTs) return false;
+      if (!app.rules.hide5Days || !rm.checkedTs) return false;
       const fiveDaysMs = 5 * 24 * 60 * 60 * 1000;
       const isRecent = (Date.now() - rm.checkedTs) < fiveDaysMs;
-      return isRecent && rm.status === "clean" && !rm.fault;
+      return isRecent && rm.status === "clean" && !rm.fault && !rm.supplyNeed;
     }
 
     function getFloorRooms(floorCode) {
@@ -418,10 +527,10 @@ HTML_APP = r"""<!DOCTYPE html>
       app.autoNext = !app.autoNext;
       saveApp();
       renderInspector(false);
-      toast(app.autoNext ? "🧭 تم تفعيل التنقل التلقائي بعد التسجيل" : "⏸️ تم إيقاف التنقل التلقائي (لتعدد الملاحظات)");
+      toast(app.autoNext ? "🧭 تم تفعيل التنقل التلقائي بعد التسجيل" : "⏸️ تم إيقاف التنقل التلقائي");
     }
 
-    function doRoomAction(action) {
+    function doRoomAction(action, stayHere = false) {
       const rm = app.rooms[app.room];
       if (!rm) return;
 
@@ -436,10 +545,11 @@ HTML_APP = r"""<!DOCTYPE html>
       const recordedCode = rm.code;
 
       if (action === "clean") {
-        // اعتماد النظافة مع الاحتفاظ بسجل الإنذارات السابقة لكشف التكرار مستقبلاً
         rm.status = "clean";
         rm.fault = null;
+        rm.supplyNeed = false;
         rm.checkedTs = Date.now();
+        if (app.rules.autoNmos) sim.gateV = 0.0;
         toast(rm.warnings > 0 ? `🌟 ${recordedCode} نظيفة (سجلها: ${rm.warnings} إنذار)` : `🌟 ${recordedCode} نظيفة`);
       } else if (action === "locked") {
         rm.status = "locked";
@@ -448,31 +558,43 @@ HTML_APP = r"""<!DOCTYPE html>
       } else if (action === "heater") {
         rm.status = rm.status === "heater" ? "basket" : "heater";
         rm.checkedTs = Date.now();
+        if (app.rules.autoNmos && rm.status === "heater") {
+          sim.loadType = "heater";
+          sim.gateV = 5.0;
+        }
         toast(rm.status === "heater" ? `🍳 سُجّل سخان في ${recordedCode}` : `📥 سُلّم سخان ${recordedCode} بالسبت`);
+      } else if (action === "supply") {
+        rm.supplyNeed = !rm.supplyNeed;
+        rm.checkedTs = Date.now();
+        toast(rm.supplyNeed ? `📦 طُلب تزويد/قطع غيار لغرفة ${recordedCode}` : `✅ أُغلق طلب التزويد لغرفة ${recordedCode}`);
       } else if (action === "warn_or_violate") {
-        // درع العدالة يمنع الإنذار أو المخالفة إذا كان هناك عطل صيانة مفتوح
-        if (rm.fault) {
+        if (app.rules.justiceShield && rm.fault) {
           toast(`🛡️ درع العدالة: لا مخالفة لوجود عطل مفتوح`);
           return;
         }
-        if (rm.warnings === 0) {
+        if (!app.rules.graduatedWarn || rm.warnings >= 1) {
+          rm.warnings = Math.max(2, rm.warnings + 1);
+          rm.status = "violation";
+          rm.checkedTs = Date.now();
+          toast(`🚨 قُيّدت مخالفة على ${recordedCode} (تكرار للمرة ${rm.warnings})`);
+        } else {
           rm.warnings = 1;
           rm.status = "warning";
           rm.checkedTs = Date.now();
           toast(`⚠️ إنذار أول على ${recordedCode} (التكرار = مخالفة)`);
-        } else {
-          rm.warnings += 1;
-          rm.status = "violation";
-          rm.checkedTs = Date.now();
-          toast(`🚨 قُيّدت مخالفة على ${recordedCode} (تكرار للمرة ${rm.warnings})`);
         }
       } else if (action.startsWith("fault:")) {
         const fType = action.split(":")[1];
         if (rm.fault && rm.fault.type === fType) {
           rm.fault = null;
+          if (app.rules.autoNmos) sim.gateV = 0.0;
           toast(`✅ أُغلق بلاغ ${FAULT_META[fType].label} في ${recordedCode}`);
         } else {
           rm.fault = { type: fType, createdTs: Date.now() };
+          if (app.rules.autoNmos && (fType === "ac" || fType === "pl")) {
+            sim.loadType = fType;
+            sim.gateV = 5.0;
+          }
           toast(`🛠️ بلاغ ${FAULT_META[fType].label} في ${recordedCode}`);
         }
         rm.checkedTs = Date.now();
@@ -481,7 +603,7 @@ HTML_APP = r"""<!DOCTYPE html>
       saveApp();
       renderInspector(true);
 
-      if (app.autoNext) {
+      if (app.autoNext && !stayHere) {
         navTimer = setTimeout(() => {
           jumpSmart(app.floor, recordedCode);
           saveApp();
@@ -541,25 +663,37 @@ HTML_APP = r"""<!DOCTYPE html>
 
     function openMainTab(tab) {
       const insp = document.getElementById("inspector-screen");
+      const sims = document.getElementById("simulators-screen");
       const reps = document.getElementById("reports-screen");
       const b1 = document.getElementById("bnav-inspector");
-      const b2 = document.getElementById("bnav-reports");
+      const b2 = document.getElementById("bnav-simulators");
+      const b3 = document.getElementById("bnav-reports");
+
+      insp.classList.add("hidden");
+      sims.classList.add("hidden");
+      reps.classList.add("hidden");
+      b1.className = "py-2.5 rounded-2xl bg-slate-900 text-slate-300 font-black text-xs";
+      b2.className = "py-2.5 rounded-2xl bg-slate-900 text-slate-300 font-black text-xs";
+      b3.className = "py-2.5 rounded-2xl bg-slate-900 text-slate-300 font-black text-xs";
 
       if (tab === "inspector") {
         insp.classList.remove("hidden");
-        reps.classList.add("hidden");
-        b1.className = "py-2.5 rounded-2xl bg-emerald-500 text-slate-950 font-black text-sm";
-        b2.className = "py-2.5 rounded-2xl bg-slate-900 text-slate-300 font-black text-sm";
+        b1.className = "py-2.5 rounded-2xl bg-emerald-500 text-slate-950 font-black text-xs";
         renderInspector(false);
+      } else if (tab === "simulators") {
+        sims.classList.remove("hidden");
+        b2.className = "py-2.5 rounded-2xl bg-sky-500 text-slate-950 font-black text-xs";
+        renderSimulators();
       } else {
-        insp.classList.add("hidden");
         reps.classList.remove("hidden");
-        b2.className = "py-2.5 rounded-2xl bg-emerald-500 text-slate-950 font-black text-sm";
-        b1.className = "py-2.5 rounded-2xl bg-slate-900 text-slate-300 font-black text-sm";
+        b3.className = "py-2.5 rounded-2xl bg-emerald-500 text-slate-950 font-black text-xs";
         renderReports();
       }
     }
 
+    // =========================================================================
+    // 1. عرض شاشة الفحص الميداني (v19.0)
+    // =========================================================================
     function renderInspector(justRecorded = false) {
       const allRooms = Object.values(app.rooms);
       const doneAll = allRooms.filter(isHidden5Days).length;
@@ -589,12 +723,16 @@ HTML_APP = r"""<!DOCTYPE html>
 
       const floorHeaters = floorRooms.filter(r => r.status === "heater").map(r => r.code);
       const floorViolations = floorRooms.filter(r => r.status === "violation").map(r => `${r.code}(×${r.warnings})`);
+      const floorSupplies = floorRooms.filter(r => r.supplyNeed).map(r => r.code);
       const alertsHtml = [];
       if (floorHeaters.length) {
         alertsHtml.push(`<div class="bg-amber-500/15 border border-amber-400/50 rounded-xl px-3 py-1 text-xs font-black text-amber-200 flex justify-between"><span>🔥 سخانات (${fl.name}):</span><span>${floorHeaters.join(" ، ")}</span></div>`);
       }
       if (floorViolations.length) {
         alertsHtml.push(`<div class="bg-rose-500/15 border border-rose-400/50 rounded-xl px-3 py-1 text-xs font-black text-rose-200 flex justify-between"><span>🚨 مخالفات تكرار (${fl.name}):</span><span>${floorViolations.join(" ، ")}</span></div>`);
+      }
+      if (floorSupplies.length) {
+        alertsHtml.push(`<div class="bg-indigo-500/15 border border-indigo-400/50 rounded-xl px-3 py-1 text-xs font-black text-indigo-200 flex justify-between"><span>📦 طلبات تزويد (${fl.name}):</span><span>${floorSupplies.join(" ، ")}</span></div>`);
       }
       document.getElementById("floor-heater-strip").innerHTML = alertsHtml.join("");
 
@@ -616,6 +754,9 @@ HTML_APP = r"""<!DOCTYPE html>
             } else if (r.fault) {
               bg = "bg-sky-500/25 text-sky-200 border-sky-400/50";
               prefix = "🛠️";
+            } else if (r.supplyNeed) {
+              bg = "bg-indigo-500/25 text-indigo-200 border-indigo-400/50";
+              prefix = "📦";
             } else if (r.status === "heater") {
               bg = "bg-amber-500/25 text-amber-200 border-amber-400/50";
               prefix = "🍳";
@@ -634,7 +775,7 @@ HTML_APP = r"""<!DOCTYPE html>
       let statusBadge = `<span class="bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 px-3 py-0.5 rounded-full text-xs font-black">🌟 جاهزة للاعتماد</span>`;
       if (rm.fault) {
         const fm = FAULT_META[rm.fault.type];
-        statusBadge = `<span class="bg-sky-500/20 border border-sky-400 text-sky-200 px-3 py-0.5 rounded-full text-xs font-black">${fm.emoji} بلاغ ${fm.label} مسجّل (🛡️ محمية)</span>`;
+        statusBadge = `<span class="bg-sky-500/20 border border-sky-400 text-sky-200 px-3 py-0.5 rounded-full text-xs font-black">${fm.emoji} بلاغ ${fm.label} مسجّل ${app.rules.justiceShield ? "(🛡️ محمية)" : ""}</span>`;
       } else if (rm.status === "violation") {
         statusBadge = `<span class="bg-rose-500/25 border border-rose-400 text-rose-200 px-3 py-0.5 rounded-full text-xs font-black">🚨 مخالفة مقيدة (تكرار للمرة ${rm.warnings})</span>`;
       } else if (rm.status === "warning") {
@@ -649,6 +790,10 @@ HTML_APP = r"""<!DOCTYPE html>
         statusBadge = `<span class="bg-orange-500/15 border border-orange-400/50 text-orange-200 px-3 py-0.5 rounded-full text-xs font-black">🌟 نظيفة (⚠️ عليها ${rm.warnings} إنذار سابق)</span>`;
       }
 
+      const supplyTag = rm.supplyNeed
+        ? `<div class="pt-0.5"><span class="bg-indigo-500/20 border border-indigo-400 text-indigo-200 px-2.5 py-0.5 rounded-full text-[10px] font-black">📦 مطلوب تزويد / قطع غيار</span></div>`
+        : "";
+
       const cardFlash = justRecorded ? "border-emerald-400 bg-emerald-950/30 scale-[0.99]" : "border-white/15 bg-[#0d1424]";
 
       document.getElementById("center-room-stage").innerHTML = `
@@ -656,6 +801,7 @@ HTML_APP = r"""<!DOCTYPE html>
           <div class="text-[11px] font-bold text-slate-400">${fl.name}</div>
           <div class="text-5xl font-black text-white leading-none py-0.5">${rm.code}</div>
           <div>${statusBadge}</div>
+          ${supplyTag}
           ${rm.warnings > 0 ? `
             <div class="pt-0.5">
               <button onclick="resetRoomWarnings('${rm.code}')" class="text-[10px] text-slate-400 underline font-bold">
@@ -673,8 +819,7 @@ HTML_APP = r"""<!DOCTYPE html>
         </div>
       `;
 
-      // الزر الذكي المتدرج: إنذار في المرة الأولى، ومخالفة عند التكرار في المرة الثانية
-      const isRepeat = rm.warnings >= 1;
+      const isRepeat = !app.rules.graduatedWarn || rm.warnings >= 1;
       const warnBtnClass = isRepeat
         ? "col-span-4 py-3.5 rounded-2xl bg-rose-500/25 border border-rose-400 text-rose-200 font-black text-xs"
         : "col-span-4 py-3.5 rounded-2xl bg-orange-500/25 border border-orange-400 text-orange-200 font-black text-xs";
@@ -683,22 +828,26 @@ HTML_APP = r"""<!DOCTYPE html>
         : `⚠️ إنذار (1) ➔`;
 
       document.getElementById("thumb-controls").innerHTML = `
-        <div class="grid grid-cols-4 gap-1.5">
+        <div class="grid grid-cols-5 gap-1">
           <button onclick="doRoomAction('heater')"
-                  class="py-2.5 rounded-2xl font-black text-xs border ${rm.status === "heater" ? "bg-amber-500 text-slate-950 border-amber-300" : "bg-[#0d1424] border-white/15 text-amber-200"}">
+                  class="py-2.5 rounded-2xl font-black text-[11px] border ${rm.status === "heater" ? "bg-amber-500 text-slate-950 border-amber-300" : "bg-[#0d1424] border-white/15 text-amber-200"}">
             🍳 سخان
           </button>
           <button onclick="doRoomAction('fault:ac')"
-                  class="py-2.5 rounded-2xl font-black text-xs border ${rm.fault?.type === "ac" ? "bg-sky-500 text-slate-950 border-sky-300" : "bg-[#0d1424] border-white/15 text-sky-200"}">
+                  class="py-2.5 rounded-2xl font-black text-[11px] border ${rm.fault?.type === "ac" ? "bg-sky-500 text-slate-950 border-sky-300" : "bg-[#0d1424] border-white/15 text-sky-200"}">
             ❄️ مكيف
           </button>
           <button onclick="doRoomAction('fault:pl')"
-                  class="py-2.5 rounded-2xl font-black text-xs border ${rm.fault?.type === "pl" ? "bg-sky-500 text-slate-950 border-sky-300" : "bg-[#0d1424] border-white/15 text-sky-200"}">
+                  class="py-2.5 rounded-2xl font-black text-[11px] border ${rm.fault?.type === "pl" ? "bg-sky-500 text-slate-950 border-sky-300" : "bg-[#0d1424] border-white/15 text-sky-200"}">
             💧 سباكة
           </button>
           <button onclick="doRoomAction('fault:el')"
-                  class="py-2.5 rounded-2xl font-black text-xs border ${rm.fault?.type === "el" ? "bg-sky-500 text-slate-950 border-sky-300" : "bg-[#0d1424] border-white/15 text-sky-200"}">
+                  class="py-2.5 rounded-2xl font-black text-[11px] border ${rm.fault?.type === "el" ? "bg-sky-500 text-slate-950 border-sky-300" : "bg-[#0d1424] border-white/15 text-sky-200"}">
             ⚡ كهرباء
+          </button>
+          <button onclick="doRoomAction('supply')"
+                  class="py-2.5 rounded-2xl font-black text-[11px] border ${rm.supplyNeed ? "bg-indigo-500 text-white border-indigo-300" : "bg-[#0d1424] border-white/15 text-indigo-200"}">
+            📦 تزويد
           </button>
         </div>
 
@@ -718,6 +867,493 @@ HTML_APP = r"""<!DOCTYPE html>
       `;
     }
 
+    // =========================================================================
+    // 2. مختبر المحاكيات (Tinkercad Style: 3D Designs + Circuits + Codeblocks)
+    // =========================================================================
+    function populateSimRoomSelect() {
+      const sel = document.getElementById("sim-room-select");
+      if (!sel) return;
+      if (!sel.options.length) {
+        Object.keys(app.rooms).sort().forEach(rc => {
+          const opt = document.createElement("option");
+          opt.value = rc;
+          opt.textContent = `غرفة ${rc}`;
+          sel.appendChild(opt);
+        });
+      }
+      sel.value = app.room;
+    }
+
+    function selectSimRoom(code) {
+      if (!app.rooms[code]) return;
+      app.room = code;
+      app.floor = app.rooms[code].floor;
+      saveApp();
+      renderSimulators();
+    }
+
+    function openSimTab(t) {
+      sim.tab = t;
+      renderSimulators();
+    }
+
+    function renderSimulators() {
+      populateSimRoomSelect();
+
+      const tabs = ["3d", "circuits", "codeblocks"];
+      tabs.forEach(t => {
+        const btn = document.getElementById(`stab-${t}`);
+        const pnl = document.getElementById(`sim-panel-${t}`);
+        if (t === sim.tab) {
+          btn.className = "py-2 rounded-xl bg-sky-500 text-slate-950 font-black text-[11px]";
+          pnl.classList.remove("hidden");
+        } else {
+          btn.className = "py-2 rounded-xl bg-slate-800 text-slate-300 font-black text-[11px]";
+          pnl.classList.add("hidden");
+        }
+      });
+
+      if (sim.tab === "3d") render3DDesigns();
+      else if (sim.tab === "circuits") renderCircuits();
+      else renderCodeblocks();
+    }
+
+    // ---------- 2A. 3D Designs (Place It / View It / Move It) ----------
+    function set3DView(name) {
+      sim.viewName = name;
+      if (name === "top") { sim.rx = 52; sim.ry = 0; sim.scale = 0.92; }
+      else if (name === "front") { sim.rx = 4; sim.ry = 0; sim.scale = 1.0; }
+      else if (name === "right") { sim.rx = 18; sim.ry = -28; sim.scale = 0.92; }
+      else { sim.rx = 34; sim.ry = -14; sim.scale = 0.96; }
+      render3DDesigns();
+    }
+
+    function nudge3D(drx, dry, ds) {
+      sim.viewName = "custom";
+      sim.rx = Math.max(0, Math.min(58, sim.rx + drx));
+      sim.ry = Math.max(-36, Math.min(36, sim.ry + dry));
+      sim.scale = Math.max(0.76, Math.min(1.12, +(sim.scale + ds).toFixed(2)));
+      render3DDesigns();
+    }
+
+    function set3DTool(tool) {
+      sim.tool3d = tool;
+      render3DDesigns();
+    }
+
+    function tap3DRoom(code) {
+      const rm = app.rooms[code];
+      if (!rm) return;
+      app.room = code;
+      app.floor = rm.floor;
+
+      if (sim.tool3d !== "view") {
+        undoSnapshot = JSON.stringify(app);
+        if (sim.tool3d === "clean") { rm.status = "clean"; rm.fault = null; rm.supplyNeed = false; rm.checkedTs = Date.now(); toast(`🌟 وُضعت: نظيفة (${code})`); }
+        else if (sim.tool3d === "heater") { rm.status = rm.status === "heater" ? "basket" : "heater"; rm.checkedTs = Date.now(); toast(`🍳 سخان (${code})`); }
+        else if (sim.tool3d === "ac") { rm.fault = rm.fault?.type === "ac" ? null : { type: "ac", createdTs: Date.now() }; rm.checkedTs = Date.now(); toast(`❄️ عطل تكييف (${code})`); }
+        else if (sim.tool3d === "pl") { rm.fault = rm.fault?.type === "pl" ? null : { type: "pl", createdTs: Date.now() }; rm.checkedTs = Date.now(); toast(`💧 سباكة (${code})`); }
+        else if (sim.tool3d === "supply") { rm.supplyNeed = !rm.supplyNeed; rm.checkedTs = Date.now(); toast(`📦 تزويد (${code})`); }
+        else if (sim.tool3d === "locked") { rm.status = "locked"; rm.checkedTs = Date.now(); toast(`🔒 مقفلة (${code})`); }
+        saveApp();
+      }
+      render3DDesigns();
+      populateSimRoomSelect();
+    }
+
+    function room3DColor(rm) {
+      if (rm.status === "violation") return "bg-rose-500 border-rose-300 text-white";
+      if (rm.fault) return "bg-sky-500 border-sky-200 text-slate-950";
+      if (rm.warnings >= 1) return "bg-orange-500 border-orange-200 text-slate-950";
+      if (rm.status === "heater") return "bg-amber-400 border-amber-200 text-slate-950";
+      if (rm.supplyNeed) return "bg-indigo-500 border-indigo-200 text-white";
+      if (rm.status === "locked") return "bg-slate-600 border-slate-400 text-white";
+      if (isHidden5Days(rm)) return "bg-emerald-500 border-emerald-200 text-slate-950";
+      return "bg-[#1e293b] border-slate-600 text-slate-200";
+    }
+
+    function render3DDesigns() {
+      const panel = document.getElementById("sim-panel-3d");
+      const tools = [
+        { id: "view", lbl: "👆 عرض" },
+        { id: "clean", lbl: "🌟 نظيفة" },
+        { id: "heater", lbl: "🍳 سخان" },
+        { id: "ac", lbl: "❄️ مكيف" },
+        { id: "pl", lbl: "💧 سباكة" },
+        { id: "supply", lbl: "📦 تزويد" },
+        { id: "locked", lbl: "🔒 قفل" }
+      ];
+      const views = [
+        { id: "top", lbl: "TOP أعلى" },
+        { id: "front", lbl: "FRONT أمام" },
+        { id: "right", lbl: "RIGHT يمين" },
+        { id: "iso", lbl: "ISO مائل" }
+      ];
+      const gapPx = sim.viewName === "front" ? 6 : (sim.viewName === "top" ? 4 : 8);
+      const sx = sim.ry < 0 ? 5 : (sim.ry > 0 ? -5 : 0);
+      const sy = sim.rx > 15 ? 7 : 3;
+
+      const floorsHtml = FLOORS.map(f => {
+        const list = getFloorRooms(f.code);
+        const gridCols = f.count <= 7 ? "grid-cols-7" : "grid-cols-10";
+        return `
+          <div class="floor-slab rounded-xl border border-sky-400/35 bg-[#0f172a]/95 p-1.5"
+               style="transform: perspective(760px) rotateX(${sim.rx}deg) rotateY(${sim.ry}deg) scale(${sim.scale}); box-shadow: ${sx}px ${sy}px 0 rgba(14,116,144,0.42), ${sx * 1.6}px ${sy * 1.6}px 14px rgba(0,0,0,0.6); margin-bottom: ${gapPx}px;">
+            <div class="flex justify-between items-center text-[9px] font-black text-sky-200 px-0.5 mb-1">
+              <span>${f.name} (${f.short})</span>
+              <span class="text-slate-400">${list.filter(isHidden5Days).length}/${f.count} منجز</span>
+            </div>
+            <div class="grid ${gridCols} gap-1">
+              ${list.map(r => {
+                const ring = r.code === app.room ? "ring-2 ring-white scale-110 z-10" : "";
+                return `<button onclick="tap3DRoom('${r.code}')" class="${room3DColor(r)} ${ring} border rounded text-[8px] font-black py-1 leading-none">${r.code}</button>`;
+              }).join("")}
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      const rm = app.rooms[app.room];
+      panel.innerHTML = `
+        <div class="bg-[#0d1424] border border-white/10 rounded-2xl p-2 space-y-1.5">
+          <div class="flex justify-between items-center text-[10px] font-black text-slate-300">
+            <span>🎲 View It (منظور المكعب)</span>
+            <span>Move It (تدوير وتكبير)</span>
+          </div>
+          <div class="flex justify-between gap-1">
+            <div class="grid grid-cols-4 gap-1 flex-1">
+              ${views.map(v => `<button onclick="set3DView('${v.id}')" class="py-1 rounded-lg text-[9px] font-black border ${sim.viewName === v.id ? "bg-rose-500 text-white border-rose-300" : "bg-[#070b14] text-slate-300 border-white/15"}">${v.lbl}</button>`).join("")}
+            </div>
+            <div class="flex gap-1">
+              <button onclick="nudge3D(0,-8,0)" class="px-2 py-1 rounded-lg bg-[#070b14] border border-white/15 text-[10px] font-black">◀</button>
+              <button onclick="nudge3D(0,8,0)" class="px-2 py-1 rounded-lg bg-[#070b14] border border-white/15 text-[10px] font-black">▶</button>
+              <button onclick="nudge3D(0,0,0.06)" class="px-2 py-1 rounded-lg bg-[#070b14] border border-white/15 text-[10px] font-black">＋</button>
+              <button onclick="nudge3D(0,0,-0.06)" class="px-2 py-1 rounded-lg bg-[#070b14] border border-white/15 text-[10px] font-black">－</button>
+            </div>
+          </div>
+          <div class="flex items-center gap-1 overflow-x-auto no-scrollbar pt-0.5">
+            <span class="text-[9px] font-black text-amber-300 shrink-0">Place It:</span>
+            ${tools.map(t => `<button onclick="set3DTool('${t.id}')" class="px-2 py-1 rounded-lg text-[10px] font-black shrink-0 border ${sim.tool3d === t.id ? "bg-amber-400 text-slate-950 border-amber-200" : "bg-[#070b14] text-slate-300 border-white/15"}">${t.lbl}</button>`).join("")}
+          </div>
+        </div>
+
+        <div class="bg-[#060b16] border border-sky-400/20 rounded-2xl p-2.5 overflow-hidden"
+             style="background-image: linear-gradient(rgba(56,189,248,0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(56,189,248,0.07) 1px, transparent 1px); background-size: 16px 16px;">
+          ${floorsHtml}
+        </div>
+
+        <div class="bg-[#0d1424] border border-white/10 rounded-xl px-3 py-2 flex justify-between items-center text-[11px]">
+          <span>غرفة <b class="text-white">${rm.code}</b> — ${rm.fault ? FAULT_META[rm.fault.type].label : (rm.status === "violation" ? "مخالفة تكرار" : (rm.status === "heater" ? "سخان" : (rm.status === "locked" ? "مقفلة" : (rm.warnings === 1 ? "إنذار 1" : (isHidden5Days(rm) ? "منجزة 5 أيام" : "جاهزة")))))}</span>
+          <div class="flex gap-1.5">
+            <button onclick="openSimTab('circuits')" class="px-2 py-1 rounded-lg bg-sky-500/20 border border-sky-400 text-sky-200 font-black text-[10px]">🔌 الدائرة</button>
+            <button onclick="openMainTab('inspector')" class="px-2 py-1 rounded-lg bg-emerald-500 text-slate-950 font-black text-[10px]">🧭 فحص</button>
+          </div>
+        </div>
+      `;
+    }
+
+    // ---------- 2B. Circuits (Arduino + Breadboard + 9V + NMOS nmos111) ----------
+    function setCircuitModel(m) {
+      sim.circuitModel = m;
+      renderCircuits();
+    }
+
+    function setCircuitLoad(l) {
+      sim.loadType = l;
+      renderCircuits();
+    }
+
+    function setGateVoltage(v) {
+      sim.gateV = Math.max(0, Math.min(5, parseFloat(v) || 0));
+      renderCircuits();
+    }
+
+    function applyCircuitToRoom() {
+      const rm = app.rooms[app.room];
+      if (!rm) return;
+      const isOn = sim.gateV >= 2.0;
+      undoSnapshot = JSON.stringify(app);
+      if (isOn) {
+        if (sim.loadType === "heater") {
+          rm.status = "heater";
+          toast(`🔌 تم تفعيل سخان في غرفة ${rm.code} من الدائرة`);
+        } else {
+          rm.fault = { type: sim.loadType, createdTs: Date.now() };
+          toast(`🔌 تم تسجيل بلاغ ${FAULT_META[sim.loadType].label} في غرفة ${rm.code}`);
+        }
+      } else {
+        rm.fault = null;
+        if (rm.status === "heater") rm.status = "clean";
+        toast(`✅ تم إيقاف الحمل وتنظيف حالة غرفة ${rm.code}`);
+      }
+      rm.checkedTs = Date.now();
+      saveApp();
+      renderCircuits();
+    }
+
+    function tapSensorButton() {
+      const rm = app.rooms[app.room];
+      if (!rm) return;
+      doRoomAction("warn_or_violate", true);
+      renderCircuits();
+    }
+
+    function renderCircuits() {
+      const panel = document.getElementById("sim-panel-circuits");
+      const rm = app.rooms[app.room];
+      const vgs = sim.gateV;
+      const isOn = vgs >= 2.0;
+      const idMa = isOn ? Math.min(850, Math.round((vgs - 2.0) * 280 + 10)) : 0;
+      const loadMeta = {
+        ac: { title: "مروحة التكييف", icon: "❄️", pin: "D9" },
+        pl: { title: "صمام الماء (صوبر)", icon: "💧", pin: "D10" },
+        heater: { title: "جرس إنذار السخان", icon: "🍳", pin: "D11" }
+      }[sim.loadType];
+
+      let bodyHtml = "";
+
+      if (sim.circuitModel === "nmos") {
+        bodyHtml = `
+          <div class="bg-[#0b1220] border border-sky-400/30 rounded-2xl p-2 space-y-2">
+            <div class="flex justify-between items-center text-[10px] font-black px-0.5">
+              <span class="text-sky-300">⚡ دائرة nmos111 (Arduino + 9V + NMOS + Breadboard)</span>
+              <span class="px-2 py-0.5 rounded-md ${isOn ? "bg-emerald-500/20 text-emerald-300" : "bg-slate-800 text-slate-400"}">
+                ${isOn ? "ON • يمر تيار" : "OFF • قطع"}
+              </span>
+            </div>
+
+            <!-- رسم SVG مبسّط للدائرة بأسلوب Tinkercad -->
+            <svg viewBox="0 0 360 155" class="w-full rounded-xl bg-[#e2e8f0] border border-slate-300">
+              <!-- لوحة تجارب Breadboard -->
+              <rect x="132" y="18" width="122" height="120" rx="6" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+              <line x1="138" y1="28" x2="248" y2="28" stroke="#ef4444" stroke-width="2"/>
+              <line x1="138" y1="36" x2="248" y2="36" stroke="#2563eb" stroke-width="2"/>
+              <line x1="138" y1="120" x2="248" y2="120" stroke="#ef4444" stroke-width="2"/>
+              <line x1="138" y1="128" x2="248" y2="128" stroke="#2563eb" stroke-width="2"/>
+              <!-- نقاط ثقوب -->
+              <g fill="#64748b" opacity="0.55">
+                <circle cx="148" cy="56" r="1.5"/><circle cx="164" cy="56" r="1.5"/><circle cx="180" cy="56" r="1.5"/><circle cx="196" cy="56" r="1.5"/><circle cx="212" cy="56" r="1.5"/><circle cx="228" cy="56" r="1.5"/>
+                <circle cx="148" cy="74" r="1.5"/><circle cx="164" cy="74" r="1.5"/><circle cx="180" cy="74" r="1.5"/><circle cx="196" cy="74" r="1.5"/><circle cx="212" cy="74" r="1.5"/><circle cx="228" cy="74" r="1.5"/>
+                <circle cx="148" cy="92" r="1.5"/><circle cx="164" cy="92" r="1.5"/><circle cx="180" cy="92" r="1.5"/><circle cx="196" cy="92" r="1.5"/><circle cx="212" cy="92" r="1.5"/><circle cx="228" cy="92" r="1.5"/>
+              </g>
+
+              <!-- بطاقة Arduino Uno -->
+              <rect x="8" y="34" width="96" height="92" rx="6" fill="#0284c7" stroke="#0369a1" stroke-width="2"/>
+              <rect x="1" y="56" width="12" height="22" rx="2" fill="#475569"/>
+              <rect x="18" y="42" width="76" height="10" rx="2" fill="#0f172a"/>
+              <rect x="18" y="108" width="76" height="10" rx="2" fill="#0f172a"/>
+              <rect x="34" y="70" width="46" height="22" rx="2" fill="#1e293b"/>
+              <text x="57" y="84" text-anchor="middle" fill="#e0f2fe" font-size="8" font-weight="900">UNO R3</text>
+              <text x="57" y="65" text-anchor="middle" fill="#bae6fd" font-size="6.5" font-weight="700">${loadMeta.pin} (PWM)</text>
+              <text x="57" y="103" text-anchor="middle" fill="#bae6fd" font-size="6.5" font-weight="700">GND</text>
+
+              <!-- بطارية 9V -->
+              <rect x="278" y="18" width="66" height="44" rx="6" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+              <rect x="278" y="18" width="66" height="12" rx="4" fill="#d97706"/>
+              <text x="311" y="45" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="900">9V</text>
+              <text x="311" y="56" text-anchor="middle" fill="#94a3b8" font-size="6.5">مصدر الحمل</text>
+
+              <!-- الترانزستور NMOS -->
+              <rect x="174" y="66" width="38" height="26" rx="3" fill="#0f172a" stroke="${isOn ? "#10b981" : "#64748b"}" stroke-width="2"/>
+              <text x="193" y="79" text-anchor="middle" fill="#f8fafc" font-size="7.5" font-weight="900">NMOS</text>
+              <text x="193" y="88" text-anchor="middle" fill="#38bdf8" font-size="6">G  D  S</text>
+
+              <!-- مقاومة Pull-down 10k -->
+              <rect x="148" y="96" width="18" height="8" rx="2" fill="#d6b48c" stroke="#78350f"/>
+              <line x1="157" y1="104" x2="157" y2="128" stroke="#1e293b" stroke-width="1.5"/>
+              <text x="157" y="114" text-anchor="middle" fill="#334155" font-size="5.5" font-weight="700">10kΩ</text>
+
+              <!-- الحمل (المروحة / الصمام / الجرس) -->
+              <circle cx="311" cy="108" r="24" fill="${isOn ? "#ecfdf5" : "#cbd5e1"}" stroke="${isOn ? "#10b981" : "#475569"}" stroke-width="2.5"/>
+              <g class="${isOn ? "spin-active" : ""}">
+                <line x1="311" y1="92" x2="311" y2="124" stroke="${isOn ? "#059669" : "#64748b"}" stroke-width="3" stroke-linecap="round"/>
+                <line x1="295" y1="108" x2="327" y2="108" stroke="${isOn ? "#059669" : "#64748b"}" stroke-width="3" stroke-linecap="round"/>
+              </g>
+              <text x="311" y="144" text-anchor="middle" fill="#0f172a" font-size="7" font-weight="900">${loadMeta.title}</text>
+
+              <!-- الأسلاك -->
+              <path d="M 104 47 L 157 47 L 157 79 L 174 79" fill="none" stroke="${isOn ? "#f59e0b" : "#94a3b8"}" stroke-width="2.5" class="${isOn ? "wire-active" : ""}"/>
+              <path d="M 104 113 L 138 128" fill="none" stroke="#1e293b" stroke-width="2"/>
+              <path d="M 206 92 L 206 128 L 248 128" fill="none" stroke="#1e293b" stroke-width="2"/>
+              <path d="M 278 36 L 266 36 L 266 108 L 287 108" fill="none" stroke="${isOn ? "#ef4444" : "#94a3b8"}" stroke-width="2.5" class="${isOn ? "wire-active" : ""}"/>
+              <path d="M 193 66 L 193 48 L 262 48 L 262 120 L 288 120" fill="none" stroke="${isOn ? "#10b981" : "#64748b"}" stroke-width="2.5" class="${isOn ? "wire-active" : ""}"/>
+            </svg>
+
+            <div class="grid grid-cols-3 gap-1">
+              <button onclick="setCircuitLoad('ac')" class="py-1.5 rounded-lg text-[10px] font-black border ${sim.loadType === "ac" ? "bg-sky-500 text-slate-950 border-sky-300" : "bg-[#070b14] text-slate-300 border-white/15"}">❄️ تكييف (D9)</button>
+              <button onclick="setCircuitLoad('pl')" class="py-1.5 rounded-lg text-[10px] font-black border ${sim.loadType === "pl" ? "bg-sky-500 text-slate-950 border-sky-300" : "bg-[#070b14] text-slate-300 border-white/15"}">💧 صوبر (D10)</button>
+              <button onclick="setCircuitLoad('heater')" class="py-1.5 rounded-lg text-[10px] font-black border ${sim.loadType === "heater" ? "bg-amber-400 text-slate-950 border-amber-200" : "bg-[#070b14] text-slate-300 border-white/15"}">🍳 سخان (D11)</button>
+            </div>
+
+            <div class="bg-[#070b14] border border-white/10 rounded-xl p-2 space-y-1.5">
+              <div class="flex justify-between text-[11px]">
+                <span class="text-slate-300">جهد بوابة NMOS (Vgs):</span>
+                <b class="${isOn ? "text-emerald-300" : "text-slate-400"}">${vgs.toFixed(1)} V &nbsp;|&nbsp; التيار ≈ ${idMa} mA</b>
+              </div>
+              <input type="range" min="0" max="5" step="0.5" value="${vgs}" oninput="setGateVoltage(this.value)" class="w-full" />
+              <div class="text-[9px] text-slate-400 flex justify-between">
+                <span>0V (إيقاف)</span>
+                <span>عتبة الفتح ≈ 2.0V</span>
+                <span>5V (تشغيل كامل)</span>
+              </div>
+            </div>
+
+            <button onclick="applyCircuitToRoom()" class="w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">
+              ⬇️ طبّق حالة الدائرة على غرفة ${rm.code} الآن
+            </button>
+          </div>
+        `;
+      } else if (sim.circuitModel === "sensor") {
+        const gOn = rm.status === "clean" && !rm.fault && rm.warnings === 0;
+        const oOn = rm.warnings === 1 && rm.status !== "violation";
+        const rOn = rm.status === "violation" || Boolean(rm.fault) || rm.status === "heater";
+        bodyHtml = `
+          <div class="bg-[#0b1220] border border-sky-400/30 rounded-2xl p-3 space-y-2.5 text-center">
+            <div class="text-[11px] font-black text-sky-300">🔴 لوحة حساس وإنذار غرفة ${rm.code} (Arduino + Breadboard)</div>
+            <div class="bb-pattern rounded-2xl border-2 border-slate-400 p-4 flex justify-around items-center">
+              <div class="space-y-1">
+                <div class="w-10 h-10 rounded-full mx-auto border-2 border-emerald-900 ${gOn ? "bg-emerald-400 shadow-[0_0_18px_#34d399]" : "bg-emerald-950"}"></div>
+                <div class="text-[10px] font-black text-slate-800">آمن (D4)</div>
+              </div>
+              <div class="space-y-1">
+                <div class="w-10 h-10 rounded-full mx-auto border-2 border-orange-900 ${oOn ? "bg-orange-400 led-pulse shadow-[0_0_18px_#fb923c]" : "bg-orange-950"}"></div>
+                <div class="text-[10px] font-black text-slate-800">إنذار 1 (D5)</div>
+              </div>
+              <div class="space-y-1">
+                <div class="w-10 h-10 rounded-full mx-auto border-2 border-rose-900 ${rOn ? "bg-rose-500 led-pulse shadow-[0_0_18px_#f43f5e]" : "bg-rose-950"}"></div>
+                <div class="text-[10px] font-black text-slate-800">خطر/عطل (D6)</div>
+              </div>
+            </div>
+            <button onclick="tapSensorButton()" class="w-full py-3 rounded-xl bg-amber-500 text-slate-950 font-black text-xs">
+              🔘 اضغط زر الحساس (تجربة إنذار / تكرار على غرفة ${rm.code})
+            </button>
+          </div>
+        `;
+      } else {
+        const fl = FLOORS.find(x => x.code === app.floor);
+        const list = getFloorRooms(app.floor);
+        bodyHtml = `
+          <div class="bg-[#0b1220] border border-sky-400/30 rounded-2xl p-3 space-y-2">
+            <div class="flex justify-between text-[11px] font-black">
+              <span class="text-sky-300">💡 مصفوفة لمبات Breadboard — ${fl.name}</span>
+              <span class="text-slate-400">${list.length} LED</span>
+            </div>
+            <div class="bb-pattern rounded-2xl border-2 border-slate-400 p-3 grid grid-cols-7 gap-2">
+              ${list.map(r => {
+                let led = "bg-slate-400";
+                if (r.status === "violation") led = "bg-rose-500 led-pulse shadow-[0_0_10px_#f43f5e]";
+                else if (r.fault) led = "bg-sky-500 shadow-[0_0_10px_#38bdf8]";
+                else if (r.warnings === 1) led = "bg-orange-400 shadow-[0_0_10px_#fb923c]";
+                else if (r.status === "heater") led = "bg-amber-400 shadow-[0_0_10px_#fbbf24]";
+                else if (isHidden5Days(r)) led = "bg-emerald-500 shadow-[0_0_10px_#10b981]";
+                const ring = r.code === app.room ? "ring-2 ring-slate-900 scale-110" : "";
+                return `<button onclick="selectSimRoom('${r.code}')" class="flex flex-col items-center gap-0.5">
+                          <span class="w-5 h-5 rounded-full border border-slate-700 ${led} ${ring}"></span>
+                          <span class="text-[8px] font-black text-slate-900">${r.code}</span>
+                        </button>`;
+              }).join("")}
+            </div>
+            <div class="text-[10px] text-slate-400 text-center">اضغط أي لمبة LED لعرض حالة الغرفة أو ربطها بدائرة nmos111</div>
+          </div>
+        `;
+      }
+
+      panel.innerHTML = `
+        <div class="grid grid-cols-3 gap-1">
+          <button onclick="setCircuitModel('nmos')" class="py-1.5 rounded-xl text-[10px] font-black border ${sim.circuitModel === "nmos" ? "bg-amber-400 text-slate-950 border-amber-200" : "bg-[#0d1424] text-slate-300 border-white/15"}">⚡ nmos111</button>
+          <button onclick="setCircuitModel('sensor')" class="py-1.5 rounded-xl text-[10px] font-black border ${sim.circuitModel === "sensor" ? "bg-amber-400 text-slate-950 border-amber-200" : "bg-[#0d1424] text-slate-300 border-white/15"}">🔘 حساس وإنذار</button>
+          <button onclick="setCircuitModel('floorleds')" class="py-1.5 rounded-xl text-[10px] font-black border ${sim.circuitModel === "floorleds" ? "bg-amber-400 text-slate-950 border-amber-200" : "bg-[#0d1424] text-slate-300 border-white/15"}">💡 لمبات الدور</button>
+        </div>
+        ${bodyHtml}
+      `;
+    }
+
+    // ---------- 2C. Codeblocks (الكتل البرمجية الحية) ----------
+    function toggleRuleBlock(key) {
+      app.rules[key] = !app.rules[key];
+      saveApp();
+      renderCodeblocks();
+    }
+
+    function runCodeblocksTest() {
+      const rm = app.rooms[app.room];
+      const trace = [];
+      trace.push(`🔍 فحص الكتل على غرفة ${rm.code}:`);
+
+      if (app.rules.justiceShield) {
+        trace.push(rm.fault ? "🛡️ [درع العدالة]: يوجد عطل مفتوح ← منع أي مخالفة." : "🛡️ [درع العدالة]: لا يوجد عطل ← مسموح بالتقييم.");
+      } else {
+        trace.push("⚪ [درع العدالة]: متوقف.");
+      }
+
+      if (app.rules.graduatedWarn) {
+        trace.push(rm.warnings === 0 ? "⚠️ [التدرج]: أول مرة ← يسجّل إنذار (1)." : `🚨 [التدرج]: سجل سابق (${rm.warnings}) ← يسجّل مخالفة تكرار.`);
+      } else {
+        trace.push("🚨 [التدرج متوقف]: المخالفة تُقيّد مباشرة من أول مرة.");
+      }
+
+      if (app.rules.autoNmos) {
+        const trigger = Boolean(rm.fault || rm.status === "heater");
+        trace.push(trigger ? "⚡ [nmos111]: شرط الحمل تحقق ← Gate = 5.0V (ON)." : "⚡ [nmos111]: الغرفة آمنة ← Gate = 0.0V (OFF).");
+      } else {
+        trace.push("⚪ [nmos111]: التشغيل التلقائي متوقف.");
+      }
+
+      if (app.rules.hide5Days) {
+        trace.push(isHidden5Days(rm) ? "🧭 [دورة 5 أيام]: مكتملة ونظيفة ← مخفية مؤقتاً." : "🧭 [دورة 5 أيام]: ستبقى ظاهرة في الجولة.");
+      }
+
+      if (app.rules.supplyToOp) {
+        trace.push(rm.supplyNeed ? "📦 [التزويد]: ستُضاف تلقائياً لأمر عمل المشغّل." : "📦 [التزويد]: لا يوجد نقص مسجّل.");
+      }
+
+      sim.lastTrace = trace;
+      renderCodeblocks();
+      toast(`▶️ اكتمل اختبار الكتل على غرفة ${rm.code}`);
+    }
+
+    function renderCodeblocks() {
+      const panel = document.getElementById("sim-panel-codeblocks");
+      const blocks = [
+        { key: "graduatedWarn", color: "border-orange-400 bg-orange-950/30", title: "إذا (الإنذارات == 0) ← إنذار (1) وإلا ← مخالفة تكرار", sub: "Graduated Warning Block" },
+        { key: "justiceShield", color: "border-sky-400 bg-sky-950/30", title: "إذا (يوجد عطل مفتوح) ← فعّل درع العدالة وامنع المخالفة", sub: "Poka-Yoke Shield Block" },
+        { key: "autoNmos", color: "border-amber-400 bg-amber-950/30", title: "إذا (سخان أو عطل سباكة/تكييف) ← افتح بوابة NMOS (5V)", sub: "nmos111 Hardware Trigger Block" },
+        { key: "hide5Days", color: "border-emerald-400 bg-emerald-950/30", title: "إذا (نظيفة بدون أعطال وتزويد) ← أخفِ الغرفة 5 أيام", sub: "5-Day Cycle Auto-Hide Block" },
+        { key: "supplyToOp", color: "border-indigo-400 bg-indigo-950/30", title: "إذا (طلب تزويد مفتوح) ← أدرج الغرفة بأمر عمل المشغّل", sub: "Procurement Sync Block" }
+      ];
+
+      panel.innerHTML = `
+        <div class="space-y-1.5">
+          ${blocks.map((b, i) => {
+            const on = app.rules[b.key];
+            return `
+              <button onclick="toggleRuleBlock('${b.key}')"
+                      class="w-full text-right rounded-2xl border-2 p-2.5 transition-all ${on ? b.color : "border-slate-700 bg-[#0d1424] opacity-60"}">
+                <div class="flex justify-between items-center gap-2">
+                  <span class="text-xs font-black text-white">${i + 1}. ${b.title}</span>
+                  <span class="text-[10px] font-black px-2 py-0.5 rounded-lg shrink-0 ${on ? "bg-emerald-500 text-slate-950" : "bg-slate-700 text-slate-300"}">${on ? "ON" : "OFF"}</span>
+                </div>
+                <div class="text-[9px] text-slate-300 mt-0.5 font-mono">${b.sub}</div>
+              </button>
+            `;
+          }).join("")}
+        </div>
+
+        <button onclick="runCodeblocksTest()" class="w-full py-3 rounded-2xl bg-purple-600 text-white font-black text-xs shadow-lg">
+          ▶️ اختبر الكتل البرمجية على غرفة ${app.room}
+        </button>
+
+        ${sim.lastTrace.length ? `
+          <div class="bg-[#070b14] border border-purple-400/40 rounded-2xl p-2.5 space-y-1 text-[11px] text-slate-200">
+            ${sim.lastTrace.map(line => `<div>${line}</div>`).join("")}
+          </div>
+        ` : ""}
+      `;
+    }
+
+    // =========================================================================
+    // 3. شاشة التقارير ومصفوفة عناصر المشروع التسعة (كما هي في v19.0)
+    // =========================================================================
     function switchReport(mode) {
       app.reportMode = mode;
       saveApp();
@@ -727,27 +1363,40 @@ HTML_APP = r"""<!DOCTYPE html>
     function renderReports() {
       const bOp = document.getElementById("rep-tab-op");
       const bBm = document.getElementById("rep-tab-bm");
-      if (app.reportMode === "operator") {
-        bOp.className = "py-2.5 rounded-2xl bg-purple-600 text-white font-black text-xs";
-        bBm.className = "py-2.5 rounded-2xl bg-slate-800 text-slate-300 font-black text-xs";
-      } else {
-        bBm.className = "py-2.5 rounded-2xl bg-amber-500 text-slate-950 font-black text-xs";
-        bOp.className = "py-2.5 rounded-2xl bg-slate-800 text-slate-300 font-black text-xs";
+      const bMx = document.getElementById("rep-tab-mx");
+      const waWrap = document.getElementById("wa-report-wrapper");
+      const mxWrap = document.getElementById("project-matrix-wrapper");
+
+      bOp.className = "py-2.5 rounded-2xl bg-slate-800 text-slate-300 font-black text-[11px]";
+      bBm.className = "py-2.5 rounded-2xl bg-slate-800 text-slate-300 font-black text-[11px]";
+      bMx.className = "py-2.5 rounded-2xl bg-slate-800 text-slate-300 font-black text-[11px]";
+
+      if (app.reportMode === "matrix") {
+        bMx.className = "py-2.5 rounded-2xl bg-sky-500 text-slate-950 font-black text-[11px]";
+        waWrap.classList.add("hidden");
+        mxWrap.classList.remove("hidden");
+        renderProjectMatrix();
+        return;
       }
+
+      waWrap.classList.remove("hidden");
+      mxWrap.classList.add("hidden");
 
       const all = Object.values(app.rooms);
       const faults = all.filter(r => r.fault);
+      const supplies = app.rules.supplyToOp ? all.filter(r => r.supplyNeed).map(r => r.code) : [];
       let txt = "";
 
       if (app.reportMode === "operator") {
+        bOp.className = "py-2.5 rounded-2xl bg-purple-600 text-white font-black text-[11px]";
         const lines = [
           "السلام عليكم ورحمة الله وبركاته 🌹",
           "🏢 *سكن جامعة 3* | *یونیورسٹی ہاسٹل 3*",
           "المشرف: *فارس العصيمي*",
           "────────────────────"
         ];
-        if (!faults.length) {
-          lines.push("✅ لا توجد أعطال صيانة مفتوحة حالياً.");
+        if (!faults.length && !supplies.length) {
+          lines.push("✅ لا توجد أعطال صيانة أو طلبات تزويد مفتوحة حالياً.");
         } else {
           faults.forEach(r => {
             const fl = FLOORS.find(x => x.code === r.floor);
@@ -756,10 +1405,15 @@ HTML_APP = r"""<!DOCTYPE html>
             const lateTag = hrs > 48 ? " 🚨 [تجاوز 48س]" : "";
             lines.push(`• ${fm.emoji} غرفة *${r.code}* (${fl.urdu}) [${fm.prefix}-${r.code}] : *${fm.label}* (${fm.urdu})${lateTag} — ✅ نعم | ❌ لا`);
           });
+          if (supplies.length) {
+            lines.push(`• 📦 *تزويد وقطع غيار (سامان درکار):* غرف ${supplies.join("، ")}`);
+          }
         }
         txt = lines.join("\n");
       } else {
+        bBm.className = "py-2.5 rounded-2xl bg-amber-500 text-slate-950 font-black text-[11px]";
         const cleanRooms = all.filter(r => r.status === "clean" && !r.fault).map(r => Number(r.code)).sort((a, b) => a - b);
+        const done5d = all.filter(isHidden5Days).length;
         const firstWarnings = all.filter(r => r.warnings === 1 && r.status !== "violation").map(r => r.code);
         const repeatViolations = all.filter(r => r.status === "violation").map(r => `${r.code} (تكرار للمرة ${r.warnings})`);
         const heaters = all.filter(r => r.status === "heater").map(r => r.code);
@@ -781,12 +1435,14 @@ HTML_APP = r"""<!DOCTYPE html>
           "السلام عليكم ورحمة الله وبركاته 🌹",
           "📊 *التقرير التشغيلي اليومي — سكن جامعة 3*",
           "────────────────────",
-          `• نسبة انضباط الغرف: *${compliancePct}%* (${cleanRooms.length} / 90 غرفة منضبطة)`,
-          `• الأعطال المفتوحة: *${faults.length}* (تجاوز +48 ساعة: *${lateCount}*)`,
-          `• الحسم المستحق على المقاول: *${deduction} ريال*`,
-          `• إنذارات أولى (تنبيه): *${firstWarnings.length ? firstWarnings.join("، ") : "لا يوجد"}*`,
-          `• مخالفات مقيدة (تكرار): *${repeatViolations.length ? repeatViolations.join("، ") : "لا يوجد"}*`,
-          `• سخانات قيد المتابعة: *${heaters.length ? heaters.join("، ") : "لا يوجد"}*`,
+          `• *النطاق والمدة:* فحص *${done5d} / 90 غرفة* (دورة 5 أيام)`,
+          `• *الجودة والانضباط:* *${compliancePct}%* (${cleanRooms.length} غرفة منضبطة)`,
+          `• *الصيانة والتكلفة:* *${faults.length}* أعطال مفتوحة | تجاوز +48س: *${lateCount}* | الحسم المستحق: *${deduction} ريال*`,
+          `• *المخاطر (الإنذارات والتكرار):*`,
+          `   - إنذار أول (تنبيه): *${firstWarnings.length ? firstWarnings.join("، ") : "لا يوجد"}*`,
+          `   - مخالفات مقيدة (تكرار): *${repeatViolations.length ? repeatViolations.join("، ") : "لا يوجد"}*`,
+          `   - سخانات غير مسلّمة: *${heaters.length ? heaters.join("، ") : "لا يوجد"}*`,
+          `• *التزويد والموارد:* ${supplies.length ? `مطلوب قطع غيار لغرف (${supplies.join("، ")})` : "المخزون والموارد مكتملة"}`,
           "────────────────────",
           "مقدّمه: *فارس العصيمي*"
         ].join("\n");
@@ -794,6 +1450,83 @@ HTML_APP = r"""<!DOCTYPE html>
 
       document.getElementById("wa-text-box").textContent = txt;
       document.getElementById("btn-direct-wa").href = `https://wa.me/?text=${encodeURIComponent(txt)}`;
+    }
+
+    function renderProjectMatrix() {
+      const all = Object.values(app.rooms);
+      const done5d = all.filter(isHidden5Days).length;
+      const faults = all.filter(r => r.fault);
+      const supplies = all.filter(r => r.supplyNeed).map(r => r.code);
+      const repeatViolations = all.filter(r => r.status === "violation");
+      const firstWarnings = all.filter(r => r.warnings === 1 && r.status !== "violation");
+      const heaters = all.filter(r => r.status === "heater");
+      const compliancePct = Math.round(((90 - repeatViolations.length) / 90) * 100);
+
+      let lateCount = 0;
+      let deduction = 0;
+      faults.forEach(r => {
+        const hrs = (Date.now() - r.fault.createdTs) / 3600000;
+        if (hrs > 48) {
+          lateCount += 1;
+          deduction += Math.ceil((hrs - 48) / 24) * 100;
+        }
+      });
+      deduction = Math.min(3000, deduction);
+
+      const mxWrap = document.getElementById("project-matrix-wrapper");
+      mxWrap.innerHTML = `
+        <div class="bg-[#0d1424] border border-sky-400/30 rounded-2xl p-2.5 space-y-1.5">
+          <div class="text-[11px] font-black text-sky-300">⬆️ قيود المشروع الأربعة (مباشر من البيانات الحية):</div>
+          <div class="grid grid-cols-2 gap-1.5 text-xs">
+            <div class="bg-[#070b14] border border-white/10 rounded-xl p-2">
+              <div class="text-[10px] text-slate-400">1. النطاق (Scope)</div>
+              <b class="text-white">${done5d} / 90 غرفة (6 أدوار)</b>
+            </div>
+            <div class="bg-[#070b14] border border-white/10 rounded-xl p-2">
+              <div class="text-[10px] text-slate-400">2. المدة (Time)</div>
+              <b class="text-amber-300">دورة 5 أيام • SLA 48س</b>
+            </div>
+            <div class="bg-[#070b14] border border-white/10 rounded-xl p-2">
+              <div class="text-[10px] text-slate-400">3. التكلفة (Cost)</div>
+              <b class="text-rose-300">حسم التأخير: ${deduction} ريال</b>
+            </div>
+            <div class="bg-[#070b14] border border-white/10 rounded-xl p-2">
+              <div class="text-[10px] text-slate-400">4. الجودة (Quality)</div>
+              <b class="text-emerald-300">انضباط ${compliancePct}%</b>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-gradient-to-l from-sky-600/30 via-emerald-600/30 to-sky-600/30 border border-emerald-400/50 rounded-xl py-1.5 px-3 text-center text-[11px] font-black text-white">
+          🔗 ربط العناصر: الجولة + المحاكيات (3D / Circuits / Codeblocks) + التقارير
+        </div>
+
+        <div class="bg-[#0d1424] border border-emerald-400/30 rounded-2xl p-2.5 space-y-1.5">
+          <div class="text-[11px] font-black text-emerald-300">⬇️ ممكنات المشروع الخمسة:</div>
+          <div class="space-y-1.5 text-[11px]">
+            <div class="bg-[#070b14] border border-white/10 rounded-xl p-2 flex justify-between">
+              <span class="text-slate-400">5. الموارد (Resources):</span>
+              <b class="text-slate-200">المشرف + الفني + سبت المُسلّم</b>
+            </div>
+            <div class="bg-[#070b14] border border-white/10 rounded-xl p-2 flex justify-between">
+              <span class="text-slate-400">6. آلية التواصل:</span>
+              <b class="text-sky-300">واتساب (عربي/أردو) + رابط الغرفة</b>
+            </div>
+            <div class="bg-[#070b14] border border-white/10 rounded-xl p-2 flex justify-between">
+              <span class="text-slate-400">7. المخاطر (Risks):</span>
+              <b class="text-amber-200">⚠️ ${firstWarnings.length} إنذار • 🚨 ${repeatViolations.length} تكرار • 🔥 ${heaters.length} سخان</b>
+            </div>
+            <div class="bg-[#070b14] border border-white/10 rounded-xl p-2 flex justify-between">
+              <span class="text-slate-400">8. التزويد (Procurement):</span>
+              <b class="text-indigo-300">${supplies.length ? `غرف (${supplies.join("، ")})` : "لا يوجد نقص حالياً"}</b>
+            </div>
+            <div class="bg-[#070b14] border border-white/10 rounded-xl p-2 flex justify-between">
+              <span class="text-slate-400">9. الأشخاص المعنيون:</span>
+              <b class="text-emerald-200">أ. باسم السلمي • المشرف • الفني • السكان</b>
+            </div>
+          </div>
+        </div>
+      `;
     }
 
     function copyReportText() {
@@ -821,6 +1554,7 @@ HTML_APP = r"""<!DOCTYPE html>
 
     function renderResidentMode(roomCode) {
       document.getElementById("inspector-screen").classList.add("hidden");
+      document.getElementById("simulators-screen").classList.add("hidden");
       document.getElementById("reports-screen").classList.add("hidden");
       document.querySelector("nav").classList.add("hidden");
 
@@ -898,6 +1632,6 @@ PAGE = (
 )
 
 if hasattr(st, "iframe"):
-    st.iframe(PAGE, height=680)
+    st.iframe(PAGE, height=760)
 else:
-    components.html(PAGE, height=680, scrolling=False)
+    components.html(PAGE, height=760, scrolling=True)
