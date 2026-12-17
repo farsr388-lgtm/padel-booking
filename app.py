@@ -1,11 +1,14 @@
 # -*- coding: utf-8 -*-
 """
-مشروع تخرج تفاعلي
-«تصميم الحوافز في منظومة سكن جامعي ذكية: نظرية الألعاب وتصميم الآليات
- من خلال التوأم الرقمي ومنصة لقطة للمزاد التنازلي»
+مشروع تخرج تفاعلي + وضع الحياة الموحّدة (تصميم آليات الذات)
+«تصميم الحوافز في منظومة سكن جامعي ذكية وحياتك اليومية:
+ نظرية الألعاب وتصميم الآليات من خلال التوأم الرقمي ومنصة لقطة للمزاد التنازلي»
 
 التشغيل:  streamlit run graduation_project.py
 """
+import datetime
+import math
+import re
 from itertools import combinations
 
 import numpy as np
@@ -13,8 +16,11 @@ import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 
-st.set_page_config(page_title="مشروع التخرج — نظرية الألعاب في المنظومة الذكية",
-                   page_icon="🎓", layout="wide")
+st.set_page_config(
+    page_title="تصميم الحوافز — وضع الحياة الموحّدة ومشروع التخرج",
+    page_icon="🎓",
+    layout="wide",
+)
 
 # ───────────────────────── التصميم ─────────────────────────
 st.markdown("""
@@ -27,19 +33,20 @@ html, body, [data-testid="stAppViewContainer"], [data-testid="stApp"] {
 * {direction:rtl;}
 h1,h2,h3,h4 {color:#fff !important; text-align:right;}
 p, li, label, span, div {text-align:right;}
-.hero {background:linear-gradient(135deg,#1a2a6c,#2b1055 60%,#0f766e); border-radius:20px; padding:26px 28px; margin-bottom:14px;}
-.hero h1 {margin:0 0 6px 0; font-size:1.9rem;} .hero p {color:#d6defa; margin:0; line-height:1.9;}
+.hero {background:linear-gradient(135deg,#1a2a6c,#2b1055 60%,#0f766e); border-radius:20px; padding:24px 26px; margin-bottom:12px;}
+.hero h1 {margin:0 0 6px 0; font-size:1.85rem;} .hero p {color:#d6defa; margin:0; line-height:1.85;}
 .card {background:#121a30; border:1px solid #243256; border-radius:16px; padding:14px 16px; margin:10px 0;}
 .card h4 {margin:0 0 6px 0; color:#9db4ff !important;}
 .key {background:#0f2a22; border:1px solid #14805a; border-radius:12px; padding:10px 14px; margin:8px 0; color:#b8f3d8;}
 .warn {background:#33270a; border:1px solid #b9801a; border-radius:12px; padding:10px 14px; margin:8px 0; color:#ffe2a1;}
 .kpi {display:inline-block; min-width:140px; background:#0e1730; border:1px solid #243256; border-radius:12px;
   padding:8px 12px; margin:4px; text-align:center;}
-.kpi b {display:block; font-size:1.3rem; color:#fff;} .kpi span {font-size:.75rem; color:#8fa0c8;}
+.kpi b {display:block; font-size:1.25rem; color:#fff;} .kpi span {font-size:.75rem; color:#8fa0c8;}
 .stTabs [data-baseweb="tab-list"] {gap:2px; flex-wrap:wrap;}
 .stTabs [data-baseweb="tab"] {padding:8px 12px; font-size:.9rem;}
 code, pre {direction:ltr !important; text-align:left !important;}
 [data-testid="stMetricValue"] {direction:ltr;}
+div[role="radiogroup"] {gap:8px;}
 </style>
 """, unsafe_allow_html=True)
 
@@ -67,11 +74,10 @@ def dutch_prices(v, alphas, L, start, reserve, step, k, rng):
     T, n = v.shape
     b = L + alphas[None, :] * (v - L)
     b = np.minimum(b, start)
-    # الساعة منفصلة: أول سعر على الشبكة (start - j*step) لا يزيد عن العرض
     j = np.ceil((start - b) / step - 1e-12)
     price = start - j * step
     ok = price >= reserve - 1e-9
-    key_ = np.where(ok, price + rng.random((T, n)) * 1e-6, -np.inf)  # كسر التعادل عشوائياً (أسرع نقرة)
+    key_ = np.where(ok, price + rng.random((T, n)) * 1e-6, -np.inf)
     order = np.argsort(-key_, axis=1)[:, :k]
     rows = np.arange(T)[:, None]
     win_price = np.where(ok[rows, order], price[rows, order], np.nan)
@@ -87,7 +93,6 @@ def dutch_experiment(n, k, L, H, start, reserve, step, cost, alpha, T, seed, pos
     revenue = np.nansum(wp, axis=1)
     units = sold.sum(axis=1)
     profit = revenue - cost * units
-    # سعر ثابت: أفضل سعر على الشبكة
     grid = np.linspace(max(reserve, 0.0), min(start, H), 60) if posted else np.array([])
     best_p, best_profit = 0.0, 0.0
     prof_curve = []
@@ -113,7 +118,7 @@ def dutch_best_response(n, k, L, H, start, reserve, step, alpha_others, T, seed)
     for af in grid:
         alphas = np.full(n, alpha_others)
         alphas[0] = af
-        rng2 = np.random.default_rng(seed + 1)  # أرقام عشوائية مشتركة لمقارنة عادلة
+        rng2 = np.random.default_rng(seed + 1)
         order, wp = dutch_prices(v, alphas, L, start, reserve, step, k, rng2)
         win0 = (order == 0) & np.isfinite(wp)
         pay = np.where(win0, v[:, [0]] - wp, 0.0).sum(axis=1)
@@ -162,7 +167,7 @@ def nash_equilibria(A, B):
 
 
 def inspection_game(b, F, p, c, D, h, with_basket=False, g=0.0, m=0.0):
-    """الصفوف: المقيم. الأعمدة: الإدارة {تفتيش، تجاهل}."""
+    """الصفوف: المقيم (أو الذات الحالية). الأعمدة: الإدارة (أو الذات المنظِّمة) {تفتيش، تجاهل}."""
     if not with_basket:
         A = [[b - p * F, b], [0, 0]]
         B = [[-c - (1 - p) * D - p * h, -D], [-c, 0]]
@@ -210,7 +215,7 @@ def tournament(Tt, R, P, S, rounds, noise, reps, seed):
     return names, M
 
 
-# ───────────────────────── 4) المحاكاة القائمة على الوكلاء (تعلّم رووث-إيريف) ─────────────────────────
+# ───────────────────────── 4) المحاكاة القائمة على الوكلاء (رووث-إيريف) ─────────────────────────
 @st.cache_data(show_spinner=False)
 def abm(basket, shield, n, days, runs, b_lo, b_hi, F, p, rho, g, phi, k_fair, k_unfair, seed):
     rng = np.random.default_rng(seed)
@@ -242,9 +247,168 @@ def abm(basket, shield, n, days, runs, b_lo, b_hi, F, p, rho, g, phi, k_fair, k_
     return cook_rate / runs, complaints / runs, fines / runs, exempt / runs
 
 
-# ───────────────────────── 5) الماكيتات (محاكاة Arduino حية في المتصفح) ─────────────────────────
-import math
+# ───────────────────────── 5) نموذج الحساسات وفلتر الضجيج ─────────────────────────
+def _sf(x, mu, sd):
+    return 0.5 * math.erfc((x - mu) / (sd * math.sqrt(2)))
 
+
+def sensor_pf(thr, confirm_s, heater_mu=4.5, heater_sd=0.9):
+    p = _sf(thr, heater_mu, heater_sd)
+    steady = [(0.10, 0.1, 0.1), (0.35, 0.4, 0.12), (0.30, 0.5, 0.12), (0.25, 1.0, 0.2)]
+    f_steady = sum(w * _sf(thr, mu, sd) for w, mu, sd in steady)
+    f_spike = 0.3 * _sf(thr, 6.0, 1.0) * math.exp(-confirm_s / 1.2)
+    return p, min(1.0, f_steady + f_spike)
+
+
+def idea_filter_pf(thresh, cool_days):
+    """نموذج مماثل لنافذة التأكيد الزمني: يفصل الأفكار الجوهرية عن ومضات الحماس العابرة."""
+    p_keep = _sf(thresh, 7.5, 1.2)
+    f_low = 0.5 * _sf(thresh, 3.5, 1.2)
+    f_hype = 0.5 * _sf(thresh, 7.2, 1.0) * math.exp(-cool_days / 2.0)
+    return p_keep, min(1.0, f_low + f_hype)
+
+
+@st.cache_data(show_spinner=False)
+def life_continuity_sim(days, noise_prob, runs, seed):
+    """مقارنة 30 يوماً: نظام صارم (Grim) مقابل نظام متسامح + اليوم المصغّر (Forgiving + MVD)."""
+    rng = np.random.default_rng(seed)
+    strict_daily = np.zeros(days)
+    mvd_daily = np.zeros(days)
+    strict_longest = 0.0
+    mvd_longest = 0.0
+    strict_total = 0.0
+    mvd_total = 0.0
+
+    for _ in range(runs):
+        s_active = True
+        s_cur = s_max = 0
+        m_cur = m_max = 0
+        prev_bad = False
+
+        for d in range(days):
+            bad_day = rng.random() < noise_prob
+
+            # الصارم: يوم تعثر واحد يهدم السلسلة ويضعف العودة مؤقتاً
+            if s_active:
+                if bad_day:
+                    s_active = False
+                    s_cur = 0
+                else:
+                    s_cur += 1
+                    strict_daily[d] += 1
+                    strict_total += 1
+            else:
+                # فرصة بطيئة لإعادة الإقلاع بعد الهبوط النفسي
+                if not bad_day and rng.random() < 0.25:
+                    s_active = True
+                    s_cur = 1
+                    strict_daily[d] += 1
+                    strict_total += 1
+            if s_cur > s_max:
+                s_max = s_cur
+
+            # المتسامح + اليوم المصغّر: يتحمل يوماً مضطرباً واحداً، ولا تنكسر السلسلة إلا مع تعثرين متتاليين دون MVD
+            if bad_day:
+                if prev_bad and rng.random() < 0.55:
+                    m_cur = 0
+                else:
+                    # يوم مصغّر يحافظ على الزخم (75% من وزن الالتزام الكامل)
+                    m_cur += 1
+                    mvd_daily[d] += 0.75
+                    mvd_total += 0.75
+                prev_bad = True
+            else:
+                m_cur += 1
+                mvd_daily[d] += 1.0
+                mvd_total += 1.0
+                prev_bad = False
+            if m_cur > m_max:
+                m_max = m_cur
+
+        strict_longest += s_max
+        mvd_longest += m_max
+
+    return (
+        strict_daily / runs,
+        mvd_daily / runs,
+        strict_longest / runs,
+        mvd_longest / runs,
+        strict_total / runs,
+        mvd_total / runs,
+    )
+
+
+def default_life_db():
+    return pd.DataFrame([
+        {"البند": "مراجعة أعطال سكن جامعة 3 + إغلاق التنسيق 5:00 م", "المسار": "سكن جامعة 3", "طاقة WHOOP": "أي طاقة", "الحالة": "نشط", "الموعد": "يومياً 17:00", "رابط / ملاحظة": "إرسال تحديث استباقي لأي متأخر قبل السؤال"},
+        {"البند": "متابعة القطع والملاحظات مع أ. باسم والمشغّل", "المسار": "سكن جامعة 3", "طاقة WHOOP": "أصفر", "الحالة": "بانتظار رد", "الموعد": "غداً 10:00", "رابط / ملاحظة": "المطلوب + المسؤول + موعد التحديث"},
+        {"البند": "مذاكرة دبلوم ريادة الأعمال والابتكار (جامعة الملك فيصل)", "المسار": "دراسة", "طاقة WHOOP": "أخضر", "الحالة": "نشط", "الموعد": "مساءً 18:30", "رابط / ملاحظة": "Blackboard (اليوم المصغّر: 10 دقائق)"},
+        {"البند": "حسم قرار / التقديم على دبلوم إنترنت الأشياء بجامعة الطائف", "المسار": "مقابلة / حدث", "طاقة WHOOP": "أخضر", "الحالة": "نشط", "الموعد": "2026-12-24", "رابط / ملاحظة": "تنبيه قبل بيوم + قبل بساعة"},
+        {"البند": "تمرين Fast Fitness (أو مشي 15 د لليوم الأصفر/الأحمر)", "المسار": "صحة ونوم", "طاقة WHOOP": "أخضر", "الحالة": "مركون", "الموعد": "حسب جدول الأسبوع", "رابط / ملاحظة": "يُفعّل تلقائياً باللون الأخضر"},
+        {"البند": "ليلة بادل مع قروب بادل جدة / طلعة", "المسار": "طلعات / بادل", "طاقة WHOOP": "أخضر", "الحالة": "مركون", "الموعد": "نهاية الأسبوع", "رابط / ملاحظة": "كتم إشعارات الدوام"},
+        {"البند": "تصميم أو تجربة على Bambu Lab A1 mini / تصوير Nikon Z7", "المسار": "مشروع نشط", "طاقة WHOOP": "أخضر", "الحالة": "مركون", "الموعد": "بعد 30 يوم تجميد", "رابط / ملاحظة": "خزنة الأفكار — لا يُفتح قبل إغلاق النشط"},
+        {"البند": "تطوير فكرة مَقسوم أو منصة لقطة أو Padel 99", "المسار": "مشروع نشط", "طاقة WHOOP": "أخضر", "الحالة": "مركون", "الموعد": "بدون موعد", "رابط / ملاحظة": "خزنة الأفكار المركونة"},
+    ])
+
+
+def build_life_ics(df):
+    now = datetime.datetime.now()
+    stamp = now.strftime("%Y%m%dT%H%M00")
+    today_s = now.strftime("%Y%m%d")
+    lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//Faris Al-Osaimi//Unified Life Mechanism Design//AR",
+        "CALSCALE:GREGORIAN",
+    ]
+
+    def add_event(uid, dt_start, dt_end, summary, desc="", rrule=""):
+        lines.append("BEGIN:VEVENT")
+        lines.append(f"UID:{uid}@life-mechanism-design")
+        lines.append(f"DTSTAMP:{stamp}")
+        lines.append(f"DTSTART:{dt_start}")
+        lines.append(f"DTEND:{dt_end}")
+        lines.append(f"SUMMARY:{summary}")
+        if desc:
+            lines.append(f"DESCRIPTION:{desc}")
+        if rrule:
+            lines.append(f"RRULE:{rrule}")
+        for trig, lbl in (("-P1D", "تذكير قبل يوم"), ("-PT1H", "تذكير قبل ساعة")):
+            lines.append("BEGIN:VALARM")
+            lines.append("ACTION:DISPLAY")
+            lines.append(f"DESCRIPTION:{lbl}: {summary}")
+            lines.append(f"TRIGGER:{trig}")
+            lines.append("END:VALARM")
+        lines.append("END:VEVENT")
+
+    # المواعيد الروتينية الأربعة الأساسية
+    add_event("whoop-morning", f"{today_s}T071500", f"{today_s}T072500",
+              "بداية اليوم — شيك تعافي WHOOP 5.0 وتحديد 3 مهام",
+              "أخضر: كامل | أصفر: روتين | أحمر: اليوم المصغّر", "FREQ=DAILY")
+    add_event("coord-5pm", f"{today_s}T170000", f"{today_s}T171000",
+              "إغلاق التنسيق اليومي (5 دقائق) — عمود بانتظار رد",
+              "أرسل تحديثاً استباقياً لأي متأخر قبل أن يسألك أحد", "FREQ=DAILY")
+    add_event("sleep-prep", f"{today_s}T223000", f"{today_s}T224500",
+              "وضع النوم — إغلاق الشاشات وتفريغ الأفكار في Reminders",
+              "التزام بوقت النوم حسب WHOOP", "FREQ=DAILY")
+    add_event("weekly-review", f"{today_s}T200000", f"{today_s}T202000",
+              "مراجعة الأسبوع (20 دقيقة) — فرز المعلّق وأهم 3 أولويات",
+              "تحقق من Notion وتقويم أبل وملخص WHOOP", "FREQ=WEEKLY;BYDAY=TH")
+
+    # أي بنود في الجدول لها تاريخ YYYY-MM-DD
+    for idx, row in df.iterrows():
+        due_str = str(row.get("الموعد", "")).strip()
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", due_str):
+            d_compact = due_str.replace("-", "")
+            title = str(row.get("البند", "موعد")).strip()
+            note = str(row.get("رابط / ملاحظة", "")).strip()
+            add_event(f"db-{idx}-{d_compact}", f"{d_compact}T090000", f"{d_compact}T100000", title, note)
+
+    lines.append("END:VCALENDAR")
+    return "\r\n".join(lines).encode("utf-8")
+
+
+# ───────────────────────── 6) الماكيتات (محاكاة Arduino حية في المتصفح) ─────────────────────────
 ARDUINO_SKETCH = """// ماكيت 1: كاشف السخان + سبت المُسلّم  (Tinkercad Circuits - Arduino Uno R3)
 // التوصيل: A0=مقاومة متغيرة (تحاكي حساس تيار) | A1=TMP36 | D2=زر (INPUT_PULLUP)
 //          D6=LED أخضر | D7=LED أحمر | D8=Piezo
@@ -350,26 +514,19 @@ MOCKUP_A = """<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-
     <path id="w2" d="M203 170 H300" stroke="#3b82f6"/><path id="w3" d="M203 215 H300" stroke="#16a34a"/>
     <path id="w4" d="M203 250 H300" stroke="#dc2626"/><path id="w5" d="M203 285 H300" stroke="#a855f7"/>
   </g>
-  <!-- A0 حساس التيار -->
   <circle cx="330" cy="90" r="22" fill="#333"/><line id="knob" x1="330" y1="90" x2="330" y2="72" stroke="#ffd54a" stroke-width="4" stroke-linecap="round"/>
   <text x="372" y="86" fill="#111" font-size="12" font-weight="700">حساس التيار</text><text id="adcTxt" x="372" y="104" fill="#444" font-size="11">A0 = 0</text>
-  <!-- A1 TMP36 -->
   <path d="M312 140 h36 v-8 a18 18 0 0 0 -36 0z" fill="#222" transform="translate(0,2)"/>
   <text x="372" y="124" fill="#111" font-size="12" font-weight="700">حرارة TMP36</text><text id="tempTxt" x="372" y="141" fill="#444" font-size="11">26 C</text>
-  <!-- D2 زر -->
   <rect x="312" y="155" width="36" height="30" rx="5" fill="#444"/><circle id="btnCap" cx="330" cy="170" r="9" fill="#999"/>
   <text x="372" y="168" fill="#111" font-size="12" font-weight="700">زر تسليم السبت</text><text x="372" y="184" fill="#444" font-size="11">D2 (INPUT_PULLUP)</text>
-  <!-- LED أخضر D6 -->
   <circle id="ledG" cx="330" cy="215" r="13" fill="#14532d" stroke="#052e16" stroke-width="2"/>
   <text x="372" y="219" fill="#111" font-size="12" font-weight="700">LED أخضر: تم التسليم</text>
-  <!-- LED أحمر D7 -->
   <circle id="ledR" cx="330" cy="250" r="13" fill="#450a0a" stroke="#220505" stroke-width="2"/>
   <text x="372" y="254" fill="#111" font-size="12" font-weight="700">LED أحمر: إنذار مؤكَّد</text>
-  <!-- Buzzer D8 -->
   <circle cx="330" cy="285" r="14" fill="#222"/><circle cx="330" cy="285" r="4" fill="#666"/>
   <g id="waves" stroke="#ef4444" stroke-width="3" fill="none" opacity="0"><path d="M352 275 q8 10 0 20"/><path d="M360 270 q13 15 0 30"/></g>
   <text x="372" y="289" fill="#111" font-size="12" font-weight="700">جرس Piezo</text>
-  <!-- الجهاز والسبت -->
   <rect x="520" y="30" width="122" height="70" rx="10" fill="#fff" stroke="#bbb"/>
   <text x="581" y="58" font-size="26" text-anchor="middle" id="devIcon">💻</text>
   <text id="devName" x="581" y="85" fill="#111" font-size="12" font-weight="700" text-anchor="middle">لابتوب</text>
@@ -537,34 +694,324 @@ def mockup_html(tpl):
     return tpl.replace("__CSS__", _MK_CSS).replace("__CSV__", _MK_CSV_JS)
 
 
-# نموذج حساس السخان: كشف/إنذار كاذب كدالة في العتبة ونافذة التأكيد
-def _sf(x, mu, sd):
-    return 0.5 * math.erfc((x - mu) / (sd * math.sqrt(2)))
+# ═════════════════════════ الوضع الجديد: الحياة الموحّدة (تصميم آليات الذات) ═════════════════════════
+def render_life_mode():
+    if "life_db" not in st.session_state:
+        st.session_state["life_db"] = default_life_db()
+
+    st.subheader("🧭 وضع الحياة الموحّدة — تطبيق نظرية الألعاب على يومك")
+    st.markdown(
+        "بدل فصل **الدراسة، السكن، المشاريع، الطلعات، النوم، والمقابلات** في تطبيقات متباعدة، "
+        "يطبق هذا الوضع نفس معادلات مشروع التخرج لتنظيم **الجانبين داخلك (المبدع والمنظّم)** في دورة واحدة."
+    )
+
+    lt = st.tabs([
+        "⚡ ① طاقة اليوم واليوم المصغّر",
+        "🧠 ② خزنة الأفكار وفلتر الضجيج",
+        "🔁 ③ استمرارية 30 يوماً",
+        "⚖️ ④ توزيع المساء (شابلي)",
+        "🔗 ⑤ الجدول الموحّد والتصدير",
+    ])
+
+    # ───────── ① طاقة اليوم (WHOOP × لعبة التفتيش × اليوم المصغّر) ─────────
+    with lt[0]:
+        st.markdown("#### نمذجة الصراع اليومي: الذات الحالية (راحة/تشتت) × الذات المستقبلية (التزام/استمرارية)")
+        whoop = st.radio(
+            "لون تعافي WHOOP 5.0 اليوم:",
+            ["أخضر (طاقة عالية)", "أصفر (طاقة متوسطة)", "أحمر (طاقة منخفضة — اليوم المصغّر)"],
+            horizontal=True,
+            key="life_whoop",
+        )
+        if whoop.startswith("أخضر"):
+            presets = dict(b=5.0, F=18.0, p=0.75, c=1.5, D=30.0, h=11.0, g=2.5, m=0.4, h2=3.5, hrs=4.5)
+            plan_txt = (
+                "1. **سكن جامعة 3:** دوام كامل + إغلاق 5:00 م (5 د) وتحديث استباقي.\n"
+                "2. **دراسة / مشروع نشط:** جلسة مركّزة 60–90 دقيقة (مسار واحد فقط).\n"
+                "3. **نفسك:** تمرين **Fast Fitness** أو ليلة بادل، والتزام بوقت النوم."
+            )
+            tag = "l_green"
+        elif whoop.startswith("أصفر"):
+            presets = dict(b=7.5, F=18.0, p=0.65, c=2.5, D=30.0, h=13.0, g=3.5, m=0.5, h2=4.0, hrs=3.25)
+            plan_txt = (
+                "1. **سكن جامعة 3:** الأساسيات + إغلاق 5:00 م ورسائل المتابعة.\n"
+                "2. **دراسة:** 30 دقيقة مراجعة خفيفة بدون بدء مشاريع جديدة.\n"
+                "3. **نفسك:** مشي 20–30 دقيقة + نوم منتظم."
+            )
+            tag = "l_yellow"
+        else:
+            presets = dict(b=11.0, F=16.0, p=0.55, c=4.0, D=30.0, h=16.0, g=5.0, m=0.5, h2=4.0, hrs=2.0)
+            plan_txt = (
+                "1. **سكن جامعة 3:** رسالة تحديث استباقية واحدة مهمة + الطارئ فقط.\n"
+                "2. **دراسة (اليوم المصغّر):** 10 دقائق فقط لحفظ السلسلة.\n"
+                "3. **نفسك:** مشي 15 دقيقة وتأجيل الطلعات الثقيلة + نوم مبكر."
+            )
+            tag = "l_red"
+
+        card("خطة «الثلاثة فقط» المقترحة لطاقة اليوم", plan_txt.replace("\n", "<br>"))
+
+        with st.expander("عدّل معاملات لعبة الذات (اختياري)"):
+            c1, c2, c3 = st.columns(3)
+            b = c1.slider("إغراء التأجيل/التشتت (b)", 1.0, 20.0, presets["b"], 0.5, key=f"lb_{tag}")
+            F = c2.slider("تكلفة الشعور بالذنب/الانتقاد (F)", 5.0, 40.0, presets["F"], 1.0, key=f"lF_{tag}")
+            p = c3.slider("احتمال رصد الانحراف (p)", 0.2, 1.0, presets["p"], 0.05, key=f"lp_{tag}")
+            c1, c2, c3 = st.columns(3)
+            cc = c1.slider("جهد مراقبة النفس (c)", 0.2, 10.0, presets["c"], 0.1, key=f"lc_{tag}")
+            D = c2.slider("ضرر تراجع السمعة/الاستمرارية (D)", 10.0, 60.0, presets["D"], 1.0, key=f"lD_{tag}")
+            h = c3.slider("احتكاك وجلد الذات بدون اليوم المصغّر (h)", 0.0, 35.0, presets["h"], 0.5, key=f"lh_{tag}")
+            c1, c2, c3 = st.columns(3)
+            g = c1.slider("ارتياح اليوم المصغّر (g)", 0.5, 10.0, presets["g"], 0.5, key=f"lg_{tag}")
+            m_ = c2.slider("كلفة ترتيب اليوم المصغّر (m)", 0.1, 3.0, presets["m"], 0.1, key=f"lm_{tag}")
+            h2 = c3.slider("احتكاك أقل مع اليوم المصغّر (h')", 0.0, 25.0, presets["h2"], 0.5, key=f"lh2_{tag}")
+
+        A1, B1 = inspection_game(b, F, p, cc, D, h, with_basket=False)
+        A2, B2 = inspection_game(b, F, p, cc, D, h2, with_basket=True, g=g, m=m_)
+        e1, e2 = nash_equilibria(A1, B1), nash_equilibria(A2, B2)
+
+        col1, col2 = st.columns(2)
+        with col1:
+            st.markdown("##### بدون «اليوم المصغّر» (الكل أو لا شيء)")
+            if e1:
+                X, Y, ua, ub = e1[0]
+                st.dataframe(pd.DataFrame([{"تأجيل/تسويف": f"{X[0]:.1%}", "التزام كامل": f"{X[1]:.1%}",
+                                            "مراقبة مشددة": f"{Y[0]:.1%}", "تجاهل": f"{Y[1]:.1%}"}]),
+                             hide_index=True, use_container_width=True)
+                kpis([("احتمال التسويف", f"{X[0]:.1%}"), ("منفعة الذات المنظِّمة", f"{ub:.2f}")])
+            else:
+                warn("لا توازن واضح بهذه القيم.")
+        with col2:
+            st.markdown("##### مع «اليوم المصغّر» (بديل كريم مثل سبت المُسلّم)")
+            if e2:
+                X, Y, ua, ub = e2[0]
+                st.dataframe(pd.DataFrame([{"تأجيل/تسويف": f"{X[0]:.1%}", "اليوم المصغّر": f"{X[1]:.1%}",
+                                            "التزام كامل": f"{X[2]:.1%}", "مراقبة مشددة": f"{Y[0]:.1%}"}]),
+                             hide_index=True, use_container_width=True)
+                kpis([("احتمال التسويف", f"{X[0]:.1%}"), ("منفعة الذات المنظِّمة", f"{ub:.2f}")])
+            else:
+                warn("لا توازن واضح بهذه القيم.")
+
+        if D <= h or D <= h2:
+            warn("قيمة D ≤ h تعني أن الاحتكاك وجلد الذات صارا أثقل من فائدة الالتزام؛ خفّض h باستخدام اليوم المصغّر.")
+        else:
+            q_no = cc / (p * (D - h))
+            q_mvd = cc / (p * (D - h2))
+            if q_mvd < q_no:
+                key(f"اليوم المصغّر (النسخة الشخصية من <b>سبت المُسلّم</b>) يخفض احتمال التسويف التوازني تقريباً من <b>{min(q_no,1):.1%}</b> إلى <b>{min(q_mvd,1):.1%}</b> لأنه يخفض احتكاك البدء.")
+
+    # ───────── ② خزنة الأفكار وفلتر الضجيج (مثل نافذة التأكيد الزمني CONFIRM_MS) ─────────
+    with lt[1]:
+        st.markdown("#### فلتر الأفكار والطلبات الجديدة (نفس مبدأ نافذة التأكيد في كاشف السخان)")
+        st.write("الأفكار الحماسية العابرة تشبه **النبضة الكهربائية العابرة (1 ثانية)**: لو نفّذت كل فكرة لحظة ظهورها تكسر استمراريتك. الحل: ضعها في **خزنة الأفكار** وانتظر نافذة تهدئة قبل تحويلها لمشروع نشط.")
+
+        c1, c2 = st.columns(2)
+        ithr = c1.slider("عتبة القيمة المطلوبة لفتح مشروع جديد (من 10)", 3.0, 9.0, 6.0, 0.2, key="life_ithr")
+        icool = c2.slider("نافذة التهدئة داخل «خزنة الأفكار» (أيام)", 0, 14, 3, 1, key="life_icool")
+        pk, fp = idea_filter_pf(ithr, icool)
+        fp0 = idea_filter_pf(ithr, 0)[1]
+
+        kpis([
+            ("التقاط الأفكار الحقيقية (p)", f"{pk:.1%}"),
+            ("تسرّب المشتّتات بلا تهدئة", f"{fp0:.1%}"),
+            (f"تسرّب المشتّتات مع ({icool} يوم)", f"{fp:.1%}"),
+        ])
+        days_grid = np.arange(0, 15)
+        st.line_chart(pd.DataFrame({
+            "أفكار حقيقية تمر": [idea_filter_pf(ithr, d)[0] for d in days_grid],
+            "مشتّتات عابرة تخدعك": [idea_filter_pf(ithr, d)[1] for d in days_grid],
+        }, index=days_grid))
+        st.caption("المحور الأفقي = أيام الانتظار في خزنة الأفكار قبل التنفيذ.")
+
+        st.markdown("##### التقاط سريع داخل الخزنة (بدون تخريب جدول اليوم)")
+        ic1, ic2, ic3 = st.columns([3, 2, 1])
+        new_idea = ic1.text_input("فكرة جديدة / مشروع / أداة:", placeholder="مثال: إضافة تنبيه جديد لتطبيق السكن...", key="life_new_idea")
+        idea_track = ic2.selectbox("المسار:", ["مشروع نشط", "سكن جامعة 3", "دراسة", "مقابلة / حدث", "طلعات / بادل"], key="life_idea_track")
+        if ic3.button("➕ اركنها", key="life_idea_btn", use_container_width=True):
+            if new_idea.strip():
+                new_row = pd.DataFrame([{
+                    "البند": new_idea.strip(),
+                    "المسار": idea_track,
+                    "طاقة WHOOP": "أخضر",
+                    "الحالة": "مركون",
+                    "الموعد": "بعد التهدئة",
+                    "رابط / ملاحظة": f"أُضيفت في {datetime.date.today().isoformat()} (تهدئة {icool} أيام)",
+                }])
+                st.session_state["life_db"] = pd.concat([st.session_state["life_db"], new_row], ignore_index=True)
+                st.success("حُفظت الفكرة في «خزنة الأفكار» (الحالة: مركون) بدون كسر جدول اليوم.")
+            else:
+                st.warning("اكتب الفكرة أولاً.")
+
+        key("الالتزام المصداقي (Commitment Device): خلال تحدي **تجميد الأدوات 30 يوماً**، كل فكرة تطبيق أو قالب جديد تذهب إلى `مركون` فقط حتى يُغلق المشروع النشط الحالي.")
+
+    # ───────── ③ استمرارية 30 يوماً (مبرهنة الشعب + التسامح في بيئة الضجيج) ─────────
+    with lt[2]:
+        st.markdown("#### لماذا لا يجب أن يصفّرك يوم واحد سيئ؟ (التسامح + مبرهنة الشعب)")
+        c1, c2 = st.columns(2)
+        noise_p = c1.slider("احتمال يوم مضطرب (تعب / طلعة متأخرة / طارئ سكن)", 0.0, 0.45, 0.18, 0.02, key="life_noise")
+        delta_l = c2.slider("وزن المستقبل δ (كم تهتم بنسختك بعد شهر؟)", 0.1, 0.98, 0.72, 0.02, key="life_delta")
+
+        s_curve, m_curve, s_long, m_long, s_tot, m_tot = life_continuity_sim(30, noise_p, 200, 17)
+        st.line_chart(pd.DataFrame({
+            "النظام الصارم (Grim — انقطاع بعد أول زلّة)": s_curve * 100,
+            "المتسامح + اليوم المصغّر (Forgiving + MVD)": m_curve * 100,
+        }, index=np.arange(1, 31)))
+        kpis([
+            ("متوسط أطول سلسلة (صارم)", f"{s_long:.1f} يوم"),
+            ("متوسط أطول سلسلة (متسامح)", f"{m_long:.1f} يوم"),
+            ("إجمالي أيام الإنجاز / 30 (صارم)", f"{s_tot:.1f}"),
+            ("إجمالي أيام الإنجاز / 30 (متسامح)", f"{m_tot:.1f}"),
+        ])
+
+        st.markdown("##### فحص مبرهنة الشعب لسلاسل العادات اليومية")
+        c1, c2 = st.columns(2)
+        s_day = c1.slider("القيمة اليومية للسلسلة والسمعة (s)", 0.5, 5.0, 1.5, 0.1, key="life_s_val")
+        b_temp = c2.slider("إغراء كسر الروتين اليوم (b)", 0.5, 20.0, 3.5, 0.5, key="life_b_val")
+        max_allow = s_day * delta_l / (1 - delta_l)
+        kpis([("الحد الأقصى المحتمل للإغراء", f"{max_allow:.1f}"), ("الإغراء الفعلي b", f"{b_temp:.1f}")])
+        if b_temp <= max_allow:
+            key("السلسلة قوية بما يكفي لصدّ التشتت اليومي. قاعدة التنفيذ: **لا تترك يومين متتاليين يفوتان أبداً**.")
+        else:
+            warn("الإغراء أعلى من القيمة المتصوَّرة للسلسلة: صغّر المهمة باليوم المصغّر أو ذكّر نفسك بأثر الشهر القادم (رفع δ).")
+
+    # ───────── ④ توزيع وقت المساء والطاقة (قيمة شابلي + شلال الأولويات) ─────────
+    with lt[3]:
+        st.markdown("#### شلال توزيع المساء (5:30 م – 10:30 م) بأسلوب الشراكة وشابلي")
+        st.write("بنفس منطق **شلال التصفية (Waterfall)** في مشروع التخرج: نخصم الثوابت أولاً (إغلاق التنسيق اليومي + تجهيز النوم)، ثم نوزّع الساعات الصافية الباقية بين أركان حياتك الأربعة.")
+
+        c1, c2, c3 = st.columns(3)
+        ev_total = c1.slider("إجمالي ساعات المساء المتاحة (حسب WHOOP)", 1.5, 6.0, presets["hrs"], 0.25, key=f"ev_tot_{tag}")
+        ov_coord = c2.number_input("خصم ثابت: إغلاق 5:00 م والوصول (ساعة)", 0.0, 1.5, 0.5, 0.1, key="life_ov_coord")
+        ov_sleep = c3.number_input("خصم ثابت: تجهيز النوم بلا شاشات (ساعة)", 0.0, 1.5, 0.5, 0.1, key="life_ov_sleep")
+
+        net_hrs = max(0.0, ev_total - ov_coord - ov_sleep)
+        pillars = ["الدراسة (KFU)", "المشروع النشط الواحد", "الصحة والحركة", "الطلعات / البادل / الراحة"]
+        with st.expander("اضبط الحد الأدنى ووزن كل ركن (القيمة التفاوضية v والوزن w)"):
+            col_v = st.columns(4)
+            v_vals = [
+                col_v[0].number_input("أدنى: دراسة (س)", 0.0, 2.0, 0.25, 0.1, key="lv_study"),
+                col_v[1].number_input("أدنى: مشروع (س)", 0.0, 2.0, 0.25, 0.1, key="lv_proj"),
+                col_v[2].number_input("أدنى: صحة (س)", 0.0, 2.0, 0.25, 0.1, key="lv_health"),
+                col_v[3].number_input("أدنى: طلعات/راحة (س)", 0.0, 2.0, 0.25, 0.1, key="lv_social"),
+            ]
+            col_w = st.columns(4)
+            w_vals = [
+                col_w[0].slider("وزن: دراسة", 0, 10, 4, key="lw_study"),
+                col_w[1].slider("وزن: مشروع", 0, 10, 3, key="lw_proj"),
+                col_w[2].slider("وزن: صحة", 0, 10, 2, key="lw_health"),
+                col_w[3].slider("وزن: طلعات/راحة", 0, 10, 2, key="lw_social"),
+            ]
+
+        mins = np.array(v_vals, float)
+        weights = np.array(w_vals, float)
+        weights = np.ones(4) / 4.0 if weights.sum() == 0 else weights / weights.sum()
+        if mins.sum() <= net_hrs:
+            surplus = net_hrs - mins.sum()
+            alloc = mins + weights * surplus
+        else:
+            warn("ساعات المساء المتاحة أقل من مجموع الحدود الدنيا — جرى تقليصها نسبياً لتناسب طاقة اليوم.")
+            alloc = mins * (net_hrs / max(mins.sum(), 1e-9))
+
+        alloc_df = pd.DataFrame({
+            "الركن": pillars,
+            "الحد الأدنى (د)": np.round(mins * 60).astype(int),
+            "المخصص اليوم (ساعة)": np.round(alloc, 2),
+            "المخصص اليوم (دقيقة)": np.round(alloc * 60).astype(int),
+        })
+        kpis([("إجمالي المساء", f"{ev_total:.2f} س"), ("الثوابت المخصومة", f"{ov_coord + ov_sleep:.2f} س"),
+              ("الصافي للتوزيع", f"{net_hrs:.2f} س")])
+        st.dataframe(alloc_df, hide_index=True, use_container_width=True)
+        st.bar_chart(alloc_df.set_index("الركن")["المخصص اليوم (دقيقة)"])
+        key("في الأيام المزدحمة (مثل ليلة بادل)، ارفع وزن «الطلعات/الراحة» وحافظ على الحد الأدنى فقط للدراسة والمشروع — الاستمتاع المجدوَل يحمي الاستمرارية.")
+
+    # ───────── ⑤ الجدول الموحّد + التصدير (Notion CSV + Apple Calendar .ics + WhatsApp) ─────────
+    with lt[4]:
+        st.markdown("#### قاعدة البيانات الواحدة (مطابقة لهيكل Notion RTL) + حارس قاعدة الثلاثة")
+        edited = st.data_editor(
+            st.session_state["life_db"],
+            num_rows="dynamic",
+            use_container_width=True,
+            key="life_editor",
+            column_config={
+                "المسار": st.column_config.SelectboxColumn(
+                    "المسار",
+                    options=["سكن جامعة 3", "دراسة", "مشروع نشط", "مقابلة / حدث", "طلعات / بادل", "صحة ونوم"],
+                    required=True,
+                ),
+                "طاقة WHOOP": st.column_config.SelectboxColumn(
+                    "طاقة WHOOP",
+                    options=["أي طاقة", "أخضر", "أصفر", "أحمر"],
+                    required=True,
+                ),
+                "الحالة": st.column_config.SelectboxColumn(
+                    "الحالة",
+                    options=["نشط", "بانتظار رد", "مركون", "منجز"],
+                    required=True,
+                ),
+            },
+        )
+
+        active_cnt = int((edited["الحالة"] == "نشط").sum()) if "الحالة" in edited.columns else 0
+        wait_cnt = int((edited["الحالة"] == "بانتظار رد").sum()) if "الحالة" in edited.columns else 0
+        vault_cnt = int((edited["الحالة"] == "مركون").sum()) if "الحالة" in edited.columns else 0
+        kpis([("نشط الآن (الحد 3)", f"{active_cnt}"), ("بانتظار رد", f"{wait_cnt}"), ("خزنة الأفكار (مركون)", f"{vault_cnt}")])
+        if active_cnt > 3:
+            warn(f"لديك الآن {active_cnt} بنود نشطة (أكثر من قاعدة الثلاثة). انقل الزائد إلى «مركون» لتفادي التشتّت.")
+
+        bc1, bc2, bc3 = st.columns(3)
+        if bc1.button("💾 حفظ تعديلات الجدول", key="life_save_db", use_container_width=True):
+            st.session_state["life_db"] = edited.copy()
+            st.success("تم حفظ الجدول في هذه الجلسة.")
+        bc2.download_button(
+            "⬇️ تنزيل CSV لـ Notion / Excel",
+            edited.to_csv(index=False).encode("utf-8-sig"),
+            "notion_unified_life_hub.csv",
+            "text/csv",
+            key="life_dl_csv",
+            use_container_width=True,
+        )
+        bc3.download_button(
+            "🍎 تصدير مواعيد .ics لتقويم أبل",
+            build_life_ics(edited),
+            "unified_life_schedule.ics",
+            "text/calendar",
+            key="life_dl_ics",
+            use_container_width=True,
+        )
+        st.caption("ملف .ics يضيف تلقائياً: بداية اليوم (7:15 ص)، إغلاق التنسيق (5:00 م)، تجهيز النوم (10:30 م)، المراجعة الأسبوعية (الخميس 8:00 م)، وأي صف له تاريخ بصيغة YYYY-MM-DD مثل 2026-12-24.")
+
+        st.markdown("##### مولّد رسالة المتابعة الاستباقية لواتساب (3 عناصر)")
+        wm = st.radio("نوع الرسالة:", ["تثبيت اتفاق بعد اتصال/لقاء", "تحديث استباقي عند التأخير"], horizontal=True, key="life_wa_mode")
+        wc1, wc2, wc3 = st.columns(3)
+        w_what = wc1.text_input("المطلوب / الموضوع:", "متابعة صيانة غرفة 304", key="life_wa_what")
+        w_who = wc2.text_input("المسؤول / الجهة:", "المشغّل (الفني)", key="life_wa_who")
+        w_when = wc3.text_input("موعد التحديث القادم:", "غداً 10:00 ص", key="life_wa_when")
+        if wm.startswith("تحديث"):
+            w_reason = st.text_input("الحالة الحالية / سبب الانتظار:", "بانتظار توفر القطعة من المورد", key="life_wa_reason")
+            wa_txt = (
+                "السلام عليكم ورحمة الله وبركاته\n"
+                f"تحديث سريع بخصوص: *{w_what}*\n"
+                f"• الحالة الحالية: *{w_reason}*\n"
+                f"• المتابعة مع: *{w_who}*\n"
+                f"• موعد التحديث القادم مني: *{w_when}*"
+            )
+        else:
+            wa_txt = (
+                "السلام عليكم ورحمة الله وبركاته\n"
+                "توثيق سريع لما اتفقنا عليه:\n"
+                f"• المطلوب: *{w_what}*\n"
+                f"• المسؤول: *{w_who}*\n"
+                f"• موعد التحديث / التسليم: *{w_when}*"
+            )
+        st.code(wa_txt, language="text")
 
 
-def sensor_pf(thr, confirm_s, heater_mu=4.5, heater_sd=0.9):
-    p = _sf(thr, heater_mu, heater_sd)
-    steady = [(0.10, 0.1, 0.1), (0.35, 0.4, 0.12), (0.30, 0.5, 0.12), (0.25, 1.0, 0.2)]  # (وزن، متوسط، انحراف)
-    f_steady = sum(w * _sf(thr, mu, sd) for w, mu, sd in steady)
-    f_spike = 0.3 * _sf(thr, 6.0, 1.0) * math.exp(-confirm_s / 1.2)  # نبضات عابرة متوسط مدتها 1.2 ثانية
-    return p, min(1.0, f_steady + f_spike)
+# ═════════════════════════ الوضع الأصلي: مشروع التخرج (11 تبويباً كاملةً) ═════════════════════════
+def render_graduation_project():
+    tabs = st.tabs(["🎓 الملخص", "💡 الفكرة", "🏗️ المعمارية", "🧩 خريطة النظرية", "🔨 مختبر المزاد",
+                    "🔥 لعبة السخان", "🔁 التعاون المتكرر", "⚖️ الشراكة", "🤖 محاكاة الوكلاء", "🔌 الماكيتات", "📝 الخاتمة"])
 
-
-# ═════════════════════════ الواجهة ═════════════════════════
-st.markdown("""
-<div class='hero'>
-<h1>🎓 تصميم الحوافز في منظومة سكن جامعي ذكية</h1>
-<p><b>نظرية الألعاب وتصميم الآليات</b> من خلال «التوأم الرقمي» ومنصة «لقطة» للمزاد التنازلي ومَقسوم والتجزئة.<br>
-مشروع تخرج تفاعلي: الفكرة ← المعمارية ← النماذج الرياضية القابلة للتجربة ← محاكاة بالوكلاء ← النتائج والقيود.</p>
-</div>""", unsafe_allow_html=True)
-
-tabs = st.tabs(["🎓 الملخص", "💡 الفكرة", "🏗️ المعمارية", "🧩 خريطة النظرية", "🔨 مختبر المزاد",
-                "🔥 لعبة السخان", "🔁 التعاون المتكرر", "⚖️ الشراكة", "🤖 محاكاة الوكلاء", "🔌 الماكيتات", "📝 الخاتمة"])
-
-# ───────── الملخص ─────────
-with tabs[0]:
-    st.subheader("الملخص التنفيذي (Abstract)")
-    st.markdown("""
+    # ───────── الملخص ─────────
+    with tabs[0]:
+        st.subheader("الملخص التنفيذي (Abstract)")
+        st.markdown("""
 يتناول المشروع نظاماً رقمياً لإدارة سكن جامعي من 90 غرفة (التزام السكان، صيانة الأعطال، عقد المقاول، مبيعات جانبية).
 المشكلة الجوهرية ليست تقنية بل **سلوكية**: السكان والإدارة والمقاول والفنيون **أطراف لها مصالح متضاربة**، وقرار كل طرف يؤثر في الآخرين —
 أي أننا أمام **ألعاب استراتيجية** لا أمام مسائل تحسين فردية.
@@ -573,44 +1020,45 @@ with tabs[0]:
 1. **تحليلاً بنيوياً** لمنظومة برمجية فعلية (Streamlit + واجهة JavaScript محاكية) وربط كل ميزة فيها بنظرية محددة.
 2. **خمسة مختبرات تفاعلية** تحاكي النماذج: المزاد التنازلي، لعبة التفتيش مع «سبت المُسلّم»، التعاون المتكرر وسلاسل الأدوار، تقسيم الشراكة (شابلي/ناش)، ومحاكاة بالوكلاء المتعلمين.
 3. **نتائج وقيوداً** بصراحة علمية: ما يثبته النموذج وما لا يثبته.
+4. **وضعاً وظيفياً تطبيقياً («وضع الحياة الموحّدة»)** ينقل نفس المفاهيم لتنظيم يومك ومشاريعك ودراستك وطاقتك.
 """)
-    kpis([("وحدات سكنية", "90 غرفة"), ("عدسات النظام", "4"), ("نماذج ألعاب", "5"), ("طبقات المعمارية", "4")])
-    key("كل تجربة في هذا التطبيق تفاعلية: غيّر المعاملات (الغرامة، احتمال الكشف، عدد المزايدين…) وراقب كيف يتغير <b>التوازن</b> والنتيجة.")
-    warn("المعاملات الافتراضية <b>توضيحية</b> وليست مقاسة ميدانياً. المنهج صحيح رياضياً، أما الأرقام فيجب استبدالها ببيانات حقيقية قبل أي قرار تشغيلي.")
+        kpis([("وحدات سكنية", "90 غرفة"), ("عدسات النظام", "4"), ("نماذج ألعاب", "5"), ("طبقات المعمارية", "4")])
+        key("كل تجربة في هذا التطبيق تفاعلية: غيّر المعاملات (الغرامة، احتمال الكشف، عدد المزايدين…) وراقب كيف يتغير <b>التوازن</b> والنتيجة.")
+        warn("المعاملات الافتراضية <b>توضيحية</b> وليست مقاسة ميدانياً. المنهج صحيح رياضياً، أما الأرقام فيجب استبدالها ببيانات حقيقية قبل أي قرار تشغيلي.")
 
-# ───────── الفكرة ─────────
-with tabs[1]:
-    st.subheader("1. المشكلة والفكرة")
-    c1, c2 = st.columns(2)
-    with c1:
-        card("المشكلة", """
+    # ───────── الفكرة ─────────
+    with tabs[1]:
+        st.subheader("1. المشكلة والفكرة")
+        c1, c2 = st.columns(2)
+        with c1:
+            card("المشكلة", """
 في السكن الجامعي: سكان يستخدمون سخانات الطبخ المحظورة (خطر حريق)، أعطال صيانة تتأخر، ومقاول يُحاسَب على التأخير.
 الإدارة التقليدية تعتمد <b>العقاب والتفتيش</b>، فتنتج احتقاناً وشكاوى وتحايلاً.""")
-        card("الفرضية المركزية", """
+            card("الفرضية المركزية", """
 تغيير <b>قواعد اللعبة</b> (الحوافز والمعلومات والتسلسل الزمني) أنجع من تغيير <b>اللاعبين</b> (وعظهم أو معاقبتهم).
 وهذا جوهر <b>تصميم الآليات (Mechanism Design)</b> — «الهندسة العكسية لنظرية الألعاب».""")
-    with c2:
-        card("أسئلة البحث", """
+        with c2:
+            card("أسئلة البحث", """
 <ol><li>هل يخفض «سبت المُسلّم» (مسار كريم للتسليم الطوعي) المخالفات والتفتيش؟</li>
 <li>كيف يسعّر المزاد التنازلي سلعة محدودة مقارنة بسعر ثابت؟</li>
 <li>متى تستمر عادة الالتزام بين السكان (سلاسل الأدوار)؟</li>
 <li>ما التقسيم العادل للأرباح بين الشريكين؟</li></ol>""")
-        card("الإسهام", """
+            card("الإسهام", """
 ربط <b>نظام برمجي حي</b> بنماذج رياضية قابلة للتجربة، وإظهار أن ميزات تبدو «واجهة» هي في الحقيقة آليات حوافز.""")
-    st.markdown("#### اللاعبون وأهدافهم")
-    st.dataframe(pd.DataFrame({
-        "اللاعب": ["الساكن", "الإدارة/المشرف", "المقاول", "الفني", "المشتري (لقطة)", "الشريك التجاري"],
-        "الهدف": ["الراحة والكرامة وتجنّب الغرامة", "السلامة وهدوء السكن بأقل تكلفة", "تقليل خسائر الحسم",
-                  "إنهاء البلاغ بأقل جهد", "أقل سعر مع ضمان الحصول على السلعة", "حصة عادلة من الأرباح"],
-        "الاستراتيجيات": ["التزام / مخالفة / تسليم طوعي", "تفتيش / تجاهل / عفو كريم", "إصلاح سريع / تأخير",
-                          "إغلاق حقيقي / إغلاق شكلي", "اضغط الآن / انتظر انخفاض السعر", "تعاون / انسحاب"],
-        "النموذج": ["لعبة التفتيش", "لعبة التفتيش", "لعبة المقاول (SLA)", "تحقق الساكن ?verify=1", "المزاد التنازلي", "شابلي/ناش"],
-    }), use_container_width=True, hide_index=True)
+        st.markdown("#### اللاعبون وأهدافهم")
+        st.dataframe(pd.DataFrame({
+            "اللاعب": ["الساكن", "الإدارة/المشرف", "المقاول", "الفني", "المشتري (لقطة)", "الشريك التجاري"],
+            "الهدف": ["الراحة والكرامة وتجنّب الغرامة", "السلامة وهدوء السكن بأقل تكلفة", "تقليل خسائر الحسم",
+                      "إنهاء البلاغ بأقل جهد", "أقل سعر مع ضمان الحصول على السلعة", "حصة عادلة من الأرباح"],
+            "الاستراتيجيات": ["التزام / مخالفة / تسليم طوعي", "تفتيش / تجاهل / عفو كريم", "إصلاح سريع / تأخير",
+                              "إغلاق حقيقي / إغلاق شكلي", "اضغط الآن / انتظر انخفاض السعر", "تعاون / انسحاب"],
+            "النموذج": ["لعبة التفتيش", "لعبة التفتيش", "لعبة المقاول (SLA)", "تحقق الساكن ?verify=1", "المزاد التنازلي", "شابلي/ناش"],
+        }), use_container_width=True, hide_index=True)
 
-# ───────── المعمارية ─────────
-with tabs[2]:
-    st.subheader("2. المعمارية (Architecture)")
-    dot = """
+    # ───────── المعمارية ─────────
+    with tabs[2]:
+        st.subheader("2. المعمارية (Architecture)")
+        dot = """
 digraph G {
   rankdir=LR; bgcolor="transparent"; fontname="Arial";
   node [shape=box, style="rounded,filled", fontname="Arial", color="#3b4f8a", fillcolor="#18223f", fontcolor="white"];
@@ -628,85 +1076,86 @@ digraph G {
   Browser -> WA [label="رابط مُرمَّز"];
 }
 """
-    st.graphviz_chart(dot, use_container_width=True)
-    st.markdown("#### الطبقات الأربع")
-    st.dataframe(pd.DataFrame({
-        "الطبقة": ["العرض (Presentation)", "منطق المحاكاة (Simulation)", "الخدمة (Server)", "التكامل (Integration)"],
-        "التقنية": ["HTML + Tailwind CDN + Canvas", "JavaScript: state + tickOneHour()", "Streamlit + hmac + session_state", "wa.me + NFC عبر معاملات الرابط"],
-        "المسؤولية": ["عرض الغرف الـ90 والمؤشرات والمزاد", "تقدّم الزمن ساعة بساعة وسلوك الوكلاء",
-                      "التحقق من الرمز وتمرير الغرفة والعدسة", "إرسال التقارير وفتح الواجهة من وسم المبنى"],
-    }), use_container_width=True, hide_index=True)
+        st.graphviz_chart(dot, use_container_width=True)
+        st.markdown("#### الطبقات الأربع")
+        st.dataframe(pd.DataFrame({
+            "الطبقة": ["العرض (Presentation)", "منطق المحاكاة (Simulation)", "الخدمة (Server)", "التكامل (Integration)"],
+            "التقنية": ["HTML + Tailwind CDN + Canvas", "JavaScript: state + tickOneHour()", "Streamlit + hmac + session_state", "wa.me + NFC عبر معاملات الرابط"],
+            "المسؤولية": ["عرض الغرف الـ90 والمؤشرات والمزاد", "تقدّم الزمن ساعة بساعة وسلوك الوكلاء",
+                          "التحقق من الرمز وتمرير الغرفة والعدسة", "إرسال التقارير وفتح الواجهة من وسم المبنى"],
+        }), use_container_width=True, hide_index=True)
 
-    st.markdown("#### قرارات التصميم ولماذا")
-    for t, d in [
-        ("واجهة كاملة داخل iframe", "سرعة التفاعل (لا إعادة تحميل في كل نقرة) واستقلال الحالة؛ الثمن: الحالة لا تُحفظ بين الجلسات."),
-        ("التحقق من الرمز على الخادم بـ hmac.compare_digest", "مقارنة بزمن ثابت تمنع هجمات قياس الزمن؛ مع قفل 60 ثانية بعد 3 محاولات خاطئة."),
-        ("التحقق من رقم الغرفة بتعبير نمطي [1-6][0-9]{2}", "تعقيم المدخلات قبل حقنها في القالب (منع الحقن)."),
-        ("وسوم NFC بدل التطبيقات", "صفر احتكاك: لمسة واحدة = رابط مباشر لغرفة الساكن، دون حساب ودون بيانات شخصية (PDPL)."),
-        ("محرك زمن افتراضي", "اختبار السياسات (إيقاف درع العدالة…) دون المساس بالواقع: «ماذا لو؟» بلا مخاطرة."),
-    ]:
-        with st.expander(t):
-            st.write(d)
+        st.markdown("#### قرارات التصميم ولماذا")
+        for t, d in [
+            ("واجهة كاملة داخل iframe", "سرعة التفاعل (لا إعادة تحميل في كل نقرة) واستقلال الحالة؛ الثمن: الحالة لا تُحفظ بين الجلسات."),
+            ("التحقق من الرمز على الخادم بـ hmac.compare_digest", "مقارنة بزمن ثابت تمنع هجمات قياس الزمن؛ مع قفل 60 ثانية بعد 3 محاولات خاطئة."),
+            ("التحقق من رقم الغرفة بتعبير نمطي [1-6][0-9]{2}", "تعقيم المدخلات قبل حقنها في القالب (منع الحقن)."),
+            ("وسوم NFC بدل التطبيقات", "صفر احتكاك: لمسة واحدة = رابط مباشر لغرفة الساكن، دون حساب ودون بيانات شخصية (PDPL)."),
+            ("محرك زمن افتراضي", "اختبار السياسات (إيقاف درع العدالة…) دون المساس بالواقع: «ماذا لو؟» بلا مخاطرة."),
+        ]:
+            with st.expander(t):
+                st.write(d)
 
-    st.markdown("#### شرح مقاطع الكود الأصلي")
-    with st.expander("① بوابة الإدارة: قفل المحاولات"):
-        st.code("""if hmac.compare_digest(given, ADMIN_PIN.encode("utf-8")):
+        st.markdown("#### شرح مقاطع الكود الأصلي")
+        with st.expander("① بوابة الإدارة: قفل المحاولات"):
+            st.code("""if hmac.compare_digest(given, ADMIN_PIN.encode("utf-8")):
     ss.adm_ok = True
 ...
 else:
     ss.adm_fails += 1
     if ss.adm_fails >= 3:
         ss.adm_lock = time.time() + 60""", language="python")
-        st.write("**الفكرة:** رفع كلفة التخمين. في لغة الألعاب: نغيّر مصفوفة العوائد على المهاجم (كل تخمين خاطئ مكلف زمنياً) فيصبح «التخمين» استراتيجية مهيمَناً عليها.")
-    with st.expander("② سعر المزاد التنازلي (لقطة)"):
-        st.code("""const elapsed = Math.max(0, (Date.now() / 1000) - L.startTs);
+            st.write("**الفكرة:** رفع كلفة التخمين. في لغة الألعاب: نغيّر مصفوفة العوائد على المهاجم (كل تخمين خاطئ مكلف زمنياً) فيصبح «التخمين» استراتيجية مهيمَناً عليها.")
+        with st.expander("② سعر المزاد التنازلي (لقطة)"):
+            st.code("""const elapsed = Math.max(0, (Date.now() / 1000) - L.startTs);
 const steps = Math.floor(elapsed / L.stepSec);
 L.currentPrice = Math.max(L.floorPrice, L.startPrice - steps * L.stepSar);""", language="javascript")
-        st.write("**الفكرة:** ساعة هولندية: يبدأ السعر عالياً وينزل بخطوة ثابتة حتى «أرضية الاحتياطي». أول من يضغط يفوز بالسعر الحالي. وهذه **لعبة توقيت** (متى أضغط؟).")
-    with st.expander("③ تثبيت السعر وحساب الربح"):
-        st.code("""const netGain = Math.max(0, lockedPrice - L.unitCost);
+            st.write("**الفكرة:** ساعة هولندية: يبدأ السعر عالياً وينزل بخطوة ثابتة حتى «أرضية الاحتياطي». أول من يضغط يفوز بالسعر الحالي. وهذه **لعبة توقيت** (متى أضغط؟).")
+        with st.expander("③ تثبيت السعر وحساب الربح"):
+            st.code("""const netGain = Math.max(0, lockedPrice - L.unitCost);
 L.claimed += 1;
 L.realizedProfit += netGain;""", language="javascript")
-        st.write("ربح البائع لكل وحدة = السعر المثبّت − التكلفة. المخزون المحدود (stock) يعمل كـ**التزام مصداقي** بالندرة.")
-    with st.expander("④ سبت المُسلّم مقابل المخالفة"):
-        st.code("""if (rm.status === "cooking" && Math.random() < 0.32) {
+            st.write("ربح البائع لكل وحدة = السعر المثبّت − التكلفة. المخزون المحدود (stock) يعمل كـ**التزام مصداقي** بالندرة.")
+        with st.expander("④ سبت المُسلّم مقابل المخالفة"):
+            st.code("""if (rm.status === "cooking" && Math.random() < 0.32) {
   if (state.policies.basketReturn) { rm.status = "basket"; state.peakMoments += 1; }
   else { rm.status = "violation"; state.complaintsCount += 1; }
 }""", language="javascript")
-        st.write("**الفكرة:** نفس الحدث (ساكن يطبخ) يقود إلى مآلين حسب السياسة؛ هذه هي **الآلية** التي نحلّلها في تبويب «لعبة السخان».")
-    with st.expander("⑤ درع العدالة (Poka-Yoke)"):
-        st.code("""if (state.policies.justiceShield && rm.fault) {
+            st.write("**الفكرة:** نفس الحدث (ساكن يطبخ) يقود إلى مآلين حسب السياسة؛ هذه هي **الآلية** التي نحلّلها في تبويب «لعبة السخان».")
+        with st.expander("⑤ درع العدالة (Poka-Yoke)"):
+            st.code("""if (state.policies.justiceShield && rm.fault) {
   showToast("درع العدالة منع مخالفة ..."); return;
 }""", language="javascript")
-        st.write("يمنع تغريم غرفة لديها عطل صيانة مفتوح. **مكسب:** عدالة أعلى وشكاوى أقل. **كلفة محتملة:** *خطر أخلاقي (Moral Hazard)* — سنقيسه في المحاكاة.")
-    with st.expander("⑥ شلال التصفية (Waterfall)"):
-        st.code("""const net = gross - r.capital - r.fuelSpent;
+            st.write("يمنع تغريم غرفة لديها عطل صيانة مفتوح. **مكسب:** عدالة أعلى وشكاوى أقل. **كلفة محتملة:** *خطر أخلاقي (Moral Hazard)* — سنقيسه في المحاكاة.")
+        with st.expander("⑥ شلال التصفية (Waterfall)"):
+            st.code("""const net = gross - r.capital - r.fuelSpent;
 const dist = Math.max(0, net);
 const farisP = Math.round(dist * (r.farisSharePct / 100));""", language="javascript")
-        st.write("رأس المال والبنزين يُسترجعان أولاً كـ«تعويض مساهمات» لا ربحاً، ثم يُقسَّم **الفائض فقط** بالنسبة المتفق عليها — انظر تبويب «الشراكة».")
-    warn("""ملاحظات نقدية على الكود الأصلي (تذكر في المناقشة كـ«أعمال مستقبلية»):
+            st.write("رأس المال والبنزين يُسترجعان أولاً كـ«تعويض مساهمات» لا ربحاً، ثم يُقسَّم **الفائض فقط** بالنسبة المتفق عليها — انظر تبويب «الشراكة».")
+        warn("""ملاحظات نقدية على الكود الأصلي (تذكر في المناقشة كـ«أعمال مستقبلية»):
 <ul><li>الحالة كلها في ذاكرة المتصفح؛ لا حفظ دائم ولا قاعدة بيانات.</li>
 <li>متغير الدور <code>CURRENT_ROLE</code> يُحسب في الخادم لكن الواجهة لا تستخدمه، فالصلاحيات شكلية حالياً.</li>
 <li>رقم واتساب مكتوب في كود الواجهة (ظاهر لكل من يفحص الصفحة) — الأفضل جلبه من الإعدادات.</li>
 <li>وجود رمز افتراضي احتياطي عند غياب الأسرار؛ يجب تعطيله في الإنتاج.</li>
 <li>أسماء المشترين تُدرج في HTML دون تعقيم (خطر XSS) — يُستحسن استخدام <code>textContent</code>.</li></ul>""")
 
-# ───────── خريطة النظرية ─────────
-with tabs[3]:
-    st.subheader("3. خريطة: ميزة في النظام ← نظرية ← أداة التحليل")
-    st.dataframe(pd.DataFrame({
-        "ميزة في النظام": ["لقطة: السعر ينزل كل 15 ثانية", "سبت المُسلّم (?basket=1)", "درع العدالة",
-                           "سلاسل التزام الأدوار", "بوابة التمهّل (النظام 2)", "تصفية الشراكة (Waterfall)",
-                           "السقف الأدنى لسعر لقطة", "حارس السيولة (4/4 مقاعد قبل الطلب)", "تأكيد الساكن ?verify=1"],
-        "نظرية الألعاب / الاقتصاد": ["المزاد الهولندي ≡ المزاد بالسعر الأول", "لعبة التفتيش + تصميم الآليات",
-                                     "عدالة إجرائية / خطر أخلاقي", "الألعاب المتكررة ومبرهنة الشعب (Folk)",
-                                     "اقتصاد سلوكي (كانيمان)", "قيمة شابلي + مساومة ناش",
-                                     "سعر الاحتياطي الأمثل (مايرسون 1981)", "الالتزام المصداقي (Commitment)",
-                                     "إشارات مكلفة / حلقة جودة"],
-        "المختبر": ["🔨 المزاد", "🔥 السخان", "🤖 المحاكاة", "🔁 التعاون", "—", "⚖️ الشراكة", "🔨 المزاد", "—", "—"],
-    }), use_container_width=True, hide_index=True)
-    key("المفهوم الأهم: <b>تصميم الآلية</b> يبدأ من <i>النتيجة المرغوبة</i> (سكن آمن، ربح معقول) ثم يصمم القواعد بحيث يكون السلوك المرغوب هو <b>رد الفعل الأمثل</b> لكل لاعب.")
-    st.markdown("""
+    # ───────── خريطة النظرية ─────────
+    with tabs[3]:
+        st.subheader("3. خريطة: ميزة في النظام ← نظرية ← أداة التحليل")
+        st.dataframe(pd.DataFrame({
+            "ميزة في النظام": ["لقطة: السعر ينزل كل 15 ثانية", "سبت المُسلّم (?basket=1)", "درع العدالة",
+                               "سلاسل التزام الأدوار", "بوابة التمهّل (النظام 2)", "تصفية الشراكة (Waterfall)",
+                               "السقف الأدنى لسعر لقطة", "حارس السيولة (4/4 مقاعد قبل الطلب)", "تأكيد الساكن ?verify=1",
+                               "وضع الحياة الموحّدة (اليوم المصغّر + خزنة الأفكار)"],
+            "نظرية الألعاب / الاقتصاد": ["المزاد الهولندي ≡ المزاد بالسعر الأول", "لعبة التفتيش + تصميم الآليات",
+                                         "عدالة إجرائية / خطر أخلاقي", "الألعاب المتكررة ومبرهنة الشعب (Folk)",
+                                         "اقتصاد سلوكي (كانيمان)", "قيمة شابلي + مساومة ناش",
+                                         "سعر الاحتياطي الأمثل (مايرسون 1981)", "الالتزام المصداقي (Commitment)",
+                                         "إشارات مكلفة / حلقة جودة", "دمج التفتيش + نافذة التأكيد + شابلي + التسامح"],
+            "المختبر": ["🔨 المزاد", "🔥 السخان", "🤖 المحاكاة", "🔁 التعاون", "—", "⚖️ الشراكة", "🔨 المزاد", "—", "—", "🧭 الوضع الجديد"],
+        }), use_container_width=True, hide_index=True)
+        key("المفهوم الأهم: <b>تصميم الآلية</b> يبدأ من <i>النتيجة المرغوبة</i> (سكن آمن، حياة متوازنة، ربح معقول) ثم يصمم القواعد بحيث يكون السلوك المرغوب هو <b>رد الفعل الأمثل</b> لكل لاعب.")
+        st.markdown("""
 **مفاهيم أساسية يجب إتقانها للمناقشة**
 - **توازن ناش:** ملف استراتيجيات لا يرغب أي لاعب في الانحراف عنه منفرداً.
 - **الاستراتيجية المهيمَنة:** أفضل دائماً مهما فعل الآخرون (مثل التخمين بعد قفل البوابة).
@@ -715,314 +1164,313 @@ with tabs[3]:
 - **تكافؤ العائد:** تحت شروط معينة، تدرّ أنواع المزادات الشائعة نفس العائد المتوقع للبائع.
 """)
 
-# ───────── مختبر المزاد ─────────
-with tabs[4]:
-    st.subheader("4. مختبر المزاد التنازلي (لقطة)")
-    st.markdown("""
+    # ───────── مختبر المزاد ─────────
+    with tabs[4]:
+        st.subheader("4. مختبر المزاد التنازلي (لقطة)")
+        st.markdown("""
 **القاعدة في النظام:** السعر يبدأ عند `start` وينزل `step` ريال كل `stepSec` ثانية حتى `floor`. من يضغط أولاً يحجز بالسعر الحالي.
 **النمذجة:** لكل مشتري قيمة خاصة $v_i$ (أقصى ما يدفعه). يقرر **متى** يضغط، أي يختار سعراً $b_i$ ويضغط حين تصل الساعة إليه.
 بما أن الفائز يدفع سعره هو، فهو يُخفّض عرضه عن قيمته: $b_i = L + \\alpha\\,(v_i - L)$ حيث $\\alpha$ **معامل التظليل**.
 """)
-    st.latex(r"\text{توازن (وحدة واحدة، قيم منتظمة } U[L,H]):\quad \alpha^* = \frac{n-1}{n},\qquad E[\text{سعر الفوز}] = L + \frac{n-1}{n+1}(H-L)")
-    c = st.columns(4)
-    n = c[0].slider("عدد المشترين المحتملين n", 2, 15, 6)
-    k = c[1].slider("المخزون (وحدات)", 1, 8, 2)
-    L = c[2].number_input("أدنى قيمة للمشترين L", 10.0, 200.0, 35.0, 1.0)
-    H = c[3].number_input("أعلى قيمة H", 20.0, 300.0, 85.0, 1.0)
-    c = st.columns(4)
-    start = c[0].number_input("سعر البداية", 10.0, 300.0, 75.0, 1.0)
-    reserve = c[1].number_input("الأرضية (الاحتياطي)", 0.0, 300.0, 45.0, 1.0)
-    step = c[2].number_input("خطوة النزول (ريال)", 0.1, 10.0, 1.0, 0.1)
-    cost = c[3].number_input("تكلفة الوحدة", 0.0, 200.0, 30.0, 1.0)
-    alpha = st.slider("معامل التظليل α للجميع (1 = يضغط عند قيمته الكاملة)", 0.40, 1.00, float(round((n - 1) / n, 2)), 0.01)
-    if H <= L or start <= reserve:
-        st.error("تأكد أن H > L وأن سعر البداية > الأرضية.")
-    else:
-        res = dutch_experiment(n, k, L, H, start, reserve, step, cost, alpha, 20000, 7)
-        kpis([("ربح البائع/جولة (مزاد)", f"{res['profit']:.1f}"), ("متوسط سعر البيع", f"{res['avg_price']:.1f}"),
-              ("وحدات مباعة/جولة", f"{res['units']:.2f}"),
-              (f"أفضل سعر ثابت ({res['best_p']:.0f})", f"{res['best_profit']:.1f}")])
-        if res["profit"] > res["best_profit"] + 0.3:
-            key("المزاد التنازلي **تفوّق** على أفضل سعر ثابت: الساعة تلتقط قيماً مختلفة بدل سعر واحد.")
-        elif res["profit"] < res["best_profit"] - 0.3:
-            warn("السعر الثابت الأمثل تفوّق هنا. غالباً لأن α بعيد عن التوازن أو الأرضية/البداية تقيّدان المزاد. جرّب α قرب (n−1)/n.")
+        st.latex(r"\text{توازن (وحدة واحدة، قيم منتظمة } U[L,H]):\quad \alpha^* = \frac{n-1}{n},\qquad E[\text{سعر الفوز}] = L + \frac{n-1}{n+1}(H-L)")
+        c = st.columns(4)
+        n = c[0].slider("عدد المشترين المحتملين n", 2, 15, 6)
+        k = c[1].slider("المخزون (وحدات)", 1, 8, 2)
+        L = c[2].number_input("أدنى قيمة للمشترين L", 10.0, 200.0, 35.0, 1.0)
+        H = c[3].number_input("أعلى قيمة H", 20.0, 300.0, 85.0, 1.0)
+        c = st.columns(4)
+        start = c[0].number_input("سعر البداية", 10.0, 300.0, 75.0, 1.0)
+        reserve = c[1].number_input("الأرضية (الاحتياطي)", 0.0, 300.0, 45.0, 1.0)
+        step = c[2].number_input("خطوة النزول (ريال)", 0.1, 10.0, 1.0, 0.1)
+        cost = c[3].number_input("تكلفة الوحدة", 0.0, 200.0, 30.0, 1.0)
+        alpha = st.slider("معامل التظليل α للجميع (1 = يضغط عند قيمته الكاملة)", 0.40, 1.00, float(round((n - 1) / n, 2)), 0.01)
+        if H <= L or start <= reserve:
+            st.error("تأكد أن H > L وأن سعر البداية > الأرضية.")
         else:
-            st.info("النتيجتان متقاربتان.")
-        st.markdown("**ربح السعر الثابت عند كل سعر** (لاحظ الذروة: هذا «السعر الاحتكاري» المقابل)")
-        st.line_chart(pd.DataFrame({"ربح السعر الثابت": res["curve"]}, index=np.round(res["grid"], 1)))
+            res = dutch_experiment(n, k, L, H, start, reserve, step, cost, alpha, 20000, 7)
+            kpis([("ربح البائع/جولة (مزاد)", f"{res['profit']:.1f}"), ("متوسط سعر البيع", f"{res['avg_price']:.1f}"),
+                  ("وحدات مباعة/جولة", f"{res['units']:.2f}"),
+                  (f"أفضل سعر ثابت ({res['best_p']:.0f})", f"{res['best_profit']:.1f}")])
+            if res["profit"] > res["best_profit"] + 0.3:
+                key("المزاد التنازلي **تفوّق** على أفضل سعر ثابت: الساعة تلتقط قيماً مختلفة بدل سعر واحد.")
+            elif res["profit"] < res["best_profit"] - 0.3:
+                warn("السعر الثابت الأمثل تفوّق هنا. غالباً لأن α بعيد عن التوازن أو الأرضية/البداية تقيّدان المزاد. جرّب α قرب (n−1)/n.")
+            else:
+                st.info("النتيجتان متقاربتان.")
+            st.markdown("**ربح السعر الثابت عند كل سعر** (لاحظ الذروة: هذا «السعر الاحتكاري» المقابل)")
+            st.line_chart(pd.DataFrame({"ربح السعر الثابت": res["curve"]}, index=np.round(res["grid"], 1)))
 
-        st.markdown("#### أ) اختبار التوازن: هل يربح أحد بالانحراف؟")
-        st.write("نثبّت الجميع عند α ونترك مشترياً واحداً يجرّب معاملات مختلفة. قمة المنحنى = **أفضل رد** له. إن وقعت قمته عند α نفسه فنحن عند توازن.")
-        grid, util = dutch_best_response(n, k, L, H, start, reserve, step, alpha, 20000, 11)
-        st.line_chart(pd.DataFrame({"المنفعة المتوقعة للمنحرف": util}, index=grid))
-        best_a = grid[int(np.argmax(util))]
-        kpis([("أفضل رد رقمياً", f"{best_a:.2f}"), ("α المفترض للآخرين", f"{alpha:.2f}"),
-              ("α النظري (k=1، بلا قيود)", f"{(n - 1) / n:.2f}")])
-        if abs(best_a - alpha) <= 0.04:
-            key("الانحراف لا يفيد: <b>توازن ناش تقريبي</b>.")
-        else:
-            warn(f"أفضل رد ({best_a:.2f}) يختلف عن α ({alpha:.2f}) ⇒ هذا ليس توازناً؛ سيتجه اللاعبون نحو {best_a:.2f}.")
+            st.markdown("#### أ) اختبار التوازن: هل يربح أحد بالانحراف؟")
+            st.write("نثبّت الجميع عند α ونترك مشترياً واحداً يجرّب معاملات مختلفة. قمة المنحنى = **أفضل رد** له. إن وقعت قمته عند α نفسه فنحن عند توازن.")
+            grid, util = dutch_best_response(n, k, L, H, start, reserve, step, alpha, 20000, 11)
+            st.line_chart(pd.DataFrame({"المنفعة المتوقعة للمنحرف": util}, index=grid))
+            best_a = grid[int(np.argmax(util))]
+            kpis([("أفضل رد رقمياً", f"{best_a:.2f}"), ("α المفترض للآخرين", f"{alpha:.2f}"),
+                  ("α النظري (k=1، بلا قيود)", f"{(n - 1) / n:.2f}")])
+            if abs(best_a - alpha) <= 0.04:
+                key("الانحراف لا يفيد: <b>توازن ناش تقريبي</b>.")
+            else:
+                warn(f"أفضل رد ({best_a:.2f}) يختلف عن α ({alpha:.2f}) ⇒ هذا ليس توازناً؛ سيتجه اللاعبون نحو {best_a:.2f}.")
 
-        st.markdown("#### ب) فحص النظرية (تكافؤ العائد)")
-        chk = dutch_experiment(n, 1, L, H, 10_000.0, 0.0, 0.01, 0.0, (n - 1) / n, 20000, 3, posted=False)
-        theo = L + (n - 1) / (n + 1) * (H - L)
-        kpis([("المتوسط المحاكى", f"{chk['avg_price']:.2f}"), ("المعادلة النظرية", f"{theo:.2f}")])
-        st.caption("وحدة واحدة، بلا أرضية، بداية عالية جداً وخطوة دقيقة: يجب أن يتطابق الرقمان تقريباً — هذا اختبار صحة للمحاكاة.")
-    key("لماذا الأرضية مهمة؟ في نظرية مايرسون: <b>سعر احتياطي</b> أعلى من تكلفة البائع يرفع عائده المتوقع لأنه يقتطع قيماً منخفضة. لكنه يخاطر بعدم البيع — وهذه المفاضلة هي ما يعالجه شريط الأرضية في «لقطة».")
+            st.markdown("#### ب) فحص النظرية (تكافؤ العائد)")
+            chk = dutch_experiment(n, 1, L, H, 10_000.0, 0.0, 0.01, 0.0, (n - 1) / n, 20000, 3, posted=False)
+            theo = L + (n - 1) / (n + 1) * (H - L)
+            kpis([("المتوسط المحاكى", f"{chk['avg_price']:.2f}"), ("المعادلة النظرية", f"{theo:.2f}")])
+            st.caption("وحدة واحدة، بلا أرضية، بداية عالية جداً وخطوة دقيقة: يجب أن يتطابق الرقمان تقريباً — هذا اختبار صحة للمحاكاة.")
+        key("لماذا الأرضية مهمة؟ في نظرية مايرسون: <b>سعر احتياطي</b> أعلى من تكلفة البائع يرفع عائده المتوقع لأنه يقتطع قيماً منخفضة. لكنه يخاطر بعدم البيع — وهذه المفاضلة هي ما يعالجه شريط الأرضية في «لقطة».")
 
-# ───────── لعبة السخان ─────────
-with tabs[5]:
-    st.subheader("5. لعبة السخان: التفتيش مقابل «سبت المُسلّم»")
-    st.markdown("""
+    # ───────── لعبة السخان ─────────
+    with tabs[5]:
+        st.subheader("5. لعبة السخان: التفتيش مقابل «سبت المُسلّم»")
+        st.markdown("""
 **اللاعبان:** الساكن (يطبخ / يلتزم) والإدارة (تفتّش / تتجاهل). هذه **لعبة تفتيش (Inspection Game)** كلاسيكية؛ لا يوجد فيها توازن نقي، بل **توازن مختلط**:
 الإدارة تفتّش بعشوائية محسوبة، والساكن يخالف بنسبة محسوبة.
 """)
-    c = st.columns(3)
-    b = c[0].slider("منفعة الطبخ للساكن (b)", 1.0, 20.0, 6.0, 0.5)
-    F = c[1].slider("الغرامة (F)", 1.0, 60.0, 20.0, 1.0)
-    p = c[2].slider("احتمال الكشف عند التفتيش (p)", 0.1, 1.0, 0.7, 0.05)
-    c = st.columns(3)
-    cc = c[0].slider("تكلفة التفتيش على الإدارة (c)", 0.1, 10.0, 2.0, 0.1)
-    D = c[1].slider("ضرر الحريق المتوقع من مخالفة غير مكتشفة (D)", 1.0, 100.0, 30.0, 1.0)
-    h = c[2].slider("احتكاك/شكاوى عند التغريم (h)", 0.0, 50.0, 12.0, 0.5)
-    st.markdown("**مع السبت:** يتوفر خيار ثالث للساكن (تسليم طوعي) بمنفعة معنوية g، وتكلفة معالجة m على الإدارة، واحتكاك أقل h'.")
-    c = st.columns(3)
-    g = c[0].slider("منفعة الكرامة/المعاملة الكريمة (g)", 0.0, 10.0, 2.0, 0.5)
-    m_ = c[1].slider("تكلفة معالجة السبت (m)", 0.0, 5.0, 0.5, 0.1)
-    h2 = c[2].slider("الاحتكاك مع السبت (h')", 0.0, 50.0, 4.0, 0.5)
+        c = st.columns(3)
+        b = c[0].slider("منفعة الطبخ للساكن (b)", 1.0, 20.0, 6.0, 0.5)
+        F = c[1].slider("الغرامة (F)", 1.0, 60.0, 20.0, 1.0)
+        p = c[2].slider("احتمال الكشف عند التفتيش (p)", 0.1, 1.0, 0.7, 0.05)
+        c = st.columns(3)
+        cc = c[0].slider("تكلفة التفتيش على الإدارة (c)", 0.1, 10.0, 2.0, 0.1)
+        D = c[1].slider("ضرر الحريق المتوقع من مخالفة غير مكتشفة (D)", 1.0, 100.0, 30.0, 1.0)
+        h = c[2].slider("احتكاك/شكاوى عند التغريم (h)", 0.0, 50.0, 12.0, 0.5)
+        st.markdown("**مع السبت:** يتوفر خيار ثالث للساكن (تسليم طوعي) بمنفعة معنوية g، وتكلفة معالجة m على الإدارة، واحتكاك أقل h'.")
+        c = st.columns(3)
+        g = c[0].slider("منفعة الكرامة/المعاملة الكريمة (g)", 0.0, 10.0, 2.0, 0.5)
+        m_ = c[1].slider("تكلفة معالجة السبت (m)", 0.0, 5.0, 0.5, 0.1)
+        h2 = c[2].slider("الاحتكاك مع السبت (h')", 0.0, 50.0, 4.0, 0.5)
 
-    A1, B1 = inspection_game(b, F, p, cc, D, h)
-    A2, B2 = inspection_game(b, F, p, cc, D, h2, True, g, m_)
-    e1, e2 = nash_equilibria(A1, B1), nash_equilibria(A2, B2)
+        A1, B1 = inspection_game(b, F, p, cc, D, h)
+        A2, B2 = inspection_game(b, F, p, cc, D, h2, True, g, m_)
+        e1, e2 = nash_equilibria(A1, B1), nash_equilibria(A2, B2)
 
-    def show(eq, rows, cols, title):
-        st.markdown(f"##### {title}")
-        if not eq:
-            st.write("لا توازن مكتشف (لعبة منحلّة؟).")
-            return None
-        for X, Y, ua, ub in eq:
-            dd = {r: f"{x:.1%}" for r, x in zip(rows, X)}
-            dd.update({c_: f"{y:.1%}" for c_, y in zip(cols, Y)})
-            st.dataframe(pd.DataFrame([dd]), hide_index=True, use_container_width=True)
-            kpis([("منفعة الساكن", f"{ua:.2f}"), ("منفعة الإدارة", f"{ub:.2f}")])
-        return eq[0]
+        def show(eq, rows, cols, title):
+            st.markdown(f"##### {title}")
+            if not eq:
+                st.write("لا توازن مكتشف (لعبة منحلّة؟).")
+                return None
+            for X, Y, ua, ub in eq:
+                dd = {r: f"{x:.1%}" for r, x in zip(rows, X)}
+                dd.update({c_: f"{y:.1%}" for c_, y in zip(cols, Y)})
+                st.dataframe(pd.DataFrame([dd]), hide_index=True, use_container_width=True)
+                kpis([("منفعة الساكن", f"{ua:.2f}"), ("منفعة الإدارة", f"{ub:.2f}")])
+            return eq[0]
 
-    col1, col2 = st.columns(2)
-    with col1:
-        r1 = show(e1, ["يطبخ", "يلتزم"], ["تفتيش", "تجاهل"], "بدون سبت (غرامة فقط)")
-    with col2:
-        r2 = show(e2, ["يطبخ", "تسليم طوعي", "يلتزم"], ["تفتيش", "تجاهل"], "مع سبت المُسلّم")
+        col1, col2 = st.columns(2)
+        with col1:
+            show(e1, ["يطبخ", "يلتزم"], ["تفتيش", "تجاهل"], "بدون سبت (غرامة فقط)")
+        with col2:
+            show(e2, ["يطبخ", "تسليم طوعي", "يلتزم"], ["تفتيش", "تجاهل"], "مع سبت المُسلّم")
 
-    st.latex(r"q^{*}=\Pr[\text{مخالفة}]=\frac{c}{p\,(D-h)}\qquad x^{*}_{\text{بدون}}=\frac{b}{pF}\qquad x^{*}_{\text{مع السبت}}=\frac{b-g}{pF}")
-    st.markdown("""
+        st.latex(r"q^{*}=\Pr[\text{مخالفة}]=\frac{c}{p\,(D-h)}\qquad x^{*}_{\text{بدون}}=\frac{b}{pF}\qquad x^{*}_{\text{مع السبت}}=\frac{b-g}{pF}")
+        st.markdown("""
 **قراءة النتيجة (وهي غير بديهية):**
 - **نسبة المخالفة** في التوازن تحددها **حوافز المفتِّش** لا حوافز المخالف! ($c, p, D, h$). رفع الغرامة F **لا** يخفض المخالفة، بل **يخفض كمية التفتيش اللازمة**.
 - السبت يخفض احتكاك التنفيذ ($h'<h$) فتزداد **مصداقية** التفتيش ⇒ تنخفض المخالفة؛ ويخفض التفتيش اللازم بمقدار $g$.
 - ليس مجانياً: الإدارة تتحمل تكلفة المعالجة m — لذا قد ينخفض عائدها المباشر.
 """)
-    if D <= h or D <= h2:
-        warn("D ≤ h: ضرر الحريق أقل من الاحتكاك؛ الصيغة الجبرية تنهار (لا تفتيش مجدٍ). هذه حالة تعليمية: الإدارة لا تفتّش أصلاً.")
-    # مخطط حساسية: المخالفة مقابل الاحتكاك
-    hs = np.linspace(0, max(D - 0.5, 1), 40)
-    qs = [cc / (p * (D - x)) if D > x else np.nan for x in hs]
-    st.markdown("**حساسية نسبة المخالفة تجاه الاحتكاك h** (كلما قلّ الاحتكاك قلّت المخالفة)")
-    st.line_chart(pd.DataFrame({"نسبة المخالفة q*": np.clip(qs, 0, 1)}, index=np.round(hs, 1)))
-    key("درس التصميم: لا تعاقب أكثر — <b>اجعل الإنفاذ أرخص وأكثر مصداقية</b>. هذا ما يفعله السبت و«درع العدالة».")
+        if D <= h or D <= h2:
+            warn("D ≤ h: ضرر الحريق أقل من الاحتكاك؛ الصيغة الجبرية تنهار (لا تفتيش مجدٍ). هذه حالة تعليمية: الإدارة لا تفتّش أصلاً.")
+        hs = np.linspace(0, max(D - 0.5, 1), 40)
+        qs = [cc / (p * (D - x)) if D > x else np.nan for x in hs]
+        st.markdown("**حساسية نسبة المخالفة تجاه الاحتكاك h** (كلما قلّ الاحتكاك قلّت المخالفة)")
+        st.line_chart(pd.DataFrame({"نسبة المخالفة q*": np.clip(qs, 0, 1)}, index=np.round(hs, 1)))
+        key("درس التصميم: لا تعاقب أكثر — <b>اجعل الإنفاذ أرخص وأكثر مصداقية</b>. هذا ما يفعله السبت و«درع العدالة».")
 
-# ───────── التعاون المتكرر ─────────
-with tabs[6]:
-    st.subheader("6. التعاون المتكرر وسلاسل الأدوار")
-    st.markdown("""
+    # ───────── التعاون المتكرر ─────────
+    with tabs[6]:
+        st.subheader("6. التعاون المتكرر وسلاسل الأدوار")
+        st.markdown("""
 اللعبة المفردة بين سكّانين قد تكون **معضلة سجين**: الخيانة (مخالفة) مغرية رغم أن التعاون الجماعي أفضل.
 لكن السكان **يلتقون يومياً** (لعبة مكررة). تُظهر **مبرهنة الشعب (Folk Theorem)** أن التعاون يصبح توازناً حين يكون وزن المستقبل كافياً.
 """)
-    c = st.columns(4)
-    Tt = c[0].number_input("إغراء الخيانة T", 2.0, 20.0, 5.0, 0.5)
-    R = c[1].number_input("مكافأة التعاون R", 1.0, 19.0, 3.0, 0.5)
-    P = c[2].number_input("عقوبة الخيانة المتبادلة P", 0.0, 18.0, 1.0, 0.5)
-    S = c[3].number_input("خسارة المخدوع S", -10.0, 17.0, 0.0, 0.5)
-    if not (Tt > R > P > S and 2 * R > Tt + S):
-        st.error("شروط معضلة السجين: T > R > P > S و 2R > T + S.")
-    else:
-        dstar = (Tt - R) / (Tt - P)
-        delta = st.slider("وزن المستقبل δ (كم يهتم الساكن بالغد؟)", 0.0, 0.99, 0.6, 0.01)
-        st.latex(r"\delta^{*}=\frac{T-R}{T-P}\quad\Rightarrow\quad \text{التعاون (الحقد الأبدي) توازن إن } \delta\ge\delta^{*}")
-        kpis([("δ الحرج", f"{dstar:.2f}"), ("δ الحالي", f"{delta:.2f}"),
-              ("الحكم", "✅ التعاون مستدام" if delta >= dstar else "❌ الخيانة أربح")])
-        st.markdown("##### ما علاقة سلاسل الأدوار؟")
-        st.write("إن كانت سلسلة الدور تمنح قيمة يومية s (فخر/سمعة/مكافأة)، وكانت منفعة المخالفة الواحدة b، فالامتناع توازن إذا:")
-        st.latex(r"b\;\le\;s\cdot\frac{\delta}{1-\delta}")
-        cs = st.columns(2)
-        s_ = cs[0].slider("قيمة السلسلة اليومية s", 0.0, 5.0, 1.0, 0.1)
-        b_ = cs[1].slider("منفعة مخالفة واحدة b", 0.0, 20.0, 4.0, 0.5)
-        thr = s_ * delta / (1 - delta)
-        kpis([("الحد الأقصى المحتمل للإغراء", f"{thr:.2f}"), ("الإغراء الفعلي b", f"{b_:.2f}")])
-        (key if b_ <= thr else warn)("سلسلة الدور كافية لردع المخالفة." if b_ <= thr else "السلسلة ضعيفة: الإغراء يفوق ما يخسره الساكن من فقدانها. ارفع القيمة اليومية أو أطل أفق العلاقة.")
+        c = st.columns(4)
+        Tt = c[0].number_input("إغراء الخيانة T", 2.0, 20.0, 5.0, 0.5)
+        R = c[1].number_input("مكافأة التعاون R", 1.0, 19.0, 3.0, 0.5)
+        P = c[2].number_input("عقوبة الخيانة المتبادلة P", 0.0, 18.0, 1.0, 0.5)
+        S = c[3].number_input("خسارة المخدوع S", -10.0, 17.0, 0.0, 0.5)
+        if not (Tt > R > P > S and 2 * R > Tt + S):
+            st.error("شروط معضلة السجين: T > R > P > S و 2R > T + S.")
+        else:
+            dstar = (Tt - R) / (Tt - P)
+            delta = st.slider("وزن المستقبل δ (كم يهتم الساكن بالغد؟)", 0.0, 0.99, 0.6, 0.01)
+            st.latex(r"\delta^{*}=\frac{T-R}{T-P}\quad\Rightarrow\quad \text{التعاون (الحقد الأبدي) توازن إن } \delta\ge\delta^{*}")
+            kpis([("δ الحرج", f"{dstar:.2f}"), ("δ الحالي", f"{delta:.2f}"),
+                  ("الحكم", "✅ التعاون مستدام" if delta >= dstar else "❌ الخيانة أربح")])
+            st.markdown("##### ما علاقة سلاسل الأدوار؟")
+            st.write("إن كانت سلسلة الدور تمنح قيمة يومية s (فخر/سمعة/مكافأة)، وكانت منفعة المخالفة الواحدة b، فالامتناع توازن إذا:")
+            st.latex(r"b\;\le\;s\cdot\frac{\delta}{1-\delta}")
+            cs = st.columns(2)
+            s_ = cs[0].slider("قيمة السلسلة اليومية s", 0.0, 5.0, 1.0, 0.1)
+            b_ = cs[1].slider("منفعة مخالفة واحدة b", 0.0, 20.0, 4.0, 0.5)
+            thr = s_ * delta / (1 - delta)
+            kpis([("الحد الأقصى المحتمل للإغراء", f"{thr:.2f}"), ("الإغراء الفعلي b", f"{b_:.2f}")])
+            (key if b_ <= thr else warn)("سلسلة الدور كافية لردع المخالفة." if b_ <= thr else "السلسلة ضعيفة: الإغراء يفوق ما يخسره الساكن من فقدانها. ارفع القيمة اليومية أو أطل أفق العلاقة.")
 
-        st.markdown("##### بطولة أكسلرود (Axelrod): من يفوز في بيئة مليئة بالأخطاء؟")
-        noise = st.slider("احتمال الخطأ في التنفيذ (ضجيج)", 0.0, 0.2, 0.02, 0.01)
-        names, M = tournament(Tt, R, P, S, 100, noise, 12, 5)
-        score = M.mean(axis=1)
-        df = pd.DataFrame({"متوسط العائد": score}, index=names).sort_values("متوسط العائد", ascending=False)
-        st.bar_chart(df)
-        st.dataframe(pd.DataFrame(M, index=names, columns=names).round(2), use_container_width=True)
-        key("الاستراتيجيات «الطيبة لكن الحازمة» (المعاملة بالمثل، بافلوف، المتسامح) تتفوق عادةً، ومع الضجيج يتفوق <b>التسامح</b> على الحقد الأبدي. وهذا يبرر «التشجيع الإيجابي 5:1» بدل التشهير.")
+            st.markdown("##### بطولة أكسلرود (Axelrod): من يفوز في بيئة مليئة بالأخطاء؟")
+            noise = st.slider("احتمال الخطأ في التنفيذ (ضجيج)", 0.0, 0.2, 0.02, 0.01)
+            names, M = tournament(Tt, R, P, S, 100, noise, 12, 5)
+            score = M.mean(axis=1)
+            df = pd.DataFrame({"متوسط العائد": score}, index=names).sort_values("متوسط العائد", ascending=False)
+            st.bar_chart(df)
+            st.dataframe(pd.DataFrame(M, index=names, columns=names).round(2), use_container_width=True)
+            key("الاستراتيجيات «الطيبة لكن الحازمة» (المعاملة بالمثل، بافلوف، المتسامح) تتفوق عادةً، ومع الضجيج يتفوق <b>التسامح</b> على الحقد الأبدي. وهذا يبرر «التشجيع الإيجابي 5:1» بدل التشهير.")
 
-# ───────── الشراكة ─────────
-with tabs[7]:
-    st.subheader("7. الشراكة: ما التقسيم العادل؟ (لعبة تعاونية)")
-    st.markdown("""
+    # ───────── الشراكة ─────────
+    with tabs[7]:
+        st.subheader("7. الشراكة: ما التقسيم العادل؟ (لعبة تعاونية)")
+        st.markdown("""
 فارس يضع رأس المال والسيارة والبنزين، والشريك اختار المنتجات وصمّم اللوجو. كم يستحق كل منهما من **الربح**؟ أداتان:
 **قيمة شابلي** (مساهمة كل لاعب بالمتوسط على كل ترتيبات الانضمام) و**حل ناش للمساومة** (توزيع الفائض فوق نقطة التهديد).
 """)
-    c = st.columns(3)
-    pk = c[0].number_input("سعر البكج", 10.0, 200.0, 60.0, 1.0)
-    npk = c[1].number_input("عدد البكجات", 1, 100, 10, 1)
-    cap = c[2].number_input("رأس المال", 0.0, 2000.0, 300.0, 10.0)
-    c = st.columns(3)
-    fuel = c[0].number_input("البنزين والمواقف", 0.0, 500.0, 40.0, 5.0)
-    vF = c[1].number_input("ربح فارس منفرداً v({F}) (بدون الشريك)", 0.0, 1000.0, 20.0, 5.0)
-    vP = c[2].number_input("ربح الشريك منفرداً v({P}) (بلا رأس مال)", 0.0, 1000.0, 0.0, 5.0)
-    Vtot = max(0.0, pk * npk - cap - fuel)
-    phi_F = 0.5 * vF + 0.5 * (Vtot - vP)
-    phi_P = 0.5 * vP + 0.5 * (Vtot - vF)
-    st.latex(r"\varphi_F=\tfrac12 v(F)+\tfrac12\big[v(FP)-v(P)\big]\qquad \varphi_P=\tfrac12 v(P)+\tfrac12\big[v(FP)-v(F)\big]")
-    beta = st.slider("قوة مساومة فارس β (ناش غير المتماثل)", 0.0, 1.0, 0.5, 0.05)
-    surplus = Vtot - vF - vP
-    nb_F = vF + beta * surplus
-    nb_P = vP + (1 - beta) * surplus
-    split = st.slider("نسبة فارس المتفق عليها (النظام: 60%)", 0, 100, 60, 1) / 100
-    kpis([("الربح الصافي الكلي", f"{Vtot:.0f}"), ("فارس (شابلي)", f"{phi_F:.1f}"), ("الشريك (شابلي)", f"{phi_P:.1f}"),
-          ("فارس (ناش β)", f"{nb_F:.1f}"), ("الشريك (ناش β)", f"{nb_P:.1f}")])
-    st.dataframe(pd.DataFrame({
-        "الطريقة": ["شابلي", "ناش (β)", f"النظام ({split:.0%}/{1 - split:.0%})"],
-        "فارس": [phi_F, nb_F, Vtot * split], "الشريك": [phi_P, nb_P, Vtot * (1 - split)],
-        "نسبة فارس": [phi_F / Vtot if Vtot else 0, nb_F / Vtot if Vtot else 0, split]}).round(2),
-        hide_index=True, use_container_width=True)
-    if surplus > 0:
-        implied = (Vtot * split - vF) / surplus
-        kpis([("قوة المساومة الضمنية لفارس في تقسيم النظام", f"{implied:.2f}")])
-        st.caption("إن كانت قريبة من 0.5 فالتقسيم قريب من «العدل المتماثل»؛ أعلى بكثير تعني أن فارس يأخذ فوق مساهمته الهامشية (ربما مبرر برأس المال والمخاطرة).")
-    st.markdown("""
+        c = st.columns(3)
+        pk = c[0].number_input("سعر البكج", 10.0, 200.0, 60.0, 1.0)
+        npk = c[1].number_input("عدد البكجات", 1, 100, 10, 1)
+        cap = c[2].number_input("رأس المال", 0.0, 2000.0, 300.0, 10.0)
+        c = st.columns(3)
+        fuel = c[0].number_input("البنزين والمواقف", 0.0, 500.0, 40.0, 5.0)
+        vF = c[1].number_input("ربح فارس منفرداً v({F}) (بدون الشريك)", 0.0, 1000.0, 20.0, 5.0)
+        vP = c[2].number_input("ربح الشريك منفرداً v({P}) (بلا رأس مال)", 0.0, 1000.0, 0.0, 5.0)
+        Vtot = max(0.0, pk * npk - cap - fuel)
+        phi_F = 0.5 * vF + 0.5 * (Vtot - vP)
+        phi_P = 0.5 * vP + 0.5 * (Vtot - vF)
+        st.latex(r"\varphi_F=\tfrac12 v(F)+\tfrac12\big[v(FP)-v(P)\big]\qquad \varphi_P=\tfrac12 v(P)+\tfrac12\big[v(FP)-v(F)\big]")
+        beta = st.slider("قوة مساومة فارس β (ناش غير المتماثل)", 0.0, 1.0, 0.5, 0.05)
+        surplus = Vtot - vF - vP
+        nb_F = vF + beta * surplus
+        nb_P = vP + (1 - beta) * surplus
+        split = st.slider("نسبة فارس المتفق عليها (النظام: 60%)", 0, 100, 60, 1) / 100
+        kpis([("الربح الصافي الكلي", f"{Vtot:.0f}"), ("فارس (شابلي)", f"{phi_F:.1f}"), ("الشريك (شابلي)", f"{phi_P:.1f}"),
+              ("فارس (ناش β)", f"{nb_F:.1f}"), ("الشريك (ناش β)", f"{nb_P:.1f}")])
+        st.dataframe(pd.DataFrame({
+            "الطريقة": ["شابلي", "ناش (β)", f"النظام ({split:.0%}/{1 - split:.0%})"],
+            "فارس": [phi_F, nb_F, Vtot * split], "الشريك": [phi_P, nb_P, Vtot * (1 - split)],
+            "نسبة فارس": [phi_F / Vtot if Vtot else 0, nb_F / Vtot if Vtot else 0, split]}).round(2),
+            hide_index=True, use_container_width=True)
+        if surplus > 0:
+            implied = (Vtot * split - vF) / surplus
+            kpis([("قوة المساومة الضمنية لفارس في تقسيم النظام", f"{implied:.2f}")])
+            st.caption("إن كانت قريبة من 0.5 فالتقسيم قريب من «العدل المتماثل»؛ أعلى بكثير تعني أن فارس يأخذ فوق مساهمته الهامشية (ربما مبرر برأس المال والمخاطرة).")
+        st.markdown("""
 **الشلال (Waterfall):** 1) إرجاع رأس المال لفارس ← 2) إرجاع البنزين ← 3) تقسيم **الفائض** فقط.
 منطقياً هذا يعامل الأولين كـ«استرداد مساهمات» لا ربح، وهو متسق مع شابلي لأن مساهمة فارس النقدية تُعوَّض قبل الاقتسام.
 """)
-    warn("قيمة v({F}) و v({P}) تقديرات تفاوضية: هي ما يحصل عليه كل طرف لو انفصل. اتفقا عليها **قبل** البدء (إغلاق أبواب النزاع مسبقاً).")
+        warn("قيمة v({F}) و v({P}) تقديرات تفاوضية: هي ما يحصل عليه كل طرف لو انفصل. اتفقا عليها **قبل** البدء (إغلاق أبواب النزاع مسبقاً).")
 
-# ───────── محاكاة الوكلاء ─────────
-with tabs[8]:
-    st.subheader("8. محاكاة بالوكلاء المتعلمين (Agent-Based + Roth–Erev)")
-    st.markdown("""
+    # ───────── محاكاة الوكلاء ─────────
+    with tabs[8]:
+        st.subheader("8. محاكاة بالوكلاء المتعلمين (Agent-Based + Roth–Erev)")
+        st.markdown("""
 كل ساكن **يتعلم بالتجربة**: يزيد ميله إلى الفعل الذي أعطاه عائداً أفضل (تعلم تعزيزي بسيط). الإدارة تفتّش نسبة ثابتة من الغرف يومياً.
 نقارن **أربع سياسات**: (غرامة فقط) / (+درع العدالة) / (+سبت المُسلّم) / (الاثنان معاً).
 """)
-    c = st.columns(4)
-    days = c[0].slider("عدد الأيام", 30, 200, 120, 10)
-    runs = c[1].slider("عدد التكرارات", 5, 40, 15, 5)
-    rho = c[2].slider("نسبة الغرف المفتَّشة يومياً ρ", 0.02, 0.6, 0.15, 0.01)
-    phi_ = c[3].slider("نسبة الغرف ذات العطل المفتوح φ", 0.0, 0.6, 0.2, 0.05)
-    c = st.columns(4)
-    Fa = c[0].slider("الغرامة F", 1.0, 60.0, 15.0, 1.0, key="Fa")
-    pa = c[1].slider("احتمال الكشف p", 0.1, 1.0, 0.6, 0.05, key="pa")
-    ga = c[2].slider("منفعة التسليم الطوعي g", 0.0, 10.0, 3.0, 0.5, key="ga")
-    blo, bhi = c[3].slider("نطاق منفعة الطبخ b عبر السكان", 0.0, 20.0, (2.0, 10.0), 0.5)
-    c = st.columns(2)
-    kf = c[0].slider("احتمال شكوى من غرامة عادلة", 0.0, 1.0, 0.1, 0.05)
-    ku = c[1].slider("احتمال شكوى من غرامة ظالمة (غرفة لديها عطل)", 0.0, 1.0, 0.6, 0.05)
+        c = st.columns(4)
+        days = c[0].slider("عدد الأيام", 30, 200, 120, 10)
+        runs = c[1].slider("عدد التكرارات", 5, 40, 15, 5)
+        rho = c[2].slider("نسبة الغرف المفتَّشة يومياً ρ", 0.02, 0.6, 0.15, 0.01)
+        phi_ = c[3].slider("نسبة الغرف ذات العطل المفتوح φ", 0.0, 0.6, 0.2, 0.05)
+        c = st.columns(4)
+        Fa = c[0].slider("الغرامة F", 1.0, 60.0, 15.0, 1.0, key="Fa")
+        pa = c[1].slider("احتمال الكشف p", 0.1, 1.0, 0.6, 0.05, key="pa")
+        ga = c[2].slider("منفعة التسليم الطوعي g", 0.0, 10.0, 3.0, 0.5, key="ga")
+        blo, bhi = c[3].slider("نطاق منفعة الطبخ b عبر السكان", 0.0, 20.0, (2.0, 10.0), 0.5)
+        c = st.columns(2)
+        kf = c[0].slider("احتمال شكوى من غرامة عادلة", 0.0, 1.0, 0.1, 0.05)
+        ku = c[1].slider("احتمال شكوى من غرامة ظالمة (غرفة لديها عطل)", 0.0, 1.0, 0.6, 0.05)
 
-    scen = [("غرامة فقط", False, False), ("+ درع العدالة", False, True),
-            ("+ سبت المُسلّم", True, False), ("سبت + درع", True, True)]
-    series, rows = {}, []
-    for name, bk, sh in scen:
-        cr, comp, fn, ex = abm(bk, sh, 90, days, runs, blo, bhi, Fa, pa, rho, ga, phi_, kf, ku, 42)
-        series[name] = cr
-        rows.append({"السياسة": name, "مخالفات (آخر 30 يوماً)": f"{cr[-30:].mean():.1%}",
-                     "إجمالي الشكاوى": round(comp, 1), "إجمالي الغرامات": round(fn, 0),
-                     "مخالفات معفاة بالدرع": round(ex, 0)})
-    st.line_chart(pd.DataFrame(series))
-    st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
-    st.markdown("""
+        scen = [("غرامة فقط", False, False), ("+ درع العدالة", False, True),
+                ("+ سبت المُسلّم", True, False), ("سبت + درع", True, True)]
+        series, rows = {}, []
+        for name, bk, sh in scen:
+            cr, comp, fn, ex = abm(bk, sh, 90, days, runs, blo, bhi, Fa, pa, rho, ga, phi_, kf, ku, 42)
+            series[name] = cr
+            rows.append({"السياسة": name, "مخالفات (آخر 30 يوماً)": f"{cr[-30:].mean():.1%}",
+                         "إجمالي الشكاوى": round(comp, 1), "إجمالي الغرامات": round(fn, 0),
+                         "مخالفات معفاة بالدرع": round(ex, 0)})
+        st.line_chart(pd.DataFrame(series))
+        st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+        st.markdown("""
 **كيف تقرأ النتائج؟**
 - الخط الأدنى = أنجح سياسة في خفض المخالفة.
 - **درع العدالة** يخفض الشكاوى لكنه يخلق **معفيين** (عمود «مخالفات معفاة») — هذا **الخطر الأخلاقي**: قد يتعلم بعض السكان أن العطل «تذكرة إعفاء». التوصية: الدرع لا يُفعَّل إلا بعد توثيق العطل فعلاً من الفني.
 - **السبت** يفتح مساراً مقبولاً للتراجع؛ كلما زادت g تحوّل السكان إلى التسليم الطوعي.
 """)
-    warn("المحاكاة تبسّط الواقع (وكلاء مستقلون، تفتيش عشوائي، لا تأثير بين الجيران). هي أداة <b>استكشاف فرضيات</b> لا دليل إثبات؛ التحقق الحقيقي يتطلب تجربة ميدانية.")
+        warn("المحاكاة تبسّط الواقع (وكلاء مستقلون، تفتيش عشوائي، لا تأثير بين الجيران). هي أداة <b>استكشاف فرضيات</b> لا دليل إثبات؛ التحقق الحقيقي يتطلب تجربة ميدانية.")
 
-# ───────── الماكيتات ─────────
-with tabs[9]:
-    st.subheader("9. الماكيتات الحيّة (Tinkercad-style) — من النظرية إلى النموذج الأولي")
-    st.markdown("""
+    # ───────── الماكيتات ─────────
+    with tabs[9]:
+        st.subheader("9. الماكيتات الحيّة (Tinkercad-style) — من النظرية إلى النموذج الأولي")
+        st.markdown("""
 تحوّل هذه الماكيتات الفكرة من معادلات إلى **نموذج أولي يعمل**: لوحة Arduino مع حساسات ومخارج، تُحاكى لحظياً داخل المتصفح.
 كل ماكيت يطابق **آلية** في اللعبة: الكاشف يغيّر <b>احتمال الكشف p</b> و<b>تكلفة التفتيش c</b>، والكشك يجسّد <b>المزاد التنازلي</b>.
 """, unsafe_allow_html=True)
-    st.markdown("<div class='key'>🔒 لا تخزين سحابي: الماكيتات تعمل بالكامل في متصفحك، ولا يُرسل شيء لأي خادم. «الأثر» (Trace) يبقى في الذاكرة ويُنزَّل <b>محلياً</b> CSV عند طلبك.</div>", unsafe_allow_html=True)
-    mt = st.tabs(["① كاشف السخان + السبت", "② كشك لقطة (LCD)", "③ الأثر على اللعبة", "④ تطور التجربة", "⑤ انقله إلى Tinkercad"])
+        st.markdown("<div class='key'>🔒 لا تخزين سحابي: الماكيتات تعمل بالكامل في متصفحك، ولا يُرسل شيء لأي خادم. «الأثر» (Trace) يبقى في الذاكرة ويُنزَّل <b>محلياً</b> CSV عند طلبك.</div>", unsafe_allow_html=True)
+        mt = st.tabs(["① كاشف السخان + السبت", "② كشك لقطة (LCD)", "③ الأثر على اللعبة", "④ تطور التجربة", "⑤ انقله إلى Tinkercad"])
 
-    with mt[0]:
-        st.markdown("جرّب: وصّل **لابتوب** (مسموح) ثم **نبضة عابرة** — لن يُنذر بفضل نافذة التأكيد. ثم وصّل **سخان طبخ** وانتظر 3 ثوانٍ، ثم اضغط «سلّمتُ السخان».")
-        components.html(mockup_html(MOCKUP_A), height=880, scrolling=True)
-        key("نافذة التأكيد الزمني تحوّل النبضات العابرة (إنذارات كاذبة) إلى لا حدث؛ وهذا يرفع <b>مصداقية</b> الإنفاذ ويخفض احتكاك h.")
+        with mt[0]:
+            st.markdown("جرّب: وصّل **لابتوب** (مسموح) ثم **نبضة عابرة** — لن يُنذر بفضل نافذة التأكيد. ثم وصّل **سخان طبخ** وانتظر 3 ثوانٍ، ثم اضغط «سلّمتُ السخان».")
+            components.html(mockup_html(MOCKUP_A), height=880, scrolling=True)
+            key("نافذة التأكيد الزمني تحوّل النبضات العابرة (إنذارات كاذبة) إلى لا حدث؛ وهذا يرفع <b>مصداقية</b> الإنفاذ ويخفض احتكاك h.")
 
-    with mt[1]:
-        st.markdown("أنت تنافس مشترين افتراضيين على المخزون: السعر ينزل، ومن يضغط أولاً يثبّت السعر. غيّر α وn وراقب متوسط سعر البيع والربح.")
-        components.html(mockup_html(MOCKUP_B), height=830, scrolling=True)
-        key("إذا ضبطت α قرب (n−1)/n فالمشترون في وضع التوازن؛ ومع α=1 (صدق كامل) يتراجع ربح البائع، ومع α صغير يفوت المشترون الصفقات.")
+        with mt[1]:
+            st.markdown("أنت تنافس مشترين افتراضيين على المخزون: السعر ينزل، ومن يضغط أولاً يثبّت السعر. غيّر α وn وراقب متوسط سعر البيع والربح.")
+            components.html(mockup_html(MOCKUP_B), height=830, scrolling=True)
+            key("إذا ضبطت α قرب (n−1)/n فالمشترون في وضع التوازن؛ ومع α=1 (صدق كامل) يتراجع ربح البائع، ومع α صغير يفوت المشترون الصفقات.")
 
-    with mt[2]:
-        st.markdown("**كيف يغيّر الماكيت قواعد اللعبة؟** الحساس يعطي $p$ (الكشف) و$f$ (الإنذار الكاذب)، والإنذار الكاذب يرفع الاحتكاك: $h_{\\text{eff}} = h_{\\text{سبت}} + H_f\\cdot f$.")
-        c = st.columns(4)
-        thr = c[0].slider("عتبة التيار (أمبير)", 0.5, 8.0, 2.5, 0.1, key="mk_thr")
-        conf = c[1].slider("نافذة التأكيد (ثانية)", 0.0, 6.0, 3.0, 0.5, key="mk_conf")
-        cs = c[2].slider("تكلفة الفحص الآلي c", 0.05, 2.0, 0.4, 0.05, key="mk_cs")
-        Hf = c[3].slider("كلفة الاتهام الخاطئ H_f", 0.0, 80.0, 30.0, 1.0, key="mk_hf")
-        pS, fS = sensor_pf(thr, conf)
-        thrs = np.linspace(0.5, 8.0, 60)
-        roc = pd.DataFrame({"الكشف p": [sensor_pf(t, conf)[0] for t in thrs],
-                            "الإنذار الكاذب f": [sensor_pf(t, conf)[1] for t in thrs]}, index=np.round(thrs, 2))
-        st.line_chart(roc)
-        st.caption("المحور الأفقي = عتبة التيار. العتبة المنخفضة تكشف أكثر لكن تُنذر خطأً أكثر (المفاضلة الكلاسيكية).")
-        D_, b_, F_, g_, m_ = 30.0, 6.0, 20.0, 2.0, 0.5
-        hS = 4.0 + Hf * fS
-        q_man = 2.0 / (0.7 * (D_ - 12.0))
-        q_sen = cs / (pS * (D_ - hS)) if D_ > hS and pS > 0 else float("nan")
-        kpis([("p (الكشف)", f"{pS:.2f}"), ("f (إنذار كاذب)", f"{fS:.3f}"),
-              ("إنذارات كاذبة/100 جهاز مسموح", f"{fS * 100:.1f}"),
-              ("h الفعلي", f"{hS:.1f}"), ("المخالفة q* يدوي", f"{q_man:.1%}"),
-              ("المخالفة q* بالكاشف", "—" if math.isnan(q_sen) else f"{min(q_sen, 1):.1%}")])
-        A_, B_ = inspection_game(b_, F_, max(pS, 0.01), cs, D_, hS, True, g_, m_)
-        eqs = nash_equilibria(A_, B_)
-        if eqs:
-            X, Y, ua, ub = eqs[0]
-            st.dataframe(pd.DataFrame([{**{r: f"{x:.1%}" for r, x in zip(["يطبخ", "تسليم طوعي", "يلتزم"], X)},
-                                        **{c_: f"{y:.1%}" for c_, y in zip(["تفتيش", "تجاهل"], Y)}}]),
-                         hide_index=True, use_container_width=True)
-        if not math.isnan(q_sen) and q_sen < q_man:
-            key(f"الكاشف خفّض المخالفة التوازنية من {q_man:.1%} إلى {min(q_sen, 1):.1%}: ما فعله الماكيت هو خفض c ورفع p دون تضخيم الغرامة.")
-        else:
-            warn("ضبط الكاشف الحالي لا يحسّن التوازن: إما الإنذارات الكاذبة مرتفعة (ارفع العتبة/النافذة) أو الكشف ضعيف.")
+        with mt[2]:
+            st.markdown("**كيف يغيّر الماكيت قواعد اللعبة؟** الحساس يعطي $p$ (الكشف) و$f$ (الإنذار الكاذب)، والإنذار الكاذب يرفع الاحتكاك: $h_{\\text{eff}} = h_{\\text{سبت}} + H_f\\cdot f$.")
+            c = st.columns(4)
+            thr = c[0].slider("عتبة التيار (أمبير)", 0.5, 8.0, 2.5, 0.1, key="mk_thr")
+            conf = c[1].slider("نافذة التأكيد (ثانية)", 0.0, 6.0, 3.0, 0.5, key="mk_conf")
+            cs = c[2].slider("تكلفة الفحص الآلي c", 0.05, 2.0, 0.4, 0.05, key="mk_cs")
+            Hf = c[3].slider("كلفة الاتهام الخاطئ H_f", 0.0, 80.0, 30.0, 1.0, key="mk_hf")
+            pS, fS = sensor_pf(thr, conf)
+            thrs = np.linspace(0.5, 8.0, 60)
+            roc = pd.DataFrame({"الكشف p": [sensor_pf(t, conf)[0] for t in thrs],
+                                "الإنذار الكاذب f": [sensor_pf(t, conf)[1] for t in thrs]}, index=np.round(thrs, 2))
+            st.line_chart(roc)
+            st.caption("المحور الأفقي = عتبة التيار. العتبة المنخفضة تكشف أكثر لكن تُنذر خطأً أكثر (المفاضلة الكلاسيكية).")
+            D_, b_, F_, g_, m_ = 30.0, 6.0, 20.0, 2.0, 0.5
+            hS = 4.0 + Hf * fS
+            q_man = 2.0 / (0.7 * (D_ - 12.0))
+            q_sen = cs / (pS * (D_ - hS)) if D_ > hS and pS > 0 else float("nan")
+            kpis([("p (الكشف)", f"{pS:.2f}"), ("f (إنذار كاذب)", f"{fS:.3f}"),
+                  ("إنذارات كاذبة/100 جهاز مسموح", f"{fS * 100:.1f}"),
+                  ("h الفعلي", f"{hS:.1f}"), ("المخالفة q* يدوي", f"{q_man:.1%}"),
+                  ("المخالفة q* بالكاشف", "—" if math.isnan(q_sen) else f"{min(q_sen, 1):.1%}")])
+            A_, B_ = inspection_game(b_, F_, max(pS, 0.01), cs, D_, hS, True, g_, m_)
+            eqs = nash_equilibria(A_, B_)
+            if eqs:
+                X, Y, ua, ub = eqs[0]
+                st.dataframe(pd.DataFrame([{**{r: f"{x:.1%}" for r, x in zip(["يطبخ", "تسليم طوعي", "يلتزم"], X)},
+                                            **{c_: f"{y:.1%}" for c_, y in zip(["تفتيش", "تجاهل"], Y)}}]),
+                             hide_index=True, use_container_width=True)
+            if not math.isnan(q_sen) and q_sen < q_man:
+                key(f"الكاشف خفّض المخالفة التوازنية من {q_man:.1%} إلى {min(q_sen, 1):.1%}: ما فعله الماكيت هو خفض c ورفع p دون تضخيم الغرامة.")
+            else:
+                warn("ضبط الكاشف الحالي لا يحسّن التوازن: إما الإنذارات الكاذبة مرتفعة (ارفع العتبة/النافذة) أو الكشف ضعيف.")
 
-    with mt[3]:
-        st.markdown("**تطور التجربة**: خمس نسخ متتالية، كل نسخة تغيّر معاملات اللعبة (تقديرات توضيحية قابلة للتعديل بالقياس الفعلي).")
-        Hf2 = st.slider("كلفة الاتهام الخاطئ H_f", 0.0, 80.0, 30.0, 1.0, key="ev_hf")
-        p1, f1 = sensor_pf(2.5, 0.0)
-        p2, f2 = sensor_pf(2.5, 3.0)
-        rows_ev = [
-            ("V0 يدوي", "جولات تفتيش بشرية", 2.0, 0.5, 12.0, 0.0),
-            ("V1 كاشف تيار", "Arduino + حساس + جرس (بلا تأكيد)", 0.6, p1, 12.0 + Hf2 * f1, f1),
-            ("V2 + تأكيد زمني", "نفس العتاد + نافذة 3 ثوانٍ", 0.6, p2, 12.0 + Hf2 * f2, f2),
-            ("V3 + سبت ذكي", "زر/حساس تسليم + LED أخضر", 0.6, p2, 4.0 + Hf2 * f2, f2),
-            ("V4 + لوحة شبكية", "ESP32 + لوحة متابعة (محلية)", 0.25, p2, 4.0 + Hf2 * f2, f2),
-        ]
-        out = []
-        for nm, comp, c_, p_, h_, f_ in rows_ev:
-            q_ = c_ / (p_ * (30.0 - h_)) if 30.0 > h_ and p_ > 0 else float("nan")
-            out.append({"النسخة": nm, "المكوّنات": comp, "c": c_, "p": round(p_, 2), "f": round(f_, 3),
-                        "h": round(h_, 1), "مخالفة التوازن q*": None if math.isnan(q_) else round(min(q_, 1.0), 3)})
-        dfe = pd.DataFrame(out)
-        st.dataframe(dfe, hide_index=True, use_container_width=True)
-        st.bar_chart(dfe.set_index("النسخة")["مخالفة التوازن q*"])
-        st.markdown("""
+        with mt[3]:
+            st.markdown("**تطور التجربة**: خمس نسخ متتالية، كل نسخة تغيّر معاملات اللعبة (تقديرات توضيحية قابلة للتعديل بالقياس الفعلي).")
+            Hf2 = st.slider("كلفة الاتهام الخاطئ H_f", 0.0, 80.0, 30.0, 1.0, key="ev_hf")
+            p1, f1 = sensor_pf(2.5, 0.0)
+            p2, f2 = sensor_pf(2.5, 3.0)
+            rows_ev = [
+                ("V0 يدوي", "جولات تفتيش بشرية", 2.0, 0.5, 12.0, 0.0),
+                ("V1 كاشف تيار", "Arduino + حساس + جرس (بلا تأكيد)", 0.6, p1, 12.0 + Hf2 * f1, f1),
+                ("V2 + تأكيد زمني", "نفس العتاد + نافذة 3 ثوانٍ", 0.6, p2, 12.0 + Hf2 * f2, f2),
+                ("V3 + سبت ذكي", "زر/حساس تسليم + LED أخضر", 0.6, p2, 4.0 + Hf2 * f2, f2),
+                ("V4 + لوحة شبكية", "ESP32 + لوحة متابعة (محلية)", 0.25, p2, 4.0 + Hf2 * f2, f2),
+            ]
+            out = []
+            for nm, comp, c_, p_, h_, f_ in rows_ev:
+                q_ = c_ / (p_ * (30.0 - h_)) if 30.0 > h_ and p_ > 0 else float("nan")
+                out.append({"النسخة": nm, "المكوّنات": comp, "c": c_, "p": round(p_, 2), "f": round(f_, 3),
+                            "h": round(h_, 1), "مخالفة التوازن q*": None if math.isnan(q_) else round(min(q_, 1.0), 3)})
+            dfe = pd.DataFrame(out)
+            st.dataframe(dfe, hide_index=True, use_container_width=True)
+            st.bar_chart(dfe.set_index("النسخة")["مخالفة التوازن q*"])
+            st.markdown("""
 **كيف تقرأ التطور؟**
 - **V1** يخفض c لكنه يرفع h بسبب الإنذارات الكاذبة — قد يكون أسوأ من اليدوي!
 - **V2** يعالج ذلك بنافذة التأكيد (إشارة أنظف).
@@ -1031,24 +1479,24 @@ with tabs[9]:
 
 **الأثر المتوقع على الأطراف:** السكان (أقل احتكاكاً وأعدل)، الإدارة (تفتيش أرخص)، السلامة (مخالفة أقل). **المخاطر:** الخصوصية (حساس تيار على غرفة السكن)، لذا يُقتصر القياس على «نمط الحمل» دون تسجيل هوية أو تتبع الأجهزة المسموحة، وتُعلَن السياسة للسكان.
 """)
-        warn("قيم c وh وأسعار المكونات تقديرية. القياس الفعلي لتيار الأجهزة وأعداد الإنذارات الكاذبة في غرفة تجريبية هو ما يجعل هذا الجدول دليلاً علمياً.")
+            warn("قيم c وh وأسعار المكونات تقديرية. القياس الفعلي لتيار الأجهزة وأعداد الإنذارات الكاذبة في غرفة تجريبية هو ما يجعل هذا الجدول دليلاً علمياً.")
 
-    with mt[4]:
-        st.markdown("نفس الماكيت الأول يمكن بناؤه في **Tinkercad Circuits** (كما في صورتك) وتشغيله هناك:")
-        st.dataframe(pd.DataFrame({
-            "المكوّن في Tinkercad": ["Arduino Uno R3", "Potentiometer (يحاكي حساس التيار)", "TMP36 Temperature Sensor",
-                                     "Pushbutton", "LED أخضر + مقاومة 220Ω", "LED أحمر + مقاومة 220Ω", "Piezo"],
-            "الدبوس": ["—", "A0", "A1", "D2 (INPUT_PULLUP، الطرف الآخر GND)", "D6", "D7", "D8 (الطرف الآخر GND)"],
-        }), hide_index=True, use_container_width=True)
-        st.markdown("الخطوات: Circuits ← Create ← ضع المكونات ← **Code ← Text** ← الصق الكود ← Start Simulation. حرّك المقاومة المتغيرة فوق العتبة 3 ثوانٍ ليُنذر، ثم اضغط الزر.")
-        st.code(ARDUINO_SKETCH, language="cpp")
-        st.download_button("⬇️ تنزيل ملف .ino", ARDUINO_SKETCH.encode("utf-8"), "heater_detector.ino", "text/plain")
-        warn("في الواقع لا يُوصَّل حساس تيار بجهد الشبكة (220 فولت) إلا بوحدات معتمدة وتحت إشراف مختص كهرباء. الماكيت هنا تعليمي بجهد منخفض فقط.")
+        with mt[4]:
+            st.markdown("نفس الماكيت الأول يمكن بناؤه في **Tinkercad Circuits** (كما في صورتك) وتشغيله هناك:")
+            st.dataframe(pd.DataFrame({
+                "المكوّن في Tinkercad": ["Arduino Uno R3", "Potentiometer (يحاكي حساس التيار)", "TMP36 Temperature Sensor",
+                                         "Pushbutton", "LED أخضر + مقاومة 220Ω", "LED أحمر + مقاومة 220Ω", "Piezo"],
+                "الدبوس": ["—", "A0", "A1", "D2 (INPUT_PULLUP، الطرف الآخر GND)", "D6", "D7", "D8 (الطرف الآخر GND)"],
+            }), hide_index=True, use_container_width=True)
+            st.markdown("الخطوات: Circuits ← Create ← ضع المكونات ← **Code ← Text** ← الصق الكود ← Start Simulation. حرّك المقاومة المتغيرة فوق العتبة 3 ثوانٍ ليُنذر، ثم اضغط الزر.")
+            st.code(ARDUINO_SKETCH, language="cpp")
+            st.download_button("⬇️ تنزيل ملف .ino", ARDUINO_SKETCH.encode("utf-8"), "heater_detector.ino", "text/plain")
+            warn("في الواقع لا يُوصَّل حساس تيار بجهد الشبكة (220 فولت) إلا بوحدات معتمدة وتحت إشراف مختص كهرباء. الماكيت هنا تعليمي بجهد منخفض فقط.")
 
-# ───────── الخاتمة ─────────
-with tabs[10]:
-    st.subheader("9. النتائج والتوصيات والقيود")
-    st.markdown("""
+    # ───────── الخاتمة ─────────
+    with tabs[10]:
+        st.subheader("9. النتائج والتوصيات والقيود")
+        st.markdown("""
 **النتائج الرئيسية**
 1. **المزاد التنازلي** يستخرج قيماً متباينة من المشترين ويقترب من سعر ثابت أمثل حين يكون التظليل قرب التوازن؛ وتتحقق نظرية تكافؤ العائد رقمياً.
 2. **لعبة السخان:** مخالفة التوازن تُحدَّد بحوافز المفتِّش؛ لذلك أفضل أدوات التخفيض هي خفض تكلفة التفتيش ورفع مصداقية الإنفاذ (احتكاك أقل) لا تضخيم الغرامة.
@@ -1068,25 +1516,25 @@ with tabs[10]:
 - النظام يحتاج حفظاً دائماً وصلاحيات فعلية (انظر الملاحظات النقدية في تبويب المعمارية).
 - اختبار A/B ميداني بين مبنيين لقياس أثر السبت فعلياً.
 """)
-    st.markdown("#### أسئلة متوقعة في المناقشة (واستعد لها)")
-    for q, a in [
-        ("لماذا لا يوجد توازن نقي في لعبة السخان؟", "لو فتّشت الإدارة دائماً لالتزم الجميع فلا فائدة من التفتيش؛ ولو تجاهلت دائماً لخالف الجميع. لذا يُحافظ على عدم اليقين بتوازن مختلط."),
-        ("ما الفرق بين المزاد الهولندي ومزاد فيكري؟", "فيكري (السعر الثاني): الفائز يدفع ثاني أعلى عرض والصدق استراتيجية مهيمنة. الهولندي ≡ السعر الأول: الفائز يدفع عرضه فيُظلِّل. العائد المتوقع متساوٍ نظرياً."),
-        ("هل نتائجك قابلة للتعميم؟", "لا؛ هي نماذج مبسطة بمعاملات توضيحية. قيمتها في كشف **الاتجاهات والعلاقات** (مثل أن المخالفة تتحدد بحوافز المفتش) لا في الأرقام المطلقة."),
-        ("لماذا تعدّ السبت آلية وليس مجرد لطف؟", "لأنه يغيّر مجموعة الاستراتيجيات المتاحة وعوائدها فيُحرّك التوازن؛ اللطف وحده لا يغيّر البنية."),
-        ("ما الخطر الأخلاقي في درع العدالة؟", "الاستفادة الانتهازية: تعمد تسجيل عطل لتحصين الغرفة. العلاج: التحقق من الفني (إشارة مكلفة) وحد أقصى للإعفاء."),
-        ("ما المقصود بتصميم الآليات؟", "الهندسة العكسية للألعاب: نختار القواعد بحيث يؤدي سعي كل لاعب لمصلحته إلى نتيجة مرغوبة اجتماعياً (توافق الحوافز)."),
-    ]:
-        with st.expander(q):
-            st.write(a)
+        st.markdown("#### أسئلة متوقعة في المناقشة (واستعد لها)")
+        for q, a in [
+            ("لماذا لا يوجد توازن نقي في لعبة السخان؟", "لو فتّشت الإدارة دائماً لالتزم الجميع فلا فائدة من التفتيش؛ ولو تجاهلت دائماً لخالف الجميع. لذا يُحافظ على عدم اليقين بتوازن مختلط."),
+            ("ما الفرق بين المزاد الهولندي ومزاد فيكري؟", "فيكري (السعر الثاني): الفائز يدفع ثاني أعلى عرض والصدق استراتيجية مهيمنة. الهولندي ≡ السعر الأول: الفائز يدفع عرضه فيُظلِّل. العائد المتوقع متساوٍ نظرياً."),
+            ("هل نتائجك قابلة للتعميم؟", "لا؛ هي نماذج مبسطة بمعاملات توضيحية. قيمتها في كشف **الاتجاهات والعلاقات** (مثل أن المخالفة تتحدد بحوافز المفتش) لا في الأرقام المطلقة."),
+            ("لماذا تعدّ السبت آلية وليس مجرد لطف؟", "لأنه يغيّر مجموعة الاستراتيجيات المتاحة وعوائدها فيُحرّك التوازن؛ اللطف وحده لا يغيّر البنية."),
+            ("ما الخطر الأخلاقي في درع العدالة؟", "الاستفادة الانتهازية: تعمد تسجيل عطل لتحصين الغرفة. العلاج: التحقق من الفني (إشارة مكلفة) وحد أقصى للإعفاء."),
+            ("ما المقصود بتصميم الآليات؟", "الهندسة العكسية للألعاب: نختار القواعد بحيث يؤدي سعي كل لاعب لمصلحته إلى نتيجة مرغوبة اجتماعياً (توافق الحوافز)."),
+        ]:
+            with st.expander(q):
+                st.write(a)
 
-    st.markdown("#### المراجع")
-    st.markdown("""
+        st.markdown("#### المراجع")
+        st.markdown("""
 1. Nash, J. (1950). *Equilibrium points in n-person games.* PNAS.
 2. Vickrey, W. (1961). *Counterspeculation, auctions, and competitive sealed tenders.* Journal of Finance.
 3. Myerson, R. (1981). *Optimal auction design.* Mathematics of Operations Research.
 4. Shapley, L. (1953). *A value for n-person games.* Contributions to the Theory of Games II.
-5. Rubinstein, A. (1982). *Perfect equilibrium in a bargaining model.* Econometrica.
+5. Rubinstein, R. (1982). *Perfect equilibrium in a bargaining model.* Econometrica.
 6. Axelrod, R. (1984). *The Evolution of Cooperation.* Basic Books.
 7. Roth, A. & Erev, I. (1995). *Learning in extensive-form games.* Games and Economic Behavior.
 8. Kahneman, D. & Tversky, A. (1979). *Prospect theory.* Econometrica.
@@ -1094,3 +1542,24 @@ with tabs[10]:
 10. Milgrom, P. (2004). *Putting Auction Theory to Work.* Cambridge University Press.
 11. Coase, R. (1972). *Durability and monopoly.* Journal of Law and Economics.
 """)
+
+
+# ═════════════════════════ الواجهة الرئيسية ومبدّل الوضعين ═════════════════════════
+st.markdown("""
+<div class='hero'>
+<h1>🎓 تصميم الحوافز في منظومة سكن جامعي ذكية + وضع الحياة الموحّدة</h1>
+<p><b>نظرية الألعاب وتصميم الآليات</b> مطبّقة على «التوأم الرقمي»، ومنصة «لقطة»، وتنظيم حياتك اليومية بالكامل
+(الدوام، الدراسة، المشاريع، الطلعات، النوم، والمقابلات) عبر نفس المعادلات.</p>
+</div>""", unsafe_allow_html=True)
+
+app_mode = st.radio(
+    "اختر الوضع:",
+    ["🧭 وضع الحياة الموحّدة (الوضع الوظيفي التطبيقي)", "🎓 مشروع التخرج التفاعلي (الـ 11 تبويباً كاملةً)"],
+    horizontal=True,
+    key="app_mode_radio",
+)
+
+if app_mode.startswith("🧭"):
+    render_life_mode()
+else:
+    render_graduation_project()
