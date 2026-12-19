@@ -268,6 +268,7 @@ HTML_APP = r"""<!DOCTYPE html>
     <section id="view-units14" class="lens" style="display:none;flex-direction:column;gap:12px;"><div id="u14-subnav" class="subnav"></div><div id="u14-body"></div></section>
     <section id="view-units58" class="lens" style="display:none;flex-direction:column;gap:12px;"><div id="u58-subnav" class="subnav"></div><div id="u58-body"></div></section>
     <section id="view-commerce" class="lens" style="display:none;flex-direction:column;gap:12px;"><div id="commerce-body"></div></section>
+    <section id="view-rescue" class="lens" style="display:none;flex-direction:column;gap:12px;"><div id="rescue-body"></div></section>
     <section id="view-appendices" class="lens" style="display:none;flex-direction:column;gap:12px;"><div id="app-subnav" class="subnav"></div><div id="app-body"></div></section>
     <div id="gate-modal" style="display:none;"></div>
   </div>
@@ -550,6 +551,7 @@ HTML_APP = r"""<!DOCTYPE html>
     function renderNav() {
       const items = [["twin", "🏙️ 1. التوأم الحي"], ["units14", "🎓 2. الوحدات 1–4"], ["units58", "📐 3. الوحدات 5–8"]];
       if (CAN_SEE_FINANCE) items.push(["commerce", "💰 4. التجارة ولقطة"]);
+      items.push(["rescue", "🚑 6. محاكي الإنقاذ"]);
       items.push(["appendices", "📋 5. الملاحق أ–هـ"]);
       document.getElementById("main-nav").innerHTML = items.map(([v, l]) => `<button class="nav-btn ${state.view === v ? "on" : ""}" data-v="${v}" onclick="setView('${v}')">${l}</button>`).join("");
     }
@@ -886,7 +888,13 @@ HTML_APP = r"""<!DOCTYPE html>
     function maqAction() {
       const M = state.maqsoom;
       if (M.seats.length < 4) M.seats.push({ name: "مشتري", paid: true });
-      else { M.profit += Math.max(0, M.seatPrice * 4 - M.bundleCost); M.cycles++; M.seats = []; }
+      else {
+        const paid = M.seats.filter(x => x.paid).length * M.seatPrice;
+        openGate("إغلاق السلة والشراء من المورد", [`نسبة السيولة = ${paid} ÷ ${M.bundleCost} = ${(paid / M.bundleCost).toFixed(2)} (يجب ≥ 1)`, "المورد أكد التوفر والسعر اليوم", `لن أشتري بأكثر من ${M.bundleCost} ر وأي فرق يُبلَّغ للمشترين`], () => {
+          M.profit += Math.max(0, M.seatPrice * 4 - M.bundleCost); M.cycles++; M.seats = []; renderAll();
+        });
+        return;
+      }
       renderAll();
     }
     function retailAction(kind) {
@@ -894,6 +902,88 @@ HTML_APP = r"""<!DOCTYPE html>
       if (kind === "pack" && R.soldPacks < R.totalPacks) R.soldPacks++;
       if (kind === "fuel") R.fuelSpent += 20;
       renderAll();
+    }
+
+
+    // ---------- محاكي الإنقاذ: 100 يوم (شركة افتراضية — أرقام توضيحية بالمليون ريال) ----------
+    const TURN_PH = [["🚑 1. أوقف النزيف", "#fb7185"], ["📈 2. من الخسارة للربح", "#facc15"], ["🚀 3. من الربح للنمو", "#34d399"]];
+    const TURN_EV = [
+      { d: 1, p: 0, t: "اليوم الأول: الأرقام غير واضحة والكل يبي قرار.", o: [
+        ["أبدأ بخطة استراتيجية 5 سنوات", { mor: -5 }, "التخطيط الطويل قبل معرفة الكاش = والسفينة تغرق."],
+        ["غرفة عمليات نقدية: توقع كاش أسبوعي + تجميد الصرف غير الضروري", { cost: -4 }, "✅ الكاش أولاً: أوقفت النزيف الفوري."],
+        ["مؤتمر صحفي متفائل", { mor: 5, trust: -8 }, "وعود بلا أرقام تهز ثقة الدائنين."]] },
+      { d: 10, p: 0, t: "الدائن الأكبر يطالب بقسط ضخم فوراً.", o: [
+        ["أدفع من الكاش المتبقي", { cash: -18 }, "دفعت لكنك قرّبت من الإفلاس."],
+        ["أفاوض بخطة شفافة: جدولة واقعية بالأرقام", { debt: 2, trust: 15 }, "✅ الدائن يفضّل خطة واقعية على شركة مفلسة."],
+        ["أتجاهل الطلب", { debt: 8, trust: -25 }, "التجاهل يحوّل الدائن لخصم."]] },
+      { d: 20, p: 0, t: "الموظفون محبطون والإشاعات منتشرة.", o: [
+        ["أصمت لين تتضح الصورة", { mor: -12 }, "الصمت يغذي الإشاعة."],
+        ["لقاء مفتوح: الحقيقة + الخطة + دور كل فريق", { mor: 15 }, "✅ الشفافية والأمان النفسي."],
+        ["مكافآت فورية", { cash: -5, mor: 4 }, "مسكّن مؤقت يكلف كاشاً نادراً."]] },
+      { d: 30, p: 1, t: "التكاليف أعلى من الإيراد بكثير.", o: [
+        ["قص 20% من كل الإدارات بالتساوي", { cost: -8, rev: -3, mor: -15 }, "القص الأعمى يقطع القدرات الحرجة مع الهدر."],
+        ["قص مدروس: أوقف الخاسر واحمِ القدرات الحرجة", { cost: -8, rev: -1, mor: -4 }, "✅ التقشف الذكي: نفس التوفير بأقل ضرر."],
+        ["ما أقص شي، ننتظر السوق", {}, "الانتظار والنزيف مستمر."]] },
+      { d: 40, p: 1, t: "لازم تقليص في عدد الموظفين.", o: [
+        ["رسالة جماعية مفاجئة", { cost: -4, mor: -20, trust: -5 }, "الطريقة المهينة تدمر من بقي."],
+        ["إجراء عادل: معايير معلنة، لقاء مباشر، تعويض ومساعدة", { cost: -4, cash: -2, mor: -5 }, "✅ العدالة الإجرائية: قرار صعب لكنه مقبول."],
+        ["أأجل القرار", { mor: -3 }, "التأجيل يطيل القلق ويستنزف الكاش."]] },
+      { d: 50, p: 1, t: "الموردون يهددون بإيقاف التوريد.", o: [
+        ["أغيّر كل الموردين", { rev: -4 }, "انقطاع الخدمة يضرب الإيراد."],
+        ["دفعات صغيرة منتظمة + التزام مكتوب", { cash: -3, trust: 15 }, "✅ الانتظام يعيد الثقة أكثر من المبلغ."],
+        ["وعود بدون دفع", { trust: -18 }, "الوعد المكسور أسوأ من الرفض."]] },
+      { d: 60, p: 1, t: "فيه فرصة مكسب سريع.", o: [
+        ["مشروع ضخم طويل المدى", { cost: 2 }, "الوقت ما يسمح."],
+        ["عرض مربح لعملاء حاليين (أعلى هامش)", { rev: 5, mor: 5 }, "✅ مكسب سريع يرفع الإيراد والثقة."],
+        ["حملة إعلانية ضخمة", { cash: -6, cust: 5 }, "صرف كبير بعائد غير مضمون."]] },
+      { d: 70, p: 2, t: "العملاء يشتكون من الجودة.", o: [
+        ["تجاهل، الأولوية للتكاليف", { cust: -15, rev: -3 }, "التوفير على حساب العميل يرتد."],
+        ["مؤشرات رضا أسبوعية + علاج الأسباب الجذرية", { cust: 10, rev: 2, cost: 1 }, "✅ القياس والسبب الجذري."],
+        ["خصومات لتهدئتهم", { rev: -2, cust: 5 }, "يهدّي العرض ولا يعالج السبب."]] },
+      { d: 85, p: 2, t: "فرصة استحواذ على شركة صغيرة.", o: [
+        ["أستحوذ فوراً بالدين", { debt: 5, rev: 6, trust: -5 }, "نمو بالدين قبل الاستقرار مقامرة."],
+        ["استحواذ مدروس بعد عناية واجبة", { cash: -5, rev: 5, cost: 2 }, "✅ النمو بعد الاستقرار وبعناية."],
+        ["لا نمو الآن", {}, "مقبول إذا الربح غير مستقر بعد."]] },
+      { d: 100, p: 2, t: "اليوم 100.", o: [
+        ["احتفال وراحة", { mor: 5 }, "تستحقها، لكن بدون مراجعة تضيع الدروس."],
+        ["مراجعة 100 يوم: دروس + خطة نمو + مؤشرات أسبوعية", { mor: 5, trust: 5 }, "✅ الإغلاق الصحيح يحوّل الإنقاذ لنظام."],
+        ["أغيّر الاستراتيجية كلها", { mor: -10 }, "الناس تعبت؛ الاستقرار مطلوب."]] }
+    ];
+    let TURN = null, TURN_BEST = 0;
+    const clampT = (v, a, b) => Math.max(a, Math.min(b, v));
+    function turnNew() { return { i: 0, cash: 30, rev: 40, cost: 52, debt: 0, mor: 35, trust: 40, cust: 60, hist: [], dead: false, fin: false }; }
+    const turnNet = T => T.rev - T.cost - T.debt;
+    function turnScore(T) { return T.dead ? 0 : Math.round(clampT((turnNet(T) + 12) / 24, 0, 1) * 35 + clampT(T.cash / 30, 0, 1) * 15 + T.mor * 0.17 + T.trust * 0.17 + T.cust * 0.16); }
+    function turnChoose(oi) {
+      const T = TURN; if (!T || T.dead || T.fin) return;
+      const ev = TURN_EV[T.i], [label, e, why] = ev.o[oi];
+      ["cash", "rev", "cost", "debt"].forEach(k => { T[k] += e[k] || 0; });
+      ["mor", "trust", "cust"].forEach(k => { T[k] = clampT(T[k] + (e[k] || 0), 0, 100); });
+      if (T.mor < 25) T.rev -= 1; if (T.trust < 25) T.rev -= 2; if (T.cust < 40) T.rev -= 1;
+      const nx = TURN_EV[T.i + 1], months = ((nx ? nx.d : 110) - ev.d) / 30;
+      T.cash = Math.round((T.cash + turnNet(T) * months) * 10) / 10;
+      T.hist.unshift({ d: ev.d, label, why, best: why.startsWith("✅"), cash: T.cash, net: turnNet(T) });
+      T.i++;
+      if (T.cash < 0) T.dead = true;
+      else if (T.i >= TURN_EV.length) { T.fin = true; TURN_BEST = Math.max(TURN_BEST, turnScore(T)); }
+      renderAll();
+    }
+    function renderRescue() {
+      const el = document.getElementById("rescue-body"); if (!el) return;
+      const T = TURN, box = (t, inner, c) => `<div class="glass" style="padding:12px;display:flex;flex-direction:column;gap:8px;border:1px solid ${c}66;"><div style="font-weight:900;color:${c};">${t}</div>${inner}</div>`;
+      const intro = box("🚑 محاكي الإنقاذ: أنت الرئيس التنفيذي 100 يوم (10 قرارات)", `<div style="font-size:12px;color:#cbd5e1;line-height:1.7;">شركة افتراضية في أزمة (أرقام توضيحية بالمليون ريال). الترتيب إلزامي: أوقف النزيف ← اربح ← انمُ. الكاش الجديد = الكاش + (الإيراد − التكاليف − الدين) × الأشهر حتى القرار التالي. المعنويات والثقة المنهارة تخفض الإيراد.<br>الأحداث نموذج تعليمي مستلهم من أدبيات الإنقاذ (Robbins & Pearce 1992؛ Slatter & Lovett 1999؛ Kotter 1995)، وليس بيانات شركة حقيقية.</div>`, "#fb7185");
+      if (!T) { el.innerHTML = intro + `<button onclick="TURN=turnNew(); renderAll();" class="btn-sim" style="padding:12px;font-size:14px;">▶️ ابدأ المحاكاة${TURN_BEST ? ` — أفضل نتيجة ${TURN_BEST}/100` : ""}</button>`; return; }
+      const net = turnNet(T), runway = net < 0 ? T.cash / -net : Infinity, ev = TURN_EV[T.i], ph = ev ? ev.p : 2;
+      const g = (n, v, ok) => `<div class="kpi"><div style="font-size:10px;color:#94a3b8;">${n}</div><div style="font-weight:900;color:${ok ? "#6ee7b7" : "#fda4af"};">${escHtml(String(v))}</div></div>`;
+      const gauges = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:6px;text-align:center;">${g("اليوم", ev ? ev.d : 100, true)}${g("💵 الكاش", T.cash, T.cash > 10)}${g("📊 الصافي/شهر", (net > 0 ? "+" : "") + net, net >= 0)}${g("⏳ أشهر البقاء", runway === Infinity ? "∞" : runway.toFixed(1), runway > 3)}${g("😊 المعنويات", T.mor + "%", T.mor >= 50)}${g("🤝 ثقة الدائنين", T.trust + "%", T.trust >= 50)}${g("🛒 العملاء", T.cust + "%", T.cust >= 60)}</div>`;
+      const phases = `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">${TURN_PH.map(([t, c], i) => `<div style="border:1px solid ${c}${i === ph ? "" : "44"};border-radius:12px;padding:6px;text-align:center;font-size:11px;font-weight:900;color:${i === ph && !T.fin && !T.dead ? "#fff" : "#64748b"};">${t}</div>`).join("")}</div>`;
+      const btn = (cls, txt, c) => `<button onclick="TURN=turnNew(); renderAll();" class="btn-sim" style="${c}">${txt}</button>`;
+      let main;
+      if (T.dead) main = `<div style="border:2px solid #fb7185;background:rgba(244,63,94,.15);border-radius:16px;padding:12px;text-align:center;font-weight:900;color:#fecdd3;">💀 إفلاس: خلص الكاش قبل اليوم 100. الدرس الأول: الكاش قبل كل شيء.<div style="margin-top:8px;">${btn("", "🔄 حاول مرة ثانية", "")}</div></div>`;
+      else if (T.fin) main = `<div style="border:2px solid ${net >= 0 ? "#34d399" : "#fbbf24"};border-radius:16px;padding:12px;text-align:center;font-weight:900;">${net >= 0 ? "🏆 أنقذت الشركة ووصلت للربحية" : "😮‍💨 نجت الشركة لكنها ما زالت خاسرة"} — ${turnScore(T)}/100 • قرارات مثالية: ${T.hist.filter(x => x.best).length}/${TURN_EV.length}<div style="margin-top:8px;">${btn("", "🔄 أعد", "")}</div></div>`;
+      else main = `<div style="border:2px solid #fbbf24;border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:6px;"><div style="font-weight:900;">📅 اليوم ${ev.d}: ${escHtml(ev.t)}</div>${ev.o.map((o, oi) => `<button onclick="turnChoose(${oi})" class="btn-sc" style="text-align:right;padding:8px;">${["أ", "ب", "ج"][oi]}) ${escHtml(o[0])}</button>`).join("")}</div>`;
+      const hist = T.hist.map(x => `<div class="kpi" style="text-align:right;border-color:${x.best ? "#34d39988" : "#fbbf2466"};font-size:11px;"><b>يوم ${x.d}: ${escHtml(x.label)}</b> <span style="color:#64748b;">(كاش ${x.cash} • صافي ${x.net})</span><div style="color:#cbd5e1;">${escHtml(x.why)}</div></div>`).join("");
+      el.innerHTML = intro + phases + gauges + main + hist;
     }
 
     // ---------- الملاحق ----------
@@ -980,6 +1070,7 @@ HTML_APP = r"""<!DOCTYPE html>
       else if (state.view === "units58") renderUnits58();
       else if (state.view === "commerce") renderCommerce();
       else if (state.view === "appendices") renderAppendices();
+      else if (state.view === "rescue") renderRescue();
     }
 
     initRooms();
