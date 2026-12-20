@@ -1,1250 +1,1335 @@
-"""
-سكن جامعة 3 — دفتر الجولات السريع (v19)
-محلي 100% (بدون كود سحابي • بدون NFC • بدون تسجيل دخول • بدون تنظيف أو مالية)
-التركيز الكلي: أقيس ← أحط ← أمشي ← أرسل تقارير واتساب (102 غرفة • سخانات • مبيدات • دواء بق)
-
-التشغيل:
-    streamlit run sakan_rounds_v19.py
-
-اختياري (.streamlit/secrets.toml) لتوجيه واتساب مباشرة إلى رقم محدد:
-    WHATSAPP_PHONE = "9665XXXXXXXX"
-"""
-
+from datetime import datetime, timedelta, timezone
 import json
-import re
-
+import os
+import threading
+import time
+import urllib.parse
+import uuid
 import streamlit as st
-import streamlit.components.v1 as components
 
-# ------------------------------------------------------------------------------
-# مصدر الحقيقة الواحد للسكن: 102 غرفة (دور M = 19 غرفة: 201–219)
-# ------------------------------------------------------------------------------
-FLOORS_DEF = (
-    {"code": "6", "short": "د4", "name": "الدور الرابع", "urdu": "چوتھی منزل 4", "start": 601, "count": 19},
-    {"code": "5", "short": "د3", "name": "الدور الثالث", "urdu": "تیسری منزل 3", "start": 501, "count": 19},
-    {"code": "4", "short": "د2", "name": "الدور الثاني", "urdu": "دوسری منزل 2", "start": 401, "count": 19},
-    {"code": "3", "short": "د1", "name": "الدور الأول",  "urdu": "پہلی منزل 1",  "start": 301, "count": 19},
-    {"code": "2", "short": "M",  "name": "الدور M",      "urdu": "ایم فلور M",    "start": 201, "count": 19},
-    {"code": "1", "short": "M2", "name": "الدور M2",     "urdu": "ایم ٹو فلور M2","start": 101, "count": 7},
-)
-assert sum(f["count"] for f in FLOORS_DEF) == 102
+# ==============================================================================
+# 1. الإعدادات وخريطة السكن (M2: 101-107 | M: 201-207 | د1-د4: 19 غرفة)
+# ==============================================================================
+KSA_TZ = timezone(timedelta(hours=3))
+LOCATION_TAG = "سكن جامعة 3"
+LOCATION_URDU = "یونیورسٹی ہاسٹل 3"
+SUPERVISOR_NAME = "فارس العصيمي"
+DATA_FILE = "sakan_u3_pro.json"
+MAX_RECORDS = 150
+CHECK_CYCLE_DAYS = 3
 
+FLOORS = {
+    "1": {"short": "M2", "name": "الدور M2", "urdu": "ایم ٹو فلور M2", "count": 7},
+    "2": {"short": "M", "name": "الدور M", "urdu": "ایم فلور M", "count": 7},
+    "3": {"short": "د1", "name": "الدور الأول", "urdu": "پہلی منزل 1", "count": 19},
+    "4": {"short": "د2", "name": "الدور الثاني", "urdu": "دوسری منزل 2", "count": 19},
+    "5": {"short": "د3", "name": "الدور الثالث", "urdu": "تیسری منزل 3", "count": 19},
+    "6": {"short": "د4", "name": "الدور الرابع", "urdu": "چوتھی منزل 4", "count": 19},
+}
 
-def _wa_phone() -> str:
-    try:
-        raw = str(st.secrets.get("WHATSAPP_PHONE", "")).strip()
-    except Exception:
-        raw = ""
-    return re.sub(r"\D", "", raw)
+TOTAL_ROOMS = sum(f["count"] for f in FLOORS.values())  # 90 غرفة
 
+MAINT_URDU = {
+    "المكيف": "اے سی ٹھیک کرنا ہے",
+    "تهريب خفيف": "پانی لیکج ٹھیک کرنا ہے",
+    "كهرباء / فيش": "بجلی / ساکٹ ٹھیک کرنا ہے",
+}
+
+ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
 
 st.set_page_config(
-    page_title="جولات سكن جامعة 3 (v19)",
-    page_icon="⚡",
-    layout="wide",
+    page_title="سكن جامعة 3",
+    page_icon="🏢",
+    layout="centered",
     initial_sidebar_state="collapsed",
 )
 
+if "sel_floor" not in st.session_state:
+    st.session_state["sel_floor"] = "1"
+if "sel_room" not in st.session_state:
+    st.session_state["sel_room"] = "101"
+if "active_tab" not in st.session_state:
+    st.session_state["active_tab"] = "rooms"
+if "undo_stack" not in st.session_state:
+    st.session_state["undo_stack"] = []
+
+active_flr = st.session_state["sel_floor"]
+active_rm = st.session_state["sel_room"]
+cur_tab = st.session_state["active_tab"]
+
+# التحقق هل الرابط مفتوح من ملصق "سبت المُسلّم" (?basket=1) لتسجيل الطالب ذاتياً
+is_basket_kiosk = False
+try:
+    q_val = st.query_params.get("basket", "")
+    if str(q_val) == "1":
+        is_basket_kiosk = True
+except Exception:
+    pass
+
+# ==============================================================================
+# 2. التصميم البصري فائق البساطة
+# ==============================================================================
 st.markdown(
-    """
+    f"""
 <style>
-header[data-testid="stHeader"], #MainMenu, footer, div[data-testid="stToolbar"] { display: none !important; }
-.stApp { background: #070c16 !important; }
-.block-container { padding: 0 !important; margin: 0 !important; max-width: 100% !important; }
-iframe { width: 100% !important; min-height: 98vh !important; border: none !important; display: block !important; }
+header[data-testid="stHeader"], #MainMenu, footer {{ display: none !important; }}
+div[data-testid="InputInstructions"] {{ display: none !important; }}
+
+html, body, .stApp {{
+    direction: rtl;
+    text-align: right;
+    background-color: #0b0f19 !important;
+    color: #f8fafc !important;
+    font-family: -apple-system, BlinkMacSystemFont, "Cairo", sans-serif;
+    overflow-x: hidden !important;
+}}
+
+.block-container {{
+    max-width: 435px !important;
+    width: 100% !important;
+    padding: 0.35rem 0.6rem 2rem 0.6rem !important;
+    margin: 0 auto !important;
+}}
+
+div[data-testid="stHorizontalBlock"] {{
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    gap: 6px !important;
+    width: 100% !important;
+}}
+div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"],
+div[data-testid="stHorizontalBlock"] > div[data-testid="column"] {{
+    flex: 1 1 0% !important;
+    min-width: 0 !important;
+    width: auto !important;
+}}
+
+div.stButton {{ width: 100% !important; }}
+div.stButton > button {{
+    height: 54px !important;
+    width: 100% !important;
+    padding: 0 4px !important;
+    font-size: 1.01em !important;
+    font-weight: 900 !important;
+    border-radius: 14px !important;
+    margin-bottom: 4px !important;
+    background: #161f30 !important;
+    color: #f8fafc !important;
+    border: 2px solid rgba(255, 255, 255, 0.14) !important;
+    white-space: nowrap !important;
+}}
+div.stButton > button:active {{
+    transform: scale(0.95) !important;
+}}
+
+/* شريط التنقل العلوي الثابت */
+div[class*="st-key-nav_"] button {{
+    height: 46px !important;
+    font-size: 0.94em !important;
+    border-radius: 12px !important;
+    background: #111827 !important;
+    border: 1.5px solid rgba(255, 255, 255, 0.14) !important;
+}}
+div.st-key-nav_{cur_tab} button {{
+    background: #10b981 !important;
+    color: #022c22 !important;
+    border-color: #10b981 !important;
+}}
+
+/* شريط الأدوار */
+div[class*="st-key-flr_"] button {{
+    height: 41px !important;
+    font-size: 0.91em !important;
+    border-radius: 11px !important;
+    background: #111827 !important;
+}}
+div.st-key-flr_{active_flr} button {{
+    background: #0ea5e9 !important;
+    color: #082f49 !important;
+    border-color: #38bdf8 !important;
+}}
+
+/* شبكة الغرف */
+div[class*="st-key-rm_"] button {{
+    height: 41px !important;
+    font-size: 0.9em !important;
+    border-radius: 11px !important;
+    background: #111827 !important;
+}}
+div.st-key-rm_{active_rm} button {{
+    border: 3px solid #10b981 !important;
+    background: rgba(16, 185, 129, 0.28) !important;
+    color: #ecfdf5 !important;
+}}
+
+/* زر نظيفة الضخم */
+div.st-key-b_star button {{
+    height: 58px !important;
+    font-size: 1.18em !important;
+    background: rgba(16, 185, 129, 0.22) !important;
+    border: 2.5px solid #10b981 !important;
+    color: #6ee7b7 !important;
+}}
+
+/* زر يطبخ (ينزّله في السبت) */
+div.st-key-b_drop_heater button {{
+    background: rgba(234, 179, 8, 0.2) !important;
+    border-color: #eab308 !important;
+    color: #fef08a !important;
+}}
+
+/* أزرار سخان ونظافة */
+div.st-key-b_heater button, div.st-key-b_clean button, div.st-key-b_both button {{
+    background: rgba(245, 158, 11, 0.16) !important;
+    border-color: rgba(251, 191, 36, 0.55) !important;
+    color: #fde68a !important;
+}}
+
+/* زر دواء */
+div.st-key-b_pest button {{
+    height: 50px !important;
+    background: rgba(168, 85, 247, 0.2) !important;
+    border-color: rgba(192, 132, 252, 0.65) !important;
+    color: #e9d5ff !important;
+}}
+
+/* أزرار صيانة */
+div.st-key-m_ac button, div.st-key-m_leak button, div.st-key-m_elec button {{
+    height: 47px !important;
+    font-size: 0.94em !important;
+    background: rgba(14, 165, 233, 0.16) !important;
+    border-color: rgba(56, 189, 248, 0.5) !important;
+    color: #bae6fd !important;
+}}
+
+/* أزرار استلام السخان الفورية في الشاشة الرئيسية وفي شاشة السبت */
+div[class*="st-key-quick_drop_"] button,
+div[class*="st-key-kiosk_drop_"] button {{
+    height: 54px !important;
+    background: rgba(16, 185, 129, 0.22) !important;
+    border: 2px solid #10b981 !important;
+    color: #6ee7b7 !important;
+    font-size: 1.02em !important;
+}}
+
+/* زر الرجوع وزر مسح الغرفة */
+div.st-key-btn_undo button {{
+    height: 46px !important;
+    background: rgba(244, 63, 94, 0.18) !important;
+    border: 1.5px solid #f43f5e !important;
+    color: #fda4af !important;
+}}
+div.st-key-btn_clear_room button {{
+    height: 46px !important;
+    background: rgba(148, 163, 184, 0.16) !important;
+    border: 1.5px solid #94a3b8 !important;
+    color: #e2e8f0 !important;
+}}
+
+div.st-key-btn_jump_missed button {{
+    height: 45px !important;
+    background: rgba(245, 158, 11, 0.22) !important;
+    border: 2px solid #fbbf24 !important;
+    color: #fef08a !important;
+}}
+
+/* أزرار الصح والخطأ في شاشة المراجعة */
+div[class*="st-key-deliv_ok_"] button,
+div[class*="st-key-chk_ok_"] button,
+div[class*="st-key-drop_ok_"] button {{
+    height: 52px !important;
+    background: rgba(16, 185, 129, 0.24) !important;
+    border: 2px solid #10b981 !important;
+    color: #6ee7b7 !important;
+    font-size: 1.02em !important;
+}}
+div[class*="st-key-deliv_no_"] button,
+div[class*="st-key-chk_no_"] button,
+div[class*="st-key-drop_no_"] button {{
+    height: 52px !important;
+    background: rgba(244, 63, 94, 0.18) !important;
+    border: 2px solid rgba(244, 63, 94, 0.6) !important;
+    color: #fda4af !important;
+    font-size: 1.02em !important;
+}}
+
+.top-bar {{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #111827;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    padding: 7px 12px;
+    margin-bottom: 6px;
+    font-weight: 900;
+    font-size: 0.9em;
+}}
+
+.room-hero {{
+    background: linear-gradient(135deg, #064e3b 0%, #0f172a 100%);
+    border: 2.5px solid #10b981;
+    border-radius: 16px;
+    padding: 9px 10px;
+    margin: 5px 0 6px 0;
+    text-align: center;
+}}
+.room-hero-big {{
+    font-size: 1.4em;
+    font-weight: 900;
+    color: #ecfdf5;
+}}
+.room-hero-sub {{
+    font-size: 0.86em;
+    color: #a7f3d0;
+    margin-top: 2px;
+    font-weight: 800;
+}}
+
+.done-banner {{
+    background: rgba(16, 185, 129, 0.22);
+    border: 2px solid #34d399;
+    border-radius: 13px;
+    padding: 12px;
+    margin: 6px 0;
+    text-align: center;
+    font-weight: 900;
+    font-size: 1.0em;
+    color: #a7f3d0;
+}}
+
+.task-card {{
+    background: #111827;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 13px;
+    padding: 10px 12px;
+    margin-top: 6px;
+    margin-bottom: 4px;
+    font-size: 0.96em;
+}}
+.task-due {{
+    background: rgba(245, 158, 11, 0.18) !important;
+    border: 2px solid #f59e0b !important;
+}}
+.task-repeat {{
+    background: rgba(244, 63, 94, 0.16) !important;
+    border: 2px solid rgba(244, 63, 94, 0.6) !important;
+}}
+.task-worker {{
+    background: rgba(168, 85, 247, 0.15) !important;
+    border: 2px solid rgba(192, 132, 252, 0.55) !important;
+}}
+.task-resolved {{
+    background: rgba(16, 185, 129, 0.14) !important;
+    border: 1.5px solid #10b981 !important;
+    color: #a7f3d0 !important;
+}}
+
+.wa-btn {{
+    display: block;
+    background: #10b981 !important;
+    color: #022c22 !important;
+    text-align: center;
+    padding: 16px;
+    border-radius: 15px;
+    font-weight: 900;
+    font-size: 1.1em;
+    text-decoration: none !important;
+    margin: 8px 0;
+}}
+.wa-btn-worker {{
+    display: block;
+    background: linear-gradient(135deg, #8b5cf6 0%, #0ea5e9 100%) !important;
+    color: #ffffff !important;
+    text-align: center;
+    padding: 16px;
+    border-radius: 15px;
+    font-weight: 900;
+    font-size: 1.1em;
+    text-decoration: none !important;
+    margin: 8px 0;
+}}
 </style>
 """,
     unsafe_allow_html=True,
 )
 
-APP_CFG = {
-    "floors": list(FLOORS_DEF),
-    "waPhone": _wa_phone(),
-}
 
-HTML_APP = r"""<!DOCTYPE html>
-<html lang="ar" dir="rtl" data-theme="dark">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>سكن جامعة 3 — دفتر الجولات v19</title>
-<style>
-  :root {
-    --bg: #070c16;
-    --surface: #0f172a;
-    --surface-2: #162033;
-    --surface-3: #1e293b;
-    --line: rgba(148, 163, 184, 0.20);
-    --line-strong: rgba(56, 189, 248, 0.45);
-    --ink: #f8fafc;
-    --muted: #94a3b8;
-    --ok: #10b981;
-    --ok-bg: rgba(16, 185, 129, 0.16);
-    --locked: #059669;
-    --locked-bg: rgba(5, 150, 105, 0.20);
-    --basket: #14b8a6;
-    --basket-bg: rgba(20, 184, 166, 0.18);
-    --heater: #f59e0b;
-    --heater-bg: rgba(245, 158, 11, 0.17);
-    --spray: #38bdf8;
-    --spray-bg: rgba(56, 189, 248, 0.17);
-    --bedbug: #e879f9;
-    --bedbug-bg: rgba(232, 121, 249, 0.17);
-    --adj: #818cf8;
-    --adj-bg: rgba(129, 140, 248, 0.12);
-    --urg: #fb7185;
-    --urg-bg: rgba(251, 113, 133, 0.15);
-    --radius: 15px;
-    --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  html[data-theme="light"] {
-    --bg: #f1f5f9;
-    --surface: #ffffff;
-    --surface-2: #f8fafc;
-    --surface-3: #e2e8f0;
-    --line: rgba(15, 23, 42, 0.14);
-    --line-strong: rgba(2, 132, 199, 0.50);
-    --ink: #0f172a;
-    --muted: #475569;
-    --ok: #047857;
-    --ok-bg: rgba(16, 185, 129, 0.16);
-    --locked: #047857;
-    --locked-bg: rgba(5, 150, 105, 0.19);
-    --basket: #0f766e;
-    --basket-bg: rgba(20, 184, 166, 0.17);
-    --heater: #b45309;
-    --heater-bg: rgba(245, 158, 11, 0.17);
-    --spray: #0369a1;
-    --spray-bg: rgba(14, 165, 233, 0.15);
-    --bedbug: #a21caf;
-    --bedbug-bg: rgba(192, 38, 211, 0.13);
-    --adj: #4338ca;
-    --adj-bg: rgba(79, 70, 229, 0.10);
-    --urg: #be123c;
-    --urg-bg: rgba(225, 29, 72, 0.12);
-  }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  body {
-    margin: 0; padding: 0 0 88px 0;
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Arabic", "Segoe UI", "Tahoma", "Cairo", sans-serif;
-    background: var(--bg); color: var(--ink);
-    line-height: 1.45; overflow-x: hidden;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
-  }
-  .wrap { max-width: 900px; margin: 0 auto; padding: 8px 9px 18px; display: flex; flex-direction: column; gap: 8px; }
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 11px; }
-  .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .between { justify-content: space-between; }
-  .title { font-size: 15px; font-weight: 900; margin: 0; }
-  .sub { font-size: 11px; color: var(--muted); font-weight: 700; }
+# ==============================================================================
+# 3. قاعدة البيانات والمحرك الحسابي الذكي
+# ==============================================================================
+def load_db() -> dict:
+    if os.path.exists(DATA_FILE):
+        try:
+            with open(DATA_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    return {"repairs": [], "followups": [], "history": {}}
 
-  button, a.btn-link {
-    font-family: inherit; cursor: pointer; color: var(--ink);
-    background: var(--surface-2); border: 1px solid var(--line);
-    border-radius: 12px; padding: 8px 10px; font-size: 12px; font-weight: 800;
-    text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-    transition: transform 90ms var(--ease), background 120ms var(--ease), border-color 120ms var(--ease);
-  }
-  button:active, a.btn-link:active { transform: scale(0.95); }
-  button:disabled { opacity: 0.4; cursor: not-allowed; }
-  .btn-ok { background: var(--ok); color: #022c22; border-color: var(--ok); }
-  .btn-spray { background: var(--spray); color: #082f49; border-color: var(--spray); }
-  .btn-heater { background: var(--heater); color: #451a03; border-color: var(--heater); }
-  .btn-bedbug { background: var(--bedbug); color: #2e0238; border-color: var(--bedbug); }
-  .btn-wa { background: #25D366; color: #022c22; border-color: #25D366; font-weight: 900; }
-  .btn-urg { background: var(--urg-bg); color: var(--urg); border-color: var(--urg); }
-  .btn-ghost { background: transparent; border-color: var(--line); color: var(--muted); padding: 5px 8px; font-size: 11px; }
 
-  .pill {
-    display: inline-flex; align-items: center; gap: 4px;
-    border-radius: 999px; padding: 2px 8px; font-size: 10px; font-weight: 800;
-    border: 1px solid var(--line); background: var(--surface-2); color: var(--muted);
-  }
-  .p-ok { color: var(--ok); border-color: var(--ok); background: var(--ok-bg); }
-  .p-heater { color: var(--heater); border-color: var(--heater); background: var(--heater-bg); }
-  .p-spray { color: var(--spray); border-color: var(--spray); background: var(--spray-bg); }
-  .p-bedbug { color: var(--bedbug); border-color: var(--bedbug); background: var(--bedbug-bg); }
-  .p-urg { color: var(--urg); border-color: var(--urg); background: var(--urg-bg); }
-
-  /* 4 أرقام حاسمة */
-  .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 5px; }
-  @media (max-width: 520px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } }
-  .kpi { background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 6px 6px; text-align: center; }
-  .kpi .lbl { font-size: 10px; color: var(--muted); font-weight: 700; }
-  .kpi .val { font-size: 17px; font-weight: 900; line-height: 1.2; }
-  .kpi .mini { font-size: 9px; color: var(--muted); font-weight: 700; }
-
-  /* شريط الأدوار الستة */
-  .floor-bar { display: grid; grid-template-columns: repeat(6, minmax(0,1fr)); gap: 4px; }
-  .floor-btn { padding: 7px 2px; flex-direction: column; gap: 1px; font-size: 12px; }
-  .floor-btn.active { border: 2px solid var(--ok); background: var(--ok-bg); color: var(--ink); }
-  .floor-btn .cnt { font-size: 9px; color: var(--muted); font-weight: 700; }
-  .progress { height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; margin-top: 6px; }
-  .progress > span { display: block; height: 100%; background: var(--ok); transition: width 180ms var(--ease); }
-
-  /* شريط الختم السريع (حط وامشي بضغطة واحدة!) */
-  .stamp-bar { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); gap: 4px; }
-  @media (max-width: 560px) { .stamp-bar { grid-template-columns: repeat(4, minmax(0,1fr)); } }
-  .stamp-btn { padding: 8px 2px; flex-direction: column; gap: 1px; font-size: 10px; border-radius: 11px; }
-  .stamp-btn .ico { font-size: 14px; line-height: 1.1; }
-  .stamp-btn.active { border-width: 2px; box-shadow: 0 0 0 1px var(--ink) inset; }
-  .stamp-inspect.active { border-color: var(--ink); background: var(--surface-3); color: var(--ink); }
-  .stamp-ok.active { border-color: var(--ok); background: var(--ok-bg); color: var(--ok); }
-  .stamp-locked.active { border-color: var(--locked); background: var(--locked-bg); color: var(--ok); border-style: dashed; }
-  .stamp-heater.active { border-color: var(--heater); background: var(--heater-bg); color: var(--heater); }
-  .stamp-basket.active { border-color: var(--basket); background: var(--basket-bg); color: var(--basket); }
-  .stamp-spray.active { border-color: var(--spray); background: var(--spray-bg); color: var(--spray); }
-  .stamp-bedbug.active { border-color: var(--bedbug); background: var(--bedbug-bg); color: var(--bedbug); }
-
-  /* شبكة الإبهام ذات 5 أعمدة — لون + أيقونة + نمط حد */
-  .room-grid { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 5px; }
-  .rm {
-    min-height: 54px; padding: 7px 2px; border-radius: 12px;
-    flex-direction: column; gap: 2px;
-    border: 1.5px solid var(--line); background: var(--surface-2);
-    font-size: 14px; font-weight: 900;
-  }
-  .rm .tag { font-size: 9px; font-weight: 800; line-height: 1.1; opacity: 0.95; }
-  .rm.st-ok { background: var(--ok-bg); border-color: var(--ok); border-style: solid; }
-  .rm.st-locked { background: var(--locked-bg); border-color: var(--locked); border-style: dashed; }
-  .rm.st-basket { background: var(--basket-bg); border-color: var(--basket); border-style: solid; }
-  .rm.st-heater { background: var(--heater-bg); border-color: var(--heater); border-width: 2px; }
-  .rm.st-spray { background: var(--spray-bg); border-color: var(--spray); border-width: 2px; }
-  .rm.st-bedbug { background: var(--bedbug-bg); border-color: var(--bedbug); border-width: 2.5px; }
-  .rm.st-adj { background: var(--adj-bg); border-color: var(--adj); border-style: dashed; }
-  .rm.st-sel { box-shadow: 0 0 0 2.5px var(--ink); }
-
-  .act-4 { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 5px; }
-  @media (max-width: 460px) { .act-4 { grid-template-columns: repeat(2, minmax(0,1fr)); } }
-  .on-ok { background: var(--ok-bg); border: 2px solid var(--ok); color: var(--ok); }
-  .on-locked { background: var(--locked-bg); border: 2px dashed var(--locked); color: var(--ok); }
-  .on-heater { background: var(--heater-bg); border: 2px solid var(--heater); color: var(--heater); }
-  .on-basket { background: var(--basket-bg); border: 2px solid var(--basket); color: var(--basket); }
-  .on-spray { background: var(--spray-bg); border: 2px solid var(--spray); color: var(--spray); }
-  .on-bedbug { background: var(--bedbug-bg); border: 2px solid var(--bedbug); color: var(--bedbug); }
-
-  /* الشريط السفلي (3 تبويبات فقط) */
-  .bottom-nav {
-    position: fixed; bottom: 0; left: 0; right: 0; z-index: 40;
-    background: var(--surface); border-top: 1px solid var(--line);
-    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
-    display: flex; justify-content: center;
-  }
-  .bottom-inner { width: 100%; max-width: 900px; display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
-  .nav-btn {
-    border: 1px solid transparent; background: transparent; color: var(--muted);
-    padding: 7px 4px; border-radius: 12px; font-size: 12px; font-weight: 800;
-    flex-direction: column; gap: 1px;
-  }
-  .nav-btn.active { background: var(--ok-bg); border-color: rgba(16,185,129,.45); color: var(--ink); }
-
-  input[type="text"], input[type="number"], textarea, select {
-    width: 100%; font-family: inherit; font-size: 12px; font-weight: 700;
-    background: var(--surface-2); color: var(--ink);
-    border: 1px solid var(--line); border-radius: 11px; padding: 8px 10px;
-  }
-  input[type="checkbox"] { accent-color: var(--ok); width: 16px; height: 16px; vertical-align: middle; }
-  pre.wa {
-    margin: 0; background: var(--bg); border: 1px solid var(--line);
-    border-radius: 12px; padding: 11px; font-family: inherit; font-size: 12px;
-    white-space: pre-wrap; line-height: 1.72; max-height: 310px; overflow-y: auto;
-  }
-  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 7px; }
-  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 7px; }
-  @media (max-width: 580px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
-
-  .table-wrap { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; font-size: 11px; min-width: 500px; }
-  th, td { border: 1px solid var(--line); padding: 6px 6px; text-align: center; }
-  th { background: var(--surface-2); font-weight: 900; }
-  td:first-child, th:first-child { text-align: right; }
-
-  .toast-bar {
-    position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 70;
-    max-width: 94vw; min-width: 240px; background: var(--surface-2);
-    border: 1.5px solid var(--ok); border-radius: 14px; padding: 8px 12px;
-    font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    box-shadow: 0 10px 26px rgba(0,0,0,.38);
-  }
-  .toast-bar.warn { border-color: var(--heater); }
-  .toast-bar.err { border-color: var(--urg); }
-  .overlay {
-    position: fixed; inset: 0; z-index: 60; background: rgba(2,6,23,.78);
-    display: flex; align-items: center; justify-content: center; padding: 14px;
-  }
-  .modal {
-    width: 100%; max-width: 420px; background: var(--surface);
-    border: 1.5px solid var(--heater); border-radius: 18px; padding: 15px;
-    display: flex; flex-direction: column; gap: 10px;
-  }
-  .check-row {
-    width: 100%; justify-content: flex-start; text-align: right;
-    padding: 9px 10px; background: var(--surface-2); border: 1px solid var(--line);
-  }
-  .check-row.ok { border-color: var(--ok); background: var(--ok-bg); }
-  .hidden { display: none !important; }
-  .sep { height: 1px; background: var(--line); margin: 2px 0; }
-</style>
-</head>
-<body>
-
-<div id="toast-root"></div>
-<div id="modal-root"></div>
-<main id="app" class="wrap"></main>
-<nav class="bottom-nav">
-  <div id="nav-inner" class="bottom-inner"></div>
-</nav>
-<input id="json-in" type="file" accept=".json,application/json" class="hidden" />
-
-<script>
-(() => {
-"use strict";
-
-// -----------------------------------------------------------------------------
-// 0. الثوابت: مصدر الحقيقة الواحد (102 غرفة — دور M = 19 غرفة: 201–219)
-// -----------------------------------------------------------------------------
-const CFG = __CFG_JSON__;
-const FLOORS = CFG.floors;
-const TOTAL_ROOMS = FLOORS.reduce((a, f) => a + f.count, 0); // 102
-const VALID_CODES = new Set();
-const FLOOR_BY_CODE = {};
-FLOORS.forEach(f => {
-  for (let i = 0; i < f.count; i++) {
-    const c = String(f.start + i);
-    VALID_CODES.add(c);
-    FLOOR_BY_CODE[c] = f;
-  }
-});
-
-const STORE_KEY = "sakan_u3_lite_v19";
-const BB_STAGE_AR = ["—", "رُصد (يحتاج دواء)", "جرعة 1 (إعادة +14ي)", "إعادة / تأكيد"];
-const BB_URDU = ["", "کھٹمل کی دوا درکار ہے", "پہلی دوا ہو گئی (14 دن بعد چیک)", "دوبارہ دوا / تصدیق باقی"];
-
-// -----------------------------------------------------------------------------
-// 1. نموذج البيانات (سريع، محلي، بدون تنظيف، بدون مالية، بدون NFC)
-// -----------------------------------------------------------------------------
-function blankRoom(code, floor) {
-  return {
-    code, floor,
-    visited: false,
-    okClear: false,     // فُحص ولا يوجد سخان/مبيد/بق
-    locked: false,      // مقفلة (تُحسب تغطية، لا سلامة)
-    heater: false,      // سخان نشط
-    basket: false,      // سلّم السخان في السبت
-    spray: false,       // مبيد عام
-    sprayDone: false,   // تم رش المبيد العام
-    bedbug: false,      // بق
-    bedbugStage: 0,     // 0=لا | 1=رُصد | 2=جرعة 1 (+14ي) | 3=إعادة/تأكيد
-    bedbugDueAt: null,
-    checkedAt: null,
-    notes: []           // [{ text, at }]
-  };
-}
-
-function blankChronic() {
-  return {
-    clearCount: 0,
-    heaterCount: 0,
-    basketCount: 0,
-    sprayCount: 0,
-    bedbugCount: 0,
-    bedbugHistory: []
-  };
-}
-
-function defaultState() {
-  const rooms = {}, chronic = {};
-  FLOORS.forEach(f => {
-    for (let i = 0; i < f.count; i++) {
-      const c = String(f.start + i);
-      rooms[c] = blankRoom(c, f.code);
-      chronic[c] = blankChronic();
+@st.cache_resource
+def get_db():
+    data = load_db()
+    return {
+        "lock": threading.Lock(),
+        "repairs": data.get("repairs", []),
+        "followups": data.get("followups", []),
+        "history": data.get("history", {}),
     }
-  });
-  return {
-    ver: 19,
-    theme: "dark",
-    view: "round",        // round | stats | wa
-    floor: "2",           // يبدأ بـ M (201–219 = 19 غرفة)
-    selRoom: "201",
-    lastVisited: null,
-    stampMode: "inspect", // inspect | ok | locked | heater | basket | spray | bedbug
-    hideHours: 24,        // 0 | 24 | 48 | 72
-    showAdjacent: true,
-    justiceShield: true,
-    haptics: true,
-    paperSecPerRoom: 25,  // تقدير مرجعي للورقة قابل للتعديل للقياس
-    roundNum: 1,
-    roundStartedAt: Date.now(),
-    timing: { samplesSec: [], lastTapAt: null },
-    roundHistory: [],     // [{ round, endedAt, visited, heaters, baskets, sprays, bedbugs, issues, avgSec }]
-    waMode: "pest",       // pest | heaters | floor | admin
-    sentArchive: [],      // [{ at, mode, text }]
-    rooms,
-    chronic
-  };
-}
 
-function safeParse(txt) {
-  return JSON.parse(txt, (k, v) => (k === "__proto__" || k === "constructor" || k === "prototype") ? undefined : v);
-}
 
-function normalizeState(raw) {
-  const out = defaultState();
-  if (!raw || typeof raw !== "object") return out;
-  out.theme = raw.theme === "light" ? "light" : "dark";
-  out.view = ["round", "stats", "wa"].includes(raw.view) ? raw.view : "round";
-  out.floor = FLOORS.some(f => f.code === String(raw.floor)) ? String(raw.floor) : "2";
-  out.selRoom = VALID_CODES.has(String(raw.selRoom)) ? String(raw.selRoom) : "201";
-  out.lastVisited = VALID_CODES.has(String(raw.lastVisited)) ? String(raw.lastVisited) : null;
-  out.stampMode = ["inspect", "ok", "locked", "heater", "basket", "spray", "bedbug"].includes(raw.stampMode) ? raw.stampMode : "inspect";
-  out.hideHours = [0, 24, 48, 72].includes(Number(raw.hideHours)) ? Number(raw.hideHours) : 24;
-  out.showAdjacent = raw.showAdjacent !== false;
-  out.justiceShield = raw.justiceShield !== false;
-  out.haptics = raw.haptics !== false;
-  out.paperSecPerRoom = Math.max(3, Math.min(300, Number(raw.paperSecPerRoom) || 25));
-  out.roundNum = Math.max(1, Number(raw.roundNum) || 1);
-  out.roundStartedAt = Number(raw.roundStartedAt) || Date.now();
-  out.waMode = ["pest", "heaters", "floor", "admin"].includes(raw.waMode) ? raw.waMode : "pest";
-  if (raw.timing && Array.isArray(raw.timing.samplesSec)) {
-    out.timing.samplesSec = raw.timing.samplesSec.filter(x => Number.isFinite(x) && x > 0 && x < 600).slice(-250);
-  }
-  if (Array.isArray(raw.roundHistory)) out.roundHistory = raw.roundHistory.slice(-40);
-  if (Array.isArray(raw.sentArchive)) out.sentArchive = raw.sentArchive.slice(0, 40);
+db = get_db()
 
-  if (raw.rooms && typeof raw.rooms === "object") {
-    VALID_CODES.forEach(c => {
-      const r = raw.rooms[c];
-      if (!r || typeof r !== "object") return;
-      const d = out.rooms[c];
-      d.visited = Boolean(r.visited);
-      d.okClear = Boolean(r.okClear);
-      d.locked = Boolean(r.locked);
-      d.heater = Boolean(r.heater);
-      d.basket = Boolean(r.basket);
-      d.spray = Boolean(r.spray);
-      d.sprayDone = Boolean(r.sprayDone);
-      d.bedbug = Boolean(r.bedbug);
-      d.bedbugStage = [0, 1, 2, 3].includes(Number(r.bedbugStage)) ? Number(r.bedbugStage) : (d.bedbug ? 1 : 0);
-      d.bedbugDueAt = Number(r.bedbugDueAt) || null;
-      d.checkedAt = Number(r.checkedAt) || null;
-      if (Array.isArray(r.notes)) {
-        d.notes = r.notes.slice(-15).map(n =>
-          typeof n === "string" ? { text: n.slice(0, 140), at: Date.now() } :
-          { text: String(n?.text || "").slice(0, 140), at: Number(n?.at) || Date.now() }
-        );
-      }
-    });
-  }
-  if (raw.chronic && typeof raw.chronic === "object") {
-    VALID_CODES.forEach(c => {
-      const ch = raw.chronic[c];
-      if (!ch || typeof ch !== "object") return;
-      const d = out.chronic[c];
-      d.clearCount = Math.max(0, Number(ch.clearCount) || 0);
-      d.heaterCount = Math.max(0, Number(ch.heaterCount) || 0);
-      d.basketCount = Math.max(0, Number(ch.basketCount) || 0);
-      d.sprayCount = Math.max(0, Number(ch.sprayCount) || 0);
-      d.bedbugCount = Math.max(0, Number(ch.bedbugCount) || 0);
-      d.bedbugHistory = Array.isArray(ch.bedbugHistory) ? ch.bedbugHistory.map(Number).filter(Number.isFinite).slice(-20) : [];
-    });
-  }
-  return out;
-}
 
-function loadState() {
-  try {
-    const raw = localStorage.getItem(STORE_KEY);
-    return raw ? normalizeState(safeParse(raw)) : defaultState();
-  } catch (e) {
-    return defaultState();
-  }
-}
+def save_db():
+    try:
+        with open(DATA_FILE, "w", encoding="utf-8") as f:
+            json.dump(
+                {
+                    "repairs": db["repairs"],
+                    "followups": db["followups"],
+                    "history": db["history"],
+                },
+                f,
+                ensure_ascii=False,
+            )
+    except Exception:
+        pass
 
-let state = loadState();
-document.documentElement.setAttribute("data-theme", state.theme);
 
-// لمنع اختفاء الزر تحت إبهامك أثناء الختم السريع: تبقى الغرف الملموسة في الجلسة الحالية ظاهرة حتى تغيّر الدور أو تضغط «طي المنتهي»
-let holdVisible = new Set();
-let undoStack = [];
-let modalState = null;
-let toastTimer = null;
+def wa_app_url(msg: str) -> str:
+    return f"whatsapp://send?text={urllib.parse.quote(msg)}"
 
-const clone = o => { try { return structuredClone(o); } catch (e) { return JSON.parse(JSON.stringify(o)); } };
-const save = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {} };
-const buzz = (ms = 10) => { if (state.haptics && navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} };
-const esc = v => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
-function pushUndo(label) {
-  undoStack.push({ label, snap: clone({ rooms: state.rooms, chronic: state.chronic, lastVisited: state.lastVisited, timing: state.timing }) });
-  if (undoStack.length > 25) undoStack.shift();
-}
-function doUndo() {
-  const prev = undoStack.pop();
-  if (!prev) { notify("لا خطوة سابقة للتراجع", "warn"); return; }
-  state.rooms = prev.snap.rooms;
-  state.chronic = prev.snap.chronic;
-  state.lastVisited = prev.snap.lastVisited;
-  state.timing = prev.snap.timing;
-  save();
-  notify(`↩️ تم التراجع: ${prev.label}`);
-  render();
-}
+def now_str() -> str:
+    return (
+        datetime.now(KSA_TZ)
+        .strftime("%m/%d - %I:%M %p")
+        .replace("AM", "ص")
+        .replace("PM", "م")
+    )
 
-function notify(msg, kind = "ok", withUndo = false) {
-  const root = document.getElementById("toast-root");
-  if (!root) return;
-  clearTimeout(toastTimer);
-  const cls = kind === "warn" ? "toast-bar warn" : kind === "err" ? "toast-bar err" : "toast-bar";
-  root.innerHTML = `<div class="${cls}"><span>${esc(msg)}</span>${withUndo ? `<button id="undo-t" class="btn-ghost" style="color:var(--ok);border-color:var(--ok)">↩️ تراجع</button>` : ""}</div>`;
-  if (withUndo) document.getElementById("undo-t").onclick = doUndo;
-  toastTimer = setTimeout(() => { if (root) root.innerHTML = ""; }, 3000);
-}
 
-function recordTapTime() {
-  const now = Date.now();
-  if (state.timing.lastTapAt) {
-    const dt = (now - state.timing.lastTapAt) / 1000;
-    if (dt >= 0.8 && dt <= 180) {
-      state.timing.samplesSec.push(Math.round(dt * 10) / 10);
-      if (state.timing.samplesSec.length > 250) state.timing.samplesSec.shift();
-    }
-  }
-  state.timing.lastTapAt = now;
-}
+def days_since(ts_epoch: float) -> int:
+    if not ts_epoch:
+        return 0
+    return int((time.time() - ts_epoch) // 86400)
 
-// -----------------------------------------------------------------------------
-// 2. الحسابات والأمانة الإحصائية (102 غرفة • باريتو • الانحدار للمتوسط)
-// -----------------------------------------------------------------------------
-function adjacentRooms(code) {
-  const fl = FLOOR_BY_CODE[code];
-  if (!fl) return [];
-  const n = Number(code), out = [];
-  if (n - 1 >= fl.start) out.push(String(n - 1));
-  if (n + 1 < fl.start + fl.count) out.push(String(n + 1));
-  return out;
-}
 
-function isVisited(r) {
-  return r.visited || r.okClear || r.locked || r.heater || r.basket || r.spray || r.sprayDone || r.bedbug;
-}
-function hasActiveIssue(r) {
-  return (r.heater && !r.basket) || (r.spray && !r.sprayDone) || (r.bedbug && r.bedbugStage > 0);
-}
-function isDoneWithin(r, hours) {
-  if (!hours || !r.checkedAt) return false;
-  if ((Date.now() - r.checkedAt) / 3600000 > hours) return false;
-  return !hasActiveIssue(r) && (r.okClear || r.locked || r.basket);
-}
-function chronicTotal(c) {
-  const ch = state.chronic[c];
-  return ch.heaterCount + ch.sprayCount + ch.bedbugCount;
-}
+def format_room(raw: str) -> str:
+    clean = str(raw).strip().translate(ARABIC_DIGITS)
+    digits = "".join(filter(str.isdigit, clean))
+    if len(digits) >= 3 and digits[0] in FLOORS:
+        return f"غرفة {digits} ({FLOORS[digits[0]]['name']})"
+    return f"غرفة {digits}" if digits else clean
 
-function computeStats() {
-  const now = Date.now();
-  let visited = 0, locked = 0, heaterActive = 0, basketDone = 0;
-  let sprayNeed = 0, sprayDone = 0;
-  let bedbugActive = 0, bedbugNeedDose = 0, bedbugFollowUp = 0, bedbugDueNow = 0;
-  const adjacentRisk = new Set();
-  const byFloor = {}, floorHeaters = {}, floorSprays = {}, floorBedbugs = {};
 
-  FLOORS.forEach(f => {
-    byFloor[f.code] = { floor: f, visited: 0, locked: 0, heaterActive: 0, basketDone: 0, sprayNeed: 0, sprayDone: 0, bedbugActive: 0, adjCount: 0 };
-    floorHeaters[f.code] = [];
-    floorSprays[f.code] = [];
-    floorBedbugs[f.code] = [];
-  });
+def short_room(raw: str) -> str:
+    clean = str(raw).strip().translate(ARABIC_DIGITS)
+    digits = "".join(filter(str.isdigit, clean))
+    return digits if digits else clean
 
-  VALID_CODES.forEach(c => {
-    const r = state.rooms[c], bf = byFloor[r.floor];
-    if (isVisited(r)) { visited++; bf.visited++; }
-    if (r.locked) { locked++; bf.locked++; }
-    if (r.heater && !r.basket) { heaterActive++; bf.heaterActive++; floorHeaters[r.floor].push(c); }
-    if (r.basket) { basketDone++; bf.basketDone++; }
-    if (r.spray && !r.sprayDone) { sprayNeed++; bf.sprayNeed++; floorSprays[r.floor].push(c); }
-    if (r.sprayDone) { sprayDone++; bf.sprayDone++; }
-    if (r.bedbug && r.bedbugStage > 0) {
-      bedbugActive++; bf.bedbugActive++; floorBedbugs[r.floor].push(c);
-      if (r.bedbugStage === 1) bedbugNeedDose++;
-      else bedbugFollowUp++;
-      if (r.bedbugDueAt && now >= r.bedbugDueAt) bedbugDueNow++;
-      adjacentRooms(c).forEach(adj => { if (!state.rooms[adj].bedbug) adjacentRisk.add(adj); });
-    }
-  });
-  adjacentRisk.forEach(c => { byFloor[state.rooms[c].floor].adjCount++; });
 
-  // المقفلة تُحسب في التغطية (÷102) ولا تدخل في نسبة السلامة
-  const safetyDenom = Array.from(VALID_CODES).filter(c => isVisited(state.rooms[c]) && !state.rooms[c].locked).length;
-  const safeCount = Array.from(VALID_CODES).filter(c => isVisited(state.rooms[c]) && !state.rooms[c].locked && !hasActiveIssue(state.rooms[c])).length;
-  const coveragePct = Math.round((visited / TOTAL_ROOMS) * 1000) / 10;
-  const safetyPct = safetyDenom > 0 ? Math.round((safeCount / safetyDenom) * 1000) / 10 : null;
+def mark_heater_in_basket(item_id: str):
+    """اعتماد وضع السخان في سبت المُسلّم بلمسة واحدة (سواء من الطالب أو المشرف)"""
+    with db["lock"]:
+        for f in db["followups"]:
+            if f["id"] == item_id:
+                f["state"] = "📥 في سبت المُسلّم ✅"
+                f["checked_at"] = now_str()
+                save_db()
+                break
 
-  // بؤر باريتو + قانون الأعداد الصغيرة (n < 5)
-  const hotspots = [];
-  FLOORS.forEach(f => {
-    if (floorBedbugs[f.code].length >= 2) hotspots.push({ label: "بق", floor: f.name, rooms: floorBedbugs[f.code], small: floorBedbugs[f.code].length < 5, sev: 9 });
-    if (floorHeaters[f.code].length >= 2) hotspots.push({ label: "سخانات", floor: f.name, rooms: floorHeaters[f.code], small: floorHeaters[f.code].length < 5, sev: 8 });
-    if (floorSprays[f.code].length >= 2) hotspots.push({ label: "مبيدات", floor: f.name, rooms: floorSprays[f.code], small: floorSprays[f.code].length < 5, sev: 6 });
-  });
-  hotspots.sort((a, b) => (b.sev * b.rooms.length) - (a.sev * a.rooms.length));
 
-  // الانحدار نحو المتوسط (مقارنة آخر 4 جولات)
-  const totalIssues = heaterActive + sprayNeed + bedbugActive;
-  const hist = state.roundHistory || [];
-  let regAlert = "";
-  if (hist.length >= 2) {
-    const prevAvg = hist.slice(-4).reduce((s, h) => s + (h.issues || 0), 0) / Math.min(4, hist.length);
-    if (prevAvg >= 1 && totalIssues >= prevAvg * 2.2) {
-      regAlert = `قفزة شاذة (${totalIssues} حالة مقابل متوسط ${prevAvg.toFixed(1)} لآخر ${Math.min(4, hist.length)} جولات) — تحقق قبل التعميم.`;
-    }
-  }
+# ==============================================================================
+# وضع «سَبَت المُسَلَّم» الذاتي (?basket=1) — للطالب بدون أخذ ID وبدون تعب المشرف
+# ==============================================================================
+if is_basket_kiosk:
+    waiting_list = [f for f in db["followups"] if f["state"] == "🍳 يطبخ — ينزّله في السبت"]
+    st.markdown(
+        f"""
+        <div class="room-hero">
+            <div class="room-hero-big">📥 سَبَت المُسَلَّم — {LOCATION_TAG}</div>
+            <div class="room-hero-sub">ضع السخان داخل السبت ثم المس رقم غرفتك بالأسفل</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    if st.session_state.get("kiosk_done_msg"):
+        st.markdown(
+            f'<div class="done-banner">{st.session_state.pop("kiosk_done_msg")}</div>',
+            unsafe_allow_html=True,
+        )
 
-  // قياس السرعة الحي مقارنة بتقدير الورقة
-  const samp = state.timing.samplesSec;
-  const avgSec = samp.length ? samp.reduce((a, b) => a + b, 0) / samp.length : null;
-  const estFullMin = avgSec ? (avgSec * TOTAL_ROOMS) / 60 : null;
-  const paperFullMin = (state.paperSecPerRoom * TOTAL_ROOMS) / 60;
-  const savedPct = avgSec ? Math.round(((state.paperSecPerRoom - avgSec) / state.paperSecPerRoom) * 100) : null;
+    if not waiting_list:
+        st.markdown(
+            '<div class="task-card" style="text-align:center;">لا توجد سخانات مطلوبة للتسليم حالياً ✅</div>',
+            unsafe_allow_html=True,
+        )
+    else:
+        for item in waiting_list:
+            if st.button(
+                f"📥 {item['loc']} — حطيت السخان في السبت ✅",
+                key=f"kiosk_drop_{item['id']}",
+                use_container_width=True,
+            ):
+                mark_heater_in_basket(item["id"])
+                st.session_state["kiosk_done_msg"] = f"✅ تم تسجيل تسليم سخان {item['loc']} بنجاح — شكراً لتعاونك!"
+                st.rerun()
+    st.stop()
 
-  return {
-    visited, locked, heaterActive, basketDone, sprayNeed, sprayDone,
-    bedbugActive, bedbugNeedDose, bedbugFollowUp, bedbugDueNow,
-    adjacentRisk, byFloor, floorHeaters, floorSprays, floorBedbugs,
-    safetyDenom, safeCount, coveragePct, safetyPct,
-    hotspots, totalIssues, regAlert, avgSec, estFullMin, paperFullMin, savedPct
-  };
-}
 
-// -----------------------------------------------------------------------------
-// 3. تنفيذ الإجراء السريع على الغرفة (ختم بضغطة واحدة أو تعديل مباشر)
-// -----------------------------------------------------------------------------
-function applyAction(code, act) {
-  const r = state.rooms[code], ch = state.chronic[code];
-  if (!r || !ch) return;
-  const now = Date.now();
+# ==============================================================================
+# 4. دوال التجميع والرسائل والخريطة
+# ==============================================================================
+def compress_room_ranges(codes: list[str]) -> str:
+    nums = sorted({int(c) for c in codes if str(c).isdigit()})
+    others = list(dict.fromkeys([str(c) for c in codes if not str(c).isdigit()]))
+    parts = []
 
-  // درع العدالة (Poka-Yoke): يمنع مخالفة سخان على غرفة فيها بق/مبيد نشط لم يُعالج
-  if (act === "heater" && !r.heater && state.justiceShield && ((r.bedbug && r.bedbugStage > 0) || (r.spray && !r.sprayDone))) {
-    buzz(25);
-    notify(`🛡️ غرفة ${code} بها بلاغ مبيد/بق مفتوح — درع العدالة منع تسجيل السخان`, "warn");
-    return;
-  }
-  // منع إخفاء مشكلة مفتوحة بختم "سليمة" بالخطأ أثناء المشي السريع
-  if (act === "ok" && !r.okClear && hasActiveIssue(r)) {
-    buzz(20);
-    notify(`⚠️ غرفة ${code} فيها حالة مفتوحة (سخان/مبيد/بق) — افتح تفاصيلها أولاً`, "warn");
-    return;
-  }
+    i = 0
+    while i < len(nums):
+        start = nums[i]
+        end = start
+        while i + 1 < len(nums) and nums[i + 1] == end + 1:
+            end = nums[i + 1]
+            i += 1
+        span = end - start + 1
+        if span >= 3:
+            parts.append(f"{start} إلى {end}")
+        elif span == 2:
+            parts.append(f"{start}، {end}")
+        else:
+            parts.append(str(start))
+        i += 1
 
-  pushUndo(`${code} (${act})`);
-  recordTapTime();
-  buzz(10);
-  holdVisible.add(code);
-  r.visited = true;
-  r.checkedAt = now;
+    parts.extend(others)
+    return "، ".join(parts) if parts else ""
 
-  if (act === "ok") {
-    r.okClear = !r.okClear; r.locked = false;
-    if (r.okClear) { ch.clearCount++; notify(`✅ ${code} سليمة`, "ok", true); }
-    else notify(`أُلغيت علامة السليم ${code}`, "ok", true);
-  } else if (act === "locked") {
-    r.locked = !r.locked;
-    if (r.locked) { r.okClear = false; notify(`🔒 ${code} مقفلة`, "ok", true); }
-    else notify(`أُلغي القفل ${code}`, "ok", true);
-  } else if (act === "heater") {
-    r.heater = !r.heater; r.locked = false;
-    if (r.heater) { r.okClear = false; r.basket = false; ch.heaterCount++; notify(`🔥 سخان في ${code} (×${ch.heaterCount})`, "warn", true); }
-    else notify(`أُزيل السخان ${code}`, "ok", true);
-  } else if (act === "basket") {
-    r.basket = !r.basket;
-    if (r.basket) { r.heater = true; r.okClear = false; r.locked = false; ch.basketCount++; notify(`📥 ${code} سلّم السخان بالسبت`, "ok", true); }
-    else notify(`أُلغي السبت ${code}`, "ok", true);
-  } else if (act === "spray") {
-    if (!r.spray) { r.spray = true; r.sprayDone = false; r.okClear = false; ch.sprayCount++; notify(`💨 ${code} مبيد عام (×${ch.sprayCount})`, "ok", true); }
-    else if (!r.sprayDone) { r.sprayDone = true; notify(`💧 تم رش ${code}`, "ok", true); }
-    else { r.spray = false; r.sprayDone = false; notify(`أُغلق مبيد ${code}`, "ok", true); }
-  } else if (act === "bedbug") {
-    if (!r.bedbug) {
-      r.bedbug = true; r.bedbugStage = 1; r.okClear = false; r.bedbugDueAt = null;
-      ch.bedbugCount++;
-      ch.bedbugHistory = (ch.bedbugHistory || []).filter(ts => (now - ts) <= 60 * 86400000);
-      ch.bedbugHistory.push(now);
-      notify(`🪲 بق في ${code} — افحص: ${adjacentRooms(code).join("، ")}`, "warn", true);
-    } else if (r.bedbugStage === 1) {
-      r.bedbugStage = 2; r.bedbugDueAt = now + 14 * 86400000;
-      notify(`💊 ${code}: جرعة 1 (إعادة بعد 14ي)`, "ok", true);
-    } else if (r.bedbugStage === 2) {
-      r.bedbugStage = 3; r.bedbugDueAt = null;
-      notify(`🔁 ${code}: مرحلة إعادة/تأكيد`, "warn", true);
-    } else {
-      r.bedbug = false; r.bedbugStage = 0; r.bedbugDueAt = null;
-      notify(`✅ أُغلق بق ${code} (العدّاد محفوظ ×${ch.bedbugCount})`, "ok", true);
-    }
-  }
 
-  state.lastVisited = code;
-  save();
-  render();
-}
+def format_category_by_floor(items: list[dict]) -> str:
+    if not items:
+        return ""
+    by_flr = {f_code: [] for f_code in FLOORS}
+    others = []
 
-function tapRoom(code) {
-  if (!VALID_CODES.has(code)) return;
-  state.selRoom = code;
-  if (state.stampMode === "inspect") {
-    buzz(6);
-    render();
-  } else {
-    applyAction(code, state.stampMode);
-  }
-}
+    for it in items:
+        rc = str(it.get("room_code", ""))
+        cnt = it.get("count", 1)
+        label = f"{rc} (مرّة {cnt})" if cnt > 1 else rc
+        if len(rc) >= 3 and rc[0] in FLOORS and rc.isdigit():
+            by_flr[rc[0]].append((rc, cnt, label))
+        else:
+            others.append(f"{it['loc']} (مرّة {cnt})" if cnt > 1 else it["loc"])
 
-function jumpNearest() {
-  const fl = FLOOR_BY_CODE[state.selRoom] || FLOORS.find(f => f.code === state.floor);
-  const anchor = Number(state.lastVisited || state.selRoom || fl.start);
-  const cands = [];
-  for (let i = 0; i < fl.count; i++) {
-    const c = String(fl.start + i);
-    if (!isVisited(state.rooms[c])) cands.push(c);
-  }
-  if (!cands.length) { notify(`🎉 أتممت جميع غرف ${fl.name}!`); return; }
-  cands.sort((a, b) => Math.abs(Number(a) - anchor) - Math.abs(Number(b) - anchor));
-  state.selRoom = cands[0];
-  holdVisible.add(cands[0]);
-  buzz(8); render();
-}
+    lines = []
+    for f_code, f_info in FLOORS.items():
+        entries = by_flr[f_code]
+        if not entries:
+            continue
+        single_codes = [rc for rc, cnt, _ in entries if cnt == 1]
+        multi_labels = [lbl for _, cnt, lbl in entries if cnt > 1]
+        segs = []
+        if single_codes:
+            segs.append(compress_room_ranges(single_codes))
+        if multi_labels:
+            segs.append(" | ".join(multi_labels))
+        lines.append(f"  • {f_info['name']}: {' | '.join(segs)}")
 
-// -----------------------------------------------------------------------------
-// 4. تقارير واتساب الجاهزة (مع بديل نسخ يعمل داخل Streamlit iframe على Safari!)
-// -----------------------------------------------------------------------------
-function buildReport(mode) {
-  const st = computeStats();
-  const fl = FLOORS.find(f => f.code === state.floor);
+    for o in dict.fromkeys(others):
+        lines.append(f"  • {o}")
+    return "\n".join(lines)
 
-  if (mode === "pest") {
-    const bb = [], sp = [];
-    VALID_CODES.forEach(c => {
-      const r = state.rooms[c], ch = state.chronic[c], fm = FLOOR_BY_CODE[c];
-      if (r.bedbug && r.bedbugStage > 0) {
-        const tag = ch.bedbugCount >= 2 ? `[بار بار ×${ch.bedbugCount}] ` : "";
-        const due = r.bedbugDueAt ? ` | إعادة: ${new Date(r.bedbugDueAt).toLocaleDateString("ar-SA")}` : "";
-        bb.push({ cnt: ch.bedbugCount, line: `• ${tag}🪲 غرفة ${c} (${fm.urdu}): ${BB_STAGE_AR[r.bedbugStage]} (${BB_URDU[r.bedbugStage]})${due} — ✅ نعم | ❌ لا` });
-      }
-      if (r.spray && !r.sprayDone) {
-        const tag = ch.sprayCount >= 2 ? `[بار بار ×${ch.sprayCount}] ` : "";
-        sp.push({ cnt: ch.sprayCount, line: `• ${tag}💨 غرفة ${c} (${fm.urdu}): مبيد عام (سپرے / دوائی) — ✅ نعم | ❌ لا` });
-      }
-    });
-    bb.sort((a, b) => b.cnt - a.cnt);
-    sp.sort((a, b) => b.cnt - a.cnt);
-    const lines = [
-      "السلام عليكم 🌹",
-      `🏢 سكن جامعة 3 | یونیورسٹی ہاسٹل 3 — الجولة ${state.roundNum}`,
-      `📊 غرف دواء البق: ${bb.length} | غرف المبيد العام: ${sp.length}`,
-      "────────────────────"
-    ];
-    if (bb.length) { lines.push("🪲 *دواء البق (کھٹمل کی دوا — أولوية عالية):*"); bb.forEach(x => lines.push(x.line)); }
-    if (sp.length) { lines.push("", "💨 *رش المبيد العام (کیڑے مار سپرے):*"); sp.forEach(x => lines.push(x.line)); }
-    if (st.adjacentRisk.size) lines.push("", `🛡️ فحص وقائي للمجاور للبق (${st.adjacentRisk.size} غرفة): ${Array.from(st.adjacentRisk).sort().join("، ")}`);
-    if (!bb.length && !sp.length) lines.push("✅ لا توجد غرف تحتاج مبيد أو دواء بق حالياً.");
-    return lines.join("\n");
-  }
 
-  if (mode === "heaters") {
-    const lines = [
-      `🔥 السخانات والسبت — سكن جامعة 3 (الجولة ${state.roundNum})`,
-      `• غير مسلّم: ${st.heaterActive} | تأكد بالسبت: ${st.basketDone}`,
-      "────────────────────"
-    ];
-    let any = false;
-    FLOORS.forEach(f => {
-      const hs = st.floorHeaters[f.code];
-      if (hs.length) {
-        any = true;
-        lines.push(`• ${f.name} (${hs.length}): ${hs.map(c => state.chronic[c].heaterCount >= 2 ? `${c}×${state.chronic[c].heaterCount}` : c).join("، ")}`);
-      }
-    });
-    if (!any) lines.push("✅ لا سخانات غير مسلّمة في هذه الجولة.");
-    return lines.join("\n");
-  }
+def get_recorded_room_codes() -> set[str]:
+    recorded = {str(f.get("room_code", "")) for f in db["followups"] if f.get("room_code")}
+    recorded.update({str(r.get("room_code", "")) for r in db["repairs"] if r.get("room_code")})
+    return recorded
 
-  if (mode === "floor") {
-    const list = [];
-    for (let i = 0; i < fl.count; i++) {
-      const c = String(fl.start + i), r = state.rooms[c], parts = [];
-      if (r.heater && !r.basket) parts.push("🔥 سخان");
-      if (r.bedbug && r.bedbugStage > 0) parts.push(`🪲 بق (${BB_STAGE_AR[r.bedbugStage]})`);
-      if (r.spray && !r.sprayDone) parts.push("💨 مبيد عام");
-      if (parts.length) list.push(`• غرفة ${c}: ${parts.join(" + ")}`);
-    }
-    return [`📋 ${fl.name} فقط (مصفّاة):`, ...(list.length ? list : ["✅ لا ملاحظات مفتوحة في هذا الدور."])].join("\n");
-  }
 
-  const lines = [
-    `📊 ملخص الجولة ${state.roundNum} — سكن جامعة 3`,
-    `• التغطية الفعلية: ${st.visited}/${TOTAL_ROOMS} (${st.coveragePct}%) | مقفلة: ${st.locked}`,
-    `• السلامة (المفحوصة غير المقفلة): ${st.safetyPct === null ? "لم يكتمل" : st.safetyPct + "%"} (${st.safeCount}/${st.safetyDenom})`,
-    `• السخانات: غير مسلّم ${st.heaterActive} | بالسبت ${st.basketDone}`,
-    `• المبيدات: عام يحتاج رش ${st.sprayNeed} (تم ${st.sprayDone})`,
-    `• دواء البق: ${st.bedbugActive} غرفة (جرعة: ${st.bedbugNeedDose} | متابعة: ${st.bedbugFollowUp} | مستحق الآن: ${st.bedbugDueNow})`,
-    `• مجاورة للبق (وقائي): ${st.adjacentRisk.size}`,
-    st.hotspots.length ? `• بؤر باريتو: ${st.hotspots.map(h => `${h.floor} (${h.label}: n=${h.rooms.length}${h.small ? " عينة صغيرة" : ""})`).join(" • ")}` : `• بؤر باريتو: لا يوجد`,
-    st.avgSec ? `• سرعة الفحص الحي: ${st.avgSec.toFixed(1)} ث/غرفة` : `• سرعة الفحص: تُقاس بعد نقرتين`,
-    `• الأدوار (مُزار | سخان | مبيد | بق):`
-  ];
-  FLOORS.forEach(f => {
-    const b = st.byFloor[f.code];
-    lines.push(`  - ${f.short}: ${b.visited}/${f.count} | ${b.heaterActive} | ${b.sprayNeed} | ${b.bedbugActive}`);
-  });
-  return lines.join("\n");
-}
+def get_first_skipped_behind(flr_code: str, cur_room: str) -> str:
+    digits = "".join(filter(str.isdigit, str(cur_room)))
+    if len(digits) < 3 or not digits.startswith(flr_code):
+        return ""
+    cur_num = int(digits)
+    start_num = int(flr_code) * 100 + 1
+    max_num = int(flr_code) * 100 + FLOORS[flr_code]["count"]
+    upper = min(cur_num, max_num + 1)
 
-function fallbackCopy(txt) {
-  try {
-    const ta = document.createElement("textarea");
-    ta.value = txt; ta.setAttribute("readonly", "");
-    ta.style.position = "fixed"; ta.style.opacity = "0";
-    document.body.appendChild(ta); ta.select();
-    const ok = document.execCommand("copy");
-    ta.remove();
-    return ok;
-  } catch (e) { return false; }
-}
+    recorded = get_recorded_room_codes()
+    for r_n in range(start_num, upper):
+        r_str = str(r_n)
+        if r_str not in recorded:
+            return r_str
+    return ""
 
-function archiveAndCopy(reRender = true) {
-  const txt = buildReport(state.waMode);
-  const done = (ok) => {
-    state.sentArchive.unshift({ at: Date.now(), mode: state.waMode, text: txt });
-    if (state.sentArchive.length > 40) state.sentArchive.pop();
-    save();
-    notify(ok ? "📋 نُسخ التقرير وأُرشِف" : "أُرشِف — اضغط مطولاً على النص للنسخ", ok ? "ok" : "warn");
-    if (reRender) setTimeout(render, 120);
-  };
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(txt).then(() => done(true)).catch(() => done(fallbackCopy(txt)));
-  } else {
-    done(fallbackCopy(txt));
-  }
-}
 
-// -----------------------------------------------------------------------------
-// 5. التصدير / الاستيراد المحلي JSON + بوابة التأكيد للقرارات النهائية فقط
-// -----------------------------------------------------------------------------
-function openGate(title, checks, cb) {
-  modalState = { title, checks, ok: checks.map(() => false), cb };
-  renderModal();
-}
-function renderModal() {
-  const root = document.getElementById("modal-root");
-  if (!modalState) { root.innerHTML = ""; return; }
-  const ready = modalState.ok.every(Boolean);
-  root.innerHTML = `<div class="overlay" onclick="if(event.target===this) closeModal()">
-    <div class="modal">
-      <div class="title" style="color:var(--heater)">${esc(modalState.title)}</div>
-      ${modalState.checks.map((tx, i) => `<button class="check-row ${modalState.ok[i] ? "ok" : ""}" onclick="toggleGate(${i})"><span>${modalState.ok[i] ? "☑️" : "⬜"}</span><span style="font-size:12px">${esc(tx)}</span></button>`).join("")}
-      <div class="grid-2">
-        <button class="${ready ? "btn-ok" : ""}" ${ready ? "" : "disabled"} onclick="confirmGate()">تنفيذ</button>
-        <button class="btn-urg" onclick="closeModal()">إلغاء</button>
-      </div>
-    </div></div>`;
-}
+def build_operator_whatsapp(undelivered_pests: list[dict], open_repairs: list[dict]) -> str:
+    sup_label = SUPERVISOR_NAME.strip() or "فارس العصيمي"
+    lines = [
+        "السلام عليكم ورحمة الله وبركاته 🌹",
+        f"🏢 *{LOCATION_TAG}* | *{LOCATION_URDU}*",
+        f"المشرف: *{sup_label}* | سپروائزر: *{sup_label}*",
+    ]
 
-function confirmNewRound() {
-  const st = computeStats();
-  openGate(`بدء الجولة ${state.roundNum + 1}`, [
-    `التغطية الحالية: ${st.visited}/${TOTAL_ROOMS} (${st.coveragePct}%)`,
-    `تُصفَّر حالات الجولة فقط (سليمة / مقفلة / سخان / سبت / مبيد مكتمل).`,
-    `تبقى حالات البق المفتوحة (${st.bedbugActive}) والمبيدات غير المرشوشة (${st.sprayNeed}) وكل عدّادات التكرار محفوظة.`
-  ], () => {
-    state.roundHistory.unshift({
-      round: state.roundNum, endedAt: Date.now(), visited: st.visited,
-      heaters: st.heaterActive, baskets: st.basketDone, sprays: st.sprayNeed,
-      bedbugs: st.bedbugActive, issues: st.totalIssues, avgSec: st.avgSec
-    });
-    if (state.roundHistory.length > 40) state.roundHistory.pop();
-    state.roundNum++;
-    state.roundStartedAt = Date.now();
-    state.timing = { samplesSec: [], lastTapAt: null };
-    holdVisible.clear();
-    VALID_CODES.forEach(c => {
-      const r = state.rooms[c];
-      r.visited = false; r.okClear = false; r.locked = false; r.heater = false; r.basket = false;
-      if (r.sprayDone) { r.spray = false; r.sprayDone = false; }
-      r.checkedAt = null;
-    });
-    undoStack = [];
-    save(); notify(`🔁 بدأت الجولة ${state.roundNum}`); render();
-  });
-}
+    if undelivered_pests:
+        lines.append(f"\n*🪲 أعطِ دواء حشرات ({len(undelivered_pests)}) — (کیڑے مار دوا دینی ہے):*")
+        for p in undelivered_pests:
+            rc = str(p.get("room_code", ""))
+            if len(rc) >= 3 and rc[0] in FLOORS and rc.isdigit():
+                flr = FLOORS[rc[0]]
+                lines.append(f"• غرفة *{rc}* ({flr['name']} / {flr['urdu']}) — ✅ نعم | ❌ لا")
+            else:
+                lines.append(f"• {p['loc']} — ✅ نعم | ❌ لا")
 
-function exportJson() {
-  const txt = JSON.stringify(state, null, 2);
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([txt], { type: "application/json" }));
-  a.download = `sakan-u3-v19-round-${state.roundNum}.json`;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
-  notify("⬇️ حُفظ ملف النسخة الاحتياطية JSON");
-}
+    if open_repairs:
+        lines.append(f"\n*🛠️ صيانة مطلوبة ({len(open_repairs)}) — (مرمت کا کام):*")
+        for r in open_repairs:
+            rc = str(r.get("room_code", ""))
+            urdu_act = MAINT_URDU.get(r["item"], r["item"])
+            if len(rc) >= 3 and rc[0] in FLOORS and rc.isdigit():
+                flr = FLOORS[rc[0]]
+                lines.append(f"• غرفة *{rc}* ({flr['urdu']}) : *{r['item']}* ({urdu_act}) — ✅ نعم | ❌ لا")
+            else:
+                lines.append(f"• {r['loc']} : *{r['item']}* ({urdu_act}) — ✅ نعم | ❌ لا")
 
-document.getElementById("json-in").addEventListener("change", (ev) => {
-  const file = ev.target.files?.[0]; if (!file) return;
-  const rd = new FileReader();
-  rd.onload = () => {
-    try {
-      const parsed = safeParse(String(rd.result));
-      openGate("استيراد نسخة JSON", [
-        `سيستبدل الملف (${file.name}) البيانات المحفوظة حالياً على هذا الجهاز.`,
-        "يتم التحقق من الحقول وترحيلها بأمان (normalizeState)."
-      ], () => {
-        state = normalizeState(parsed); holdVisible.clear(); undoStack = [];
-        save(); notify("✅ تم الاستيراد"); render();
-      });
-    } catch (e) { notify("⛔ ملف غير صالح", "err"); }
-  };
-  rd.readAsText(file);
-  ev.target.value = "";
-});
+    lines.append("\n📲 *رد برقم الغرفة + ✅ عند الانتهاء | کمرہ نمبر + ✅ لکھ کر ریپلائی کریں*")
+    return "\n".join(lines)
 
-// -----------------------------------------------------------------------------
-// 6. الشاشات الثلاث: الجولة • الأرقام • واتساب
-// -----------------------------------------------------------------------------
-function renderRound() {
-  const st = computeStats();
-  const fl = FLOORS.find(f => f.code === state.floor) || FLOORS[0];
-  const flRooms = Array.from({ length: fl.count }, (_, i) => state.rooms[String(fl.start + i)]);
-  const visRooms = state.hideHours > 0
-    ? flRooms.filter(r => holdVisible.has(r.code) || !isDoneWithin(r, state.hideHours))
-    : flRooms;
-  const hiddenCnt = flRooms.length - visRooms.length;
-  const readyToHide = state.hideHours > 0
-    ? flRooms.filter(r => holdVisible.has(r.code) && isDoneWithin(r, state.hideHours)).length
-    : 0;
 
-  const flH = st.floorHeaters[fl.code], flS = st.floorSprays[fl.code], flB = st.floorBedbugs[fl.code];
-  const ar = state.rooms[state.selRoom] || flRooms[0];
-  const ch = state.chronic[ar.code];
-  const isAdj = st.adjacentRisk.has(ar.code);
-  const doneFl = flRooms.filter(isVisited).length;
+def build_supervisor_whatsapp(
+    all_followups: list[dict],
+    open_reps: list[dict],
+    fixed_reps: list[dict],
+    sup_label: str,
+) -> str:
+    resolved_states = [
+        "تم ✅",
+        "📥 في سبت المُسلّم ✅",
+        "غرفة نظيفة (تخطي) 🌟",
+    ]
+    active_f = [f for f in all_followups if f["state"] not in resolved_states]
 
-  const stamps = [
-    ["inspect", "👆", "تفاصيل"],
-    ["ok", "✓", "سليمة"],
-    ["locked", "🔒", "مقفلة"],
-    ["heater", "🔥", "سخان"],
-    ["basket", "📥", "بالسبت"],
-    ["spray", "💨", "مبيد"],
-    ["bedbug", "🪲", "بق"]
-  ];
+    cooking_waiting = [f for f in active_f if f["state"] == "🍳 يطبخ — ينزّله في السبت"]
+    heater_recs = [f for f in active_f if f["cat"] == "سحب سخان"]
+    clean_recs = [f for f in active_f if f["cat"] == "إنذار نظافة"]
+    both_recs = [f for f in active_f if f["cat"] == "سخان ونظافة"]
+    pest_recs = [f for f in active_f if f["cat"] == "مبيد"]
 
-  return `
-  <section class="card" style="display:flex;flex-direction:column;gap:7px">
-    <div class="row between">
-      <div class="row">
-        <span class="title">⚡ سكن جامعة 3</span>
-        <span class="pill p-spray">جولة ${state.roundNum}</span>
-        ${st.avgSec ? `<span class="pill p-ok">${st.avgSec.toFixed(1)} ث/غرفة</span>` : ""}
-      </div>
-      <div class="row" style="gap:4px">
-        <button class="btn-ghost" onclick="toggleTheme()" title="ليلي / نهاري">${state.theme === "dark" ? "☀️" : "🌙"}</button>
-        <button class="btn-ghost" onclick="doUndo()" ${undoStack.length ? "" : "disabled"} title="تراجع">↩️ ${undoStack.length || ""}</button>
-        <button class="btn-ghost" style="border-color:var(--spray);color:var(--spray)" onclick="confirmNewRound()">🔁 جولة جديدة</button>
-      </div>
+    done_clean_recs = [f for f in all_followups if f["state"] == "تم ✅"]
+    in_basket_recs = [f for f in all_followups if f["state"] == "📥 في سبت المُسلّم ✅"]
+    star_recs = [f for f in all_followups if f["cat"] == "نظيفة"]
+
+    total_checked_rooms = len(set(f["loc"] for f in all_followups))
+    compliant_rooms = len(set(f["loc"] for f in all_followups if f["state"] in resolved_states))
+    clean_pct = round((compliant_rooms / total_checked_rooms) * 100) if total_checked_rooms else 0
+
+    lines = [
+        "السلام عليكم ورحمة الله وبركاته 🌹",
+        f"🏢 *{LOCATION_TAG}* — المشرف: *{sup_label}*",
+        f"📅 {now_str()}",
+        f"📊 *الخلاصة:* فحصنا *{total_checked_rooms}* من {TOTAL_ROOMS} غرفة | الالتزام: *{clean_pct}%* | قيد المتابعة: *{len(active_f)}*",
+    ]
+
+    if cooking_waiting:
+        cook_txt = compress_room_ranges([str(x.get("room_code", x["loc"])) for x in cooking_waiting])
+        lines.append(f"\n🍳 *يطبخ وقت الجولة (بانتظار وضعه في سبت المُسلّم — {len(cooking_waiting)}):*\n  • {cook_txt}")
+
+    if heater_recs:
+        lines.append(f"\n🔌 *سحب سخان — للمراجعة ({len(heater_recs)}):*\n{format_category_by_floor(heater_recs)}")
+
+    if clean_recs:
+        lines.append(f"\n🗑️ *إنذار نظافة — للمراجعة ({len(clean_recs)}):*\n{format_category_by_floor(clean_recs)}")
+
+    if both_recs:
+        lines.append(f"\n⚠️ *سخان ونظافة — للمراجعة ({len(both_recs)}):*\n{format_category_by_floor(both_recs)}")
+
+    if pest_recs:
+        wait_p = [p for p in pest_recs if "بانتظار" in p["state"] or "لم يُسلّم" in p["state"]]
+        act_p = [p for p in pest_recs if p["state"] == "بانتظار التشيك"]
+        lines.append(f"\n🪲 *طلبات دواء حشرات ({len(pest_recs)}):*")
+        if wait_p:
+            lines.append(f"  • عند المشغل لم يُسلّم ({len(wait_p)}): {compress_room_ranges([str(x.get('room_code', x['loc'])) for x in wait_p])}")
+        if act_p:
+            lines.append(f"  • وصل ونراجع بعد 3 أيام ({len(act_p)}): {compress_room_ranges([str(x.get('room_code', x['loc'])) for x in act_p])}")
+
+    if open_reps:
+        maint_txt = "، ".join([f"{r.get('room_code', r['loc'])} ({r['item']})" for r in open_reps])
+        lines.append(f"\n🛠️ *صيانة مفتوحة ({len(open_reps)}):*\n  • {maint_txt}")
+
+    if in_basket_recs:
+        basket_txt = compress_room_ranges([str(x.get("room_code", x["loc"])) for x in in_basket_recs])
+        lines.append(f"\n📥 *تم تسليم السخان في سبت المُسلّم ({len(in_basket_recs)}):*\n  • {basket_txt}")
+
+    if done_clean_recs:
+        done_txt = compress_room_ranges([str(x.get("room_code", x["loc"])) for x in done_clean_recs])
+        lines.append(f"\n✅ *غرف ضبطت وصارت نظيفة — تم التشيك ({len(done_clean_recs)}):*\n  • {done_txt}")
+
+    if star_recs:
+        clean_flr_lines = []
+        for f_code, f_info in FLOORS.items():
+            c_codes = sorted({
+                str(x["room_code"])
+                for x in star_recs
+                if str(x.get("room_code", "")).startswith(f_code)
+            })
+            if not c_codes:
+                continue
+            if len(c_codes) >= f_info["count"]:
+                clean_flr_lines.append(f"  • {f_info['name']}: كاملة ({f_info['count']}/{f_info['count']}) 🌟")
+            else:
+                clean_flr_lines.append(f"  • {f_info['name']}: {compress_room_ranges(c_codes)}")
+        if clean_flr_lines:
+            lines.append(f"\n🌟 *الغرف النظيفة في الجولة ({len(set(x['loc'] for x in star_recs))}):*")
+            lines.extend(clean_flr_lines)
+
+    if fixed_reps:
+        fx_txt = "، ".join([f"{r.get('room_code', r['loc'])} ({r['item']})" for r in fixed_reps])
+        lines.append(f"\n✔️ *صيانة تصلّحت ({len(fixed_reps)}):* {fx_txt}")
+
+    lines.append(f"\nمع التحية والتقدير، *{sup_label}*")
+    return "\n".join(lines)
+
+
+def get_room_status_summary(room_num: str) -> tuple[str, bool]:
+    loc = format_room(room_num)
+    statuses = []
+    has_active = False
+
+    for f in reversed(db["followups"]):
+        if f["loc"] == loc:
+            has_active = True
+            if f["state"] == "تم ✅":
+                statuses.append("☑️ ضبطت (تم)")
+            elif f["state"] == "📥 في سبت المُسلّم ✅":
+                statuses.append("📥 في سبت المُسلّم ✅")
+            elif f["state"] == "🍳 يطبخ — ينزّله في السبت":
+                statuses.append("🍳 يطبخ (ينزّله في السبت)")
+            elif f["cat"] == "نظيفة":
+                statuses.append("🌟 نظيفة")
+            elif f["cat"] == "مبيد":
+                statuses.append("🪲 دواء")
+            else:
+                rep_s = f" (مرّة {f['count']})" if f.get("count", 1) > 1 else ""
+                statuses.append(f"🟠 {f['detail']}{rep_s}")
+            break
+
+    for r in db["repairs"]:
+        if r["loc"] == loc and r["status"] == "مفتوح":
+            has_active = True
+            statuses.append(f"🛠️ {r['item']}")
+
+    if statuses:
+        return " | ".join(statuses), True
+    return "⚪ جاهزة", False
+
+
+def get_room_label(room_num: str) -> str:
+    loc = format_room(room_num)
+    for f in reversed(db["followups"]):
+        if f["loc"] == loc:
+            if f["state"] in ["تم ✅", "📥 في سبت المُسلّم ✅"]:
+                return f"☑️ {room_num}"
+            if f["state"] == "🍳 يطبخ — ينزّله في السبت":
+                return f"🍳 {room_num}"
+            if f.get("not_done") or f.get("count", 1) >= 2:
+                return f"❗ {room_num}"
+            if f["cat"] == "نظيفة":
+                return f"🟢 {room_num}"
+            if f["cat"] == "مبيد":
+                return f"🟣 {room_num}"
+            return f"🟠 {room_num}"
+    for r in reversed(db["repairs"]):
+        if r["loc"] == loc and r["status"] == "مفتوح":
+            return f"🔵 {room_num}"
+    return room_num
+
+
+def advance_to_next_room(current_room: str):
+    digits = "".join(filter(str.isdigit, str(current_room)))
+    if len(digits) >= 3 and digits[0] in FLOORS:
+        f_code = digits[0]
+        r_idx = int(digits[1:])
+        max_r = FLOORS[f_code]["count"]
+        if r_idx < max_r:
+            st.session_state["sel_room"] = str(int(f_code) * 100 + r_idx + 1)
+            st.session_state["floor_done_msg"] = ""
+        else:
+            st.session_state["floor_done_msg"] = (
+                f"🎉 بطل! خلّصت {FLOORS[f_code]['name']} بالكامل ({max_r}/{max_r})"
+            )
+
+
+def set_tab(tab_name: str):
+    st.session_state["active_tab"] = tab_name
+
+
+def select_floor(f_code: str):
+    st.session_state["sel_floor"] = f_code
+    st.session_state["sel_room"] = f"{f_code}01"
+    st.session_state["floor_done_msg"] = ""
+
+
+def select_room(room_num: str):
+    st.session_state["sel_room"] = room_num
+    digits = "".join(filter(str.isdigit, str(room_num)))
+    if len(digits) >= 3 and digits[0] in FLOORS:
+        st.session_state["sel_floor"] = digits[0]
+    st.session_state["floor_done_msg"] = ""
+
+
+def push_undo(action_obj: dict):
+    stack = st.session_state.setdefault("undo_stack", [])
+    stack.append(action_obj)
+    if len(stack) > 30:
+        stack.pop(0)
+
+
+# ==============================================================================
+# 5. دوال التسجيل والمسح والتراجع المتعدد
+# ==============================================================================
+def record_daily(cat: str, label: str):
+    raw_room = st.session_state.get("sel_room", "").strip()
+    if not raw_room:
+        return
+
+    loc = format_room(raw_room)
+    ts = now_str()
+    now_ep = time.time()
+    is_star = cat == "نظيفة"
+    is_pest = cat == "مبيد"
+    is_drop = cat == "تنزيل سخان"
+
+    with db["lock"]:
+        existing_idx = None
+        for idx, f in enumerate(db["followups"]):
+            if f["loc"] == loc and f["state"] in [
+                "بانتظار التشيك",
+                "🍳 يطبخ — ينزّله في السبت",
+                "📦 بانتظار تسليم المبيد",
+                "⚠️ لم يُسلّم المبيد بعد",
+                "غرفة نظيفة (تخطي) 🌟",
+            ]:
+                existing_idx = idx
+                break
+
+        if existing_idx is not None and db["followups"][existing_idx]["cat"] == cat:
+            advance_to_next_room(raw_room)
+            return
+
+        replaced_record = None
+        if existing_idx is not None:
+            replaced_record = db["followups"].pop(existing_idx)
+            old_h_key = f"{loc}_{replaced_record['cat']}"
+            if old_h_key in db["history"]:
+                db["history"][old_h_key] = max(0, db["history"][old_h_key] - 1)
+
+        h_key = f"{loc}_{cat}"
+        db["history"][h_key] = db["history"].get(h_key, 0) + 1
+        cnt = db["history"][h_key]
+
+        if is_pest:
+            init_state = "📦 بانتظار تسليم المبيد"
+            detail_txt = "دواء حشرات"
+        elif is_drop:
+            init_state = "🍳 يطبخ — ينزّله في السبت"
+            detail_txt = "سخان (يخلص طبخ وينزّله في السبت)"
+        elif is_star:
+            init_state = "غرفة نظيفة (تخطي) 🌟"
+            detail_txt = "نظيفة"
+        else:
+            init_state = "بانتظار التشيك"
+            detail_txt = label
+
+        fid = uuid.uuid4().hex[:8]
+        db["followups"].append({
+            "id": fid,
+            "room_code": short_room(raw_room),
+            "loc": loc,
+            "cat": cat,
+            "detail": detail_txt,
+            "time": ts,
+            "checked_at": "",
+            "ts": now_ep,
+            "state": init_state,
+            "count": cnt,
+            "not_done": cnt >= 2 and not is_star and not is_pest and not is_drop,
+        })
+        db["followups"] = db["followups"][-MAX_RECORDS:]
+        save_db()
+
+        push_undo({
+            "type": "daily",
+            "fid": fid,
+            "h_key": h_key,
+            "prev_room": raw_room,
+            "replaced_rec": replaced_record,
+        })
+
+    advance_to_next_room(raw_room)
+
+
+def record_maint(issue_label: str):
+    raw_room = st.session_state.get("sel_room", "").strip()
+    if not raw_room:
+        return
+
+    loc = format_room(raw_room)
+    ts = now_str()
+
+    with db["lock"]:
+        for r in db["repairs"]:
+            if r["loc"] == loc and r["item"] == issue_label and r["status"] == "مفتوح":
+                advance_to_next_room(raw_room)
+                return
+
+        h_key = f"{loc}_{issue_label}"
+        db["history"][h_key] = db["history"].get(h_key, 0) + 1
+        rep = db["history"][h_key]
+
+        tid = uuid.uuid4().hex[:8]
+        db["repairs"].append({
+            "id": tid,
+            "room_code": short_room(raw_room),
+            "loc": loc,
+            "item": issue_label,
+            "time": ts,
+            "closed": "",
+            "status": "مفتوح",
+            "repeat": rep,
+        })
+        db["repairs"] = db["repairs"][-MAX_RECORDS:]
+        save_db()
+
+        push_undo({
+            "type": "maint",
+            "tid": tid,
+            "h_key": h_key,
+            "prev_room": raw_room,
+        })
+
+    advance_to_next_room(raw_room)
+
+
+def clear_room_status(room_num: str):
+    loc = format_room(room_num)
+    with db["lock"]:
+        removed_f = [f for f in db["followups"] if f["loc"] == loc]
+        removed_r = [r for r in db["repairs"] if r["loc"] == loc and r["status"] == "مفتوح"]
+        if not removed_f and not removed_r:
+            return
+
+        db["followups"] = [f for f in db["followups"] if f["loc"] != loc]
+        db["repairs"] = [r for r in db["repairs"] if not (r["loc"] == loc and r["status"] == "مفتوح")]
+
+        for f in removed_f:
+            hk = f"{loc}_{f['cat']}"
+            if hk in db["history"]:
+                db["history"][hk] = max(0, db["history"][hk] - 1)
+        for r in removed_r:
+            hk = f"{loc}_{r['item']}"
+            if hk in db["history"]:
+                db["history"][hk] = max(0, db["history"][hk] - 1)
+
+        save_db()
+        push_undo({
+            "type": "clear_room",
+            "prev_room": room_num,
+            "removed_f": removed_f,
+            "removed_r": removed_r,
+        })
+
+
+def undo_multi():
+    stack = st.session_state.get("undo_stack", [])
+    if not stack:
+        return
+    act = stack.pop()
+    with db["lock"]:
+        atype = act.get("type")
+        if atype == "daily":
+            fid = act.get("fid")
+            hk = act.get("h_key")
+            rep_rec = act.get("replaced_rec")
+            db["followups"] = [f for f in db["followups"] if f["id"] != fid]
+            if hk in db["history"]:
+                db["history"][hk] = max(0, db["history"][hk] - 1)
+            if rep_rec:
+                db["followups"].append(rep_rec)
+                old_k = f"{rep_rec['loc']}_{rep_rec['cat']}"
+                db["history"][old_k] = db["history"].get(old_k, 0) + 1
+        elif atype == "maint":
+            tid = act.get("tid")
+            hk = act.get("h_key")
+            db["repairs"] = [r for r in db["repairs"] if r["id"] != tid]
+            if hk in db["history"]:
+                db["history"][hk] = max(0, db["history"][hk] - 1)
+        elif atype == "clear_room":
+            for f in act.get("removed_f", []):
+                db["followups"].append(f)
+                hk = f"{f['loc']}_{f['cat']}"
+                db["history"][hk] = db["history"].get(hk, 0) + 1
+            for r in act.get("removed_r", []):
+                db["repairs"].append(r)
+                hk = f"{r['loc']}_{r['item']}"
+                db["history"][hk] = db["history"].get(hk, 0) + 1
+        save_db()
+
+    prev_rm = act.get("prev_room", "")
+    if prev_rm:
+        st.session_state["sel_room"] = prev_rm
+        digits = "".join(filter(str.isdigit, str(prev_rm)))
+        if len(digits) >= 3 and digits[0] in FLOORS:
+            st.session_state["sel_floor"] = digits[0]
+    st.session_state["floor_done_msg"] = ""
+
+
+# ==============================================================================
+# 6. الحسابات والشريط العلوي الثابت
+# ==============================================================================
+open_reps = [r for r in db["repairs"] if r["status"] == "مفتوح"]
+fixed_reps = [r for r in db["repairs"] if r["status"] == "تم الإصلاح"]
+cooking_heaters = [f for f in db["followups"] if f["state"] == "🍳 يطبخ — ينزّله في السبت"]
+undelivered_pests = [
+    f for f in db["followups"] if f["state"] in ["📦 بانتظار تسليم المبيد", "⚠️ لم يُسلّم المبيد بعد"]
+]
+pending_checks = [f for f in db["followups"] if f["state"] == "بانتظار التشيك"]
+resolved_today = [
+    f for f in db["followups"] if f["state"] in ["تم ✅", "📥 في سبت المُسلّم ✅"]
+]
+
+worker_basket_count = len(undelivered_pests) + len(open_reps)
+review_total_count = len(cooking_heaters) + worker_basket_count + len(pending_checks)
+undo_len = len(st.session_state.get("undo_stack", []))
+
+st.markdown(
+    f"""
+    <div class="top-bar">
+        <span>🏢 {LOCATION_TAG}</span>
+        <span>🔍 للمراجعة: {review_total_count} &nbsp;|&nbsp; ✅ تم: {len(resolved_today)}</span>
     </div>
+    """,
+    unsafe_allow_html=True,
+)
 
-    <div class="kpi-grid">
-      <div class="kpi"><div class="lbl">المُزار (÷102)</div><div class="val" style="color:var(--spray)">${st.visited}/102</div><div class="mini">${st.coveragePct}% • مقفلة ${st.locked}</div></div>
-      <div class="kpi"><div class="lbl">🔥 سخانات نشطة</div><div class="val" style="color:var(--heater)">${st.heaterActive}</div><div class="mini">بالسبت ${st.basketDone}</div></div>
-      <div class="kpi"><div class="lbl">💨 مبيدات عامة</div><div class="val" style="color:var(--spray)">${st.sprayNeed}</div><div class="mini">تم الرش ${st.sprayDone}</div></div>
-      <div class="kpi"><div class="lbl">🪲 دواء البق</div><div class="val" style="color:var(--bedbug)">${st.bedbugActive}</div><div class="mini">جرعة ${st.bedbugNeedDose} • متابعة ${st.bedbugFollowUp}</div></div>
-    </div>
-  </section>
+n_cols = st.columns(3)
+n_cols[0].button("1️⃣ الغرف", key="nav_rooms", on_click=set_tab, args=("rooms",), use_container_width=True)
+n_cols[1].button(f"2️⃣ المراجعة ({review_total_count})", key="nav_review", on_click=set_tab, args=("review",), use_container_width=True)
+n_cols[2].button("3️⃣ واتساب 📲", key="nav_whatsapp", on_click=set_tab, args=("whatsapp",), use_container_width=True)
 
-  <!-- شريط الأدوار الستة (M = 19 غرفة: 201–219) -->
-  <section class="card" style="padding:8px">
-    <div class="floor-bar">
-      ${FLOORS.map(f => {
-        const bf = st.byFloor[f.code];
-        const tag = (bf.bedbugActive ? `🪲${bf.bedbugActive}` : "") + (bf.heaterActive ? `🔥${bf.heaterActive}` : "");
-        return `<button class="floor-btn ${f.code === state.floor ? "active" : ""}" onclick="setFloor('${f.code}')">${f.short}<span class="cnt">${bf.visited}/${f.count}${tag ? ` ${tag}` : ""}</span></button>`;
-      }).join("")}
-    </div>
-    <div class="progress"><span style="width:${Math.round((doneFl / fl.count) * 100)}%"></span></div>
-  </section>
+# ==============================================================================
+# الشاشة 1: تلوين الغرف (1️⃣ الغرف)
+# ==============================================================================
+if cur_tab == "rooms":
+    f_cols = st.columns(6)
+    for idx, (f_code, f_info) in enumerate(FLOORS.items()):
+        f_cols[idx].button(
+            f_info["short"],
+            key=f"flr_{f_code}",
+            on_click=select_floor,
+            args=(f_code,),
+            use_container_width=True,
+        )
 
-  <!-- تنبيه الدور الحالي فقط (يتبدل مع تغيير الدور) -->
-  ${(flH.length || flB.length || flS.length) ? `
-  <section class="card" style="padding:7px 10px;background:var(--surface-2);border-color:var(--heater);font-size:11px;font-weight:800;display:flex;flex-direction:column;gap:4px">
-    ${flH.length ? `<div>🔥 سخانات ${fl.short} (${flH.length}): ${flH.map(c => `<button class="btn-ghost" style="padding:1px 6px;color:var(--heater);border-color:var(--heater)" onclick="pickRoom('${c}')">${c}</button>`).join(" ")}</div>` : ""}
-    ${flB.length ? `<div>🪲 بق ${fl.short} (${flB.length}): ${flB.map(c => `<button class="btn-ghost" style="padding:1px 6px;color:var(--bedbug);border-color:var(--bedbug)" onclick="pickRoom('${c}')">${c}</button>`).join(" ")}</div>` : ""}
-    ${flS.length ? `<div>💨 مبيد ${fl.short} (${flS.length}): ${flS.map(c => `<button class="btn-ghost" style="padding:1px 6px;color:var(--spray);border-color:var(--spray)" onclick="pickRoom('${c}')">${c}</button>`).join(" ")}</div>` : ""}
-  </section>` : ""}
+    flr_info = FLOORS[active_flr]
+    room_count = flr_info["count"]
+    floor_rooms = [str(int(active_flr) * 100 + i) for i in range(1, room_count + 1)]
 
-  <!-- وضع الختم السريع: اختر الختم ← المس الغرف وامشِ! -->
-  <section class="card" style="padding:8px 9px;display:flex;flex-direction:column;gap:7px">
-    <div class="row between">
-      <span style="font-size:11px;font-weight:900">الختم السريع (لمسة واحدة لكل غرفة):</span>
-      <div class="row" style="gap:4px">
-        <button class="btn-spray" style="padding:4px 8px;font-size:11px" onclick="jumpNearest()">🧭 أقرب غير مفحوص</button>
-        <select style="width:auto;padding:4px 6px;font-size:11px" onchange="setHideHours(this.value)">
-          <option value="0" ${state.hideHours === 0 ? "selected" : ""}>إظهار الكل</option>
-          <option value="24" ${state.hideHours === 24 ? "selected" : ""}>طي 24س</option>
-          <option value="48" ${state.hideHours === 48 ? "selected" : ""}>طي 48س</option>
-          <option value="72" ${state.hideHours === 72 ? "selected" : ""}>طي 72س</option>
-        </select>
-      </div>
-    </div>
-    <div class="stamp-bar">
-      ${stamps.map(([k, ico, lbl]) => `<button class="stamp-btn stamp-${k} ${state.stampMode === k ? "active" : ""}" onclick="setStamp('${k}')"><span class="ico">${ico}</span><span>${lbl}</span></button>`).join("")}
-    </div>
+    for r_start in range(0, room_count, 4):
+        g_cols = st.columns(4)
+        for c_i in range(4):
+            idx_rm = r_start + c_i
+            if idx_rm < room_count:
+                rm_num = floor_rooms[idx_rm]
+                g_cols[c_i].button(
+                    get_room_label(rm_num),
+                    key=f"rm_{rm_num}",
+                    on_click=select_room,
+                    args=(rm_num,),
+                    use_container_width=True,
+                )
 
-    ${(hiddenCnt > 0 || readyToHide > 0) ? `
-    <div class="row between" style="font-size:11px">
-      ${hiddenCnt > 0 ? `<span class="pill p-ok">مُطوى مؤقتاً: ${hiddenCnt} غرفة</span>` : `<span></span>`}
-      ${readyToHide > 0 ? `<button class="btn-ghost" style="color:var(--ok);border-color:var(--ok)" onclick="collapseDoneNow()">طي المنتهي الآن (${readyToHide})</button>` : ""}
-    </div>` : ""}
+    if st.session_state.get("floor_done_msg"):
+        st.markdown(
+            f'<div class="done-banner">{st.session_state["floor_done_msg"]}</div>',
+            unsafe_allow_html=True,
+        )
 
-    <div class="room-grid">
-      ${visRooms.map(r => {
-        const adj = state.showAdjacent && st.adjacentRisk.has(r.code);
-        let cls = "";
-        if (r.bedbug && r.bedbugStage > 0) cls = "st-bedbug";
-        else if (r.spray && !r.sprayDone) cls = "st-spray";
-        else if (r.heater && !r.basket) cls = "st-heater";
-        else if (r.basket) cls = "st-basket";
-        else if (r.locked) cls = "st-locked";
-        else if (r.okClear) cls = "st-ok";
-        else if (adj) cls = "st-adj";
-        if (r.code === ar.code) cls += " st-sel";
-        const tag = [
-          r.bedbug && r.bedbugStage > 0 ? `🪲${r.bedbugStage}` : "",
-          r.spray && !r.sprayDone ? "💨" : r.sprayDone ? "💧" : "",
-          r.heater && !r.basket ? "🔥" : r.basket ? "📥" : "",
-          r.locked ? "🔒" : (r.okClear && !hasActiveIssue(r) ? "✓" : ""),
-          adj && !r.bedbug ? "وقائي" : ""
-        ].filter(Boolean).join(" ");
-        const rep = chronicTotal(r.code);
-        return `<button class="rm ${cls}" onclick="tapRoom('${r.code}')">${r.code}<span class="tag">${tag || "—"}${rep ? ` ×${rep}` : ""}</span></button>`;
-      }).join("")}
-    </div>
-  </section>
+    first_skipped = get_first_skipped_behind(active_flr, active_rm)
+    if first_skipped:
+        st.button(
+            f"👈 نسيت غرفة {first_skipped} — ارجع لها",
+            key="btn_jump_missed",
+            on_click=select_room,
+            args=(first_skipped,),
+            use_container_width=True,
+        )
 
-  <!-- بطاقة الغرفة المختارة (تعديل متعدد العلامات + ملاحظة سريعة) -->
-  <section class="card" style="display:flex;flex-direction:column;gap:7px;border-color:var(--line-strong)">
-    <div class="row between">
-      <div class="row">
-        <span style="font-size:18px;font-weight:900">🚪 ${ar.code}</span>
-        <span class="pill">مزمن: 🔥×${ch.heaterCount} • 💨×${ch.sprayCount} • 🪲×${ch.bedbugCount}</span>
-        ${isAdj ? `<span class="pill" style="color:var(--adj);border-color:var(--adj)">مجاور لبق</span>` : ""}
-      </div>
-      ${state.justiceShield && ((ar.bedbug && ar.bedbugStage > 0) || (ar.spray && !ar.sprayDone)) ? `<span class="pill p-spray">🛡️ محمية</span>` : ""}
-    </div>
+    # شريط سريع لسبت المُسلّم في نفس الشاشة: إذا شفت السخان في السبت تحت تلمسه فوراً بدون ما تغيّر الصفحة
+    if cooking_heaters:
+        q_cols = st.columns(min(3, len(cooking_heaters)))
+        for idx, ch in enumerate(cooking_heaters[:3]):
+            with q_cols[idx]:
+                if st.button(
+                    f"📥 {ch['room_code']} بالسبت",
+                    key=f"quick_drop_{ch['id']}",
+                    use_container_width=True,
+                ):
+                    mark_heater_in_basket(ch["id"])
+                    st.rerun()
 
-    <div class="act-4">
-      <button class="${ar.okClear && !hasActiveIssue(ar) ? "on-ok" : ""}" onclick="applyAction('${ar.code}','ok')">✓ سليمة</button>
-      <button class="${ar.locked ? "on-locked" : ""}" onclick="applyAction('${ar.code}','locked')">🔒 مقفلة</button>
-      <button class="${ar.heater && !ar.basket ? "on-heater" : ""}" onclick="applyAction('${ar.code}','heater')">🔥 سخان</button>
-      <button class="${ar.basket ? "on-basket" : ""}" onclick="applyAction('${ar.code}','basket')">📥 بالسبت</button>
-    </div>
-    <div class="grid-2">
-      <button class="${ar.spray ? "on-spray" : ""}" style="padding:10px" onclick="applyAction('${ar.code}','spray')">
-        ${!ar.spray ? "💨 يحتاج مبيد عام" : !ar.sprayDone ? "💨 معلّم (اضغط: تم الرش)" : "💧 تم الرش (اضغط: إغلاق)"}
-      </button>
-      <button class="${ar.bedbug ? "on-bedbug" : ""}" style="padding:10px" onclick="applyAction('${ar.code}','bedbug')">
-        ${!ar.bedbug ? "🪲 رصد بق (دواء)" : ar.bedbugStage === 1 ? "🪲 رُصد (اضغط: جرعة 1 +14ي)" : ar.bedbugStage === 2 ? "💊 جرعة 1 (اضغط: إعادة)" : "🔁 إعادة/تأكيد (اضغط: إغلاق)"}
-      </button>
-    </div>
+    rm_status_txt, rm_has_status = get_room_status_summary(active_rm)
+    st.markdown(
+        f"""
+        <div class="room-hero">
+            <div class="room-hero-big">🚪 {format_room(active_rm)}</div>
+            <div class="room-hero-sub">{rm_status_txt}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
-    ${(ar.bedbug && ar.bedbugStage > 0) ? `
-      <div class="sub" style="padding:6px 9px;border-radius:10px;background:var(--bedbug-bg);border:1px solid var(--bedbug);color:var(--ink)">
-        <b>${BB_STAGE_AR[ar.bedbugStage]}</b>${ar.bedbugDueAt ? ` • إعادة: ${new Date(ar.bedbugDueAt).toLocaleDateString("ar-SA")}` : ""} • المجاورة للفحص: <b>${adjacentRooms(ar.code).join("، ")}</b>${ch.bedbugHistory.length >= 2 ? ` • تكرار 60ي: ×${ch.bedbugHistory.length}` : ""}
-      </div>` : ""}
+    st.button(
+        "🌟 نظيفة",
+        key="b_star",
+        on_click=record_daily,
+        args=("نظيفة", "نظيفة"),
+        use_container_width=True,
+    )
 
-    <div class="row" style="flex-wrap:nowrap">
-      <input id="note-in" type="text" maxlength="140" placeholder="ملاحظة سريعة (ميكروفون الكيبورد أدق للإملاء)..." />
-      <button class="btn-spray" style="flex-shrink:0" onclick="saveNote('${ar.code}')">حفظ</button>
-    </div>
-    ${ar.notes.length ? `<div style="display:flex;flex-direction:column;gap:2px">${ar.notes.slice(-3).reverse().map(n => `<div class="sub">• ${esc(n.text)}</div>`).join("")}</div>` : ""}
-  </section>
-  `;
-}
+    c1, c2 = st.columns(2)
+    with c1:
+        st.button("🍳 يطبخ (سبت المُسلّم)", key="b_drop_heater", on_click=record_daily, args=("تنزيل سخان", "سخان (يخلص طبخ وينزّله في السبت)"), use_container_width=True)
+        st.button("🗑️ نظافة", key="b_clean", on_click=record_daily, args=("إنذار نظافة", "نظافة"), use_container_width=True)
+    with c2:
+        st.button("🔌 سحب سخان", key="b_heater", on_click=record_daily, args=("سحب سخان", "سحب سخان"), use_container_width=True)
+        st.button("⚠️ سخان + نظافة", key="b_both", on_click=record_daily, args=("سخان ونظافة", "سخان ونظافة"), use_container_width=True)
 
-function renderStats() {
-  const st = computeStats();
-  const topChronic = Array.from(VALID_CODES)
-    .map(c => ({ c, tot: chronicTotal(c), h: state.chronic[c].heaterCount, sp: state.chronic[c].sprayCount, bb: state.chronic[c].bedbugCount }))
-    .filter(x => x.tot > 0).sort((a, b) => b.tot - a.tot).slice(0, 8);
+    st.button(
+        "🪲 دواء حشرات",
+        key="b_pest",
+        on_click=record_daily,
+        args=("مبيد", "دواء"),
+        use_container_width=True,
+    )
 
-  return `
-  <section class="card" style="display:flex;flex-direction:column;gap:8px">
-    <div class="row between"><span class="title">📊 أرقام الجولة ${state.roundNum} (المصدر الواحد: 102 غرفة)</span><span class="pill p-ok">أمانة المقام</span></div>
-    <div class="kpi-grid">
-      <div class="kpi"><div class="lbl">التغطية (÷102)</div><div class="val" style="color:var(--spray)">${st.coveragePct}%</div><div class="mini">${st.visited}/102 • مقفلة ${st.locked}</div></div>
-      <div class="kpi"><div class="lbl">السلامة (غير مقفلة)</div><div class="val" style="color:var(--ok)">${st.safetyPct === null ? "—" : st.safetyPct + "%"}</div><div class="mini">${st.safeCount}/${st.safetyDenom}</div></div>
-      <div class="kpi"><div class="lbl">دواء البق + وقائي</div><div class="val" style="color:var(--bedbug)">${st.bedbugActive} + ${st.adjacentRisk.size}</div><div class="mini">مستحق الآن: ${st.bedbugDueNow}</div></div>
-      <div class="kpi"><div class="lbl">مبيد عام / سخانات</div><div class="val" style="color:var(--heater)">${st.sprayNeed} / ${st.heaterActive}</div><div class="mini">تم رش ${st.sprayDone} • سبت ${st.basketDone}</div></div>
-    </div>
+    m1, m2, m3 = st.columns(3)
+    with m1:
+        st.button("❄️ مكيف", key="m_ac", on_click=record_maint, args=("المكيف",), use_container_width=True)
+    with m2:
+        st.button("💧 موية", key="m_leak", on_click=record_maint, args=("تهريب خفيف",), use_container_width=True)
+    with m3:
+        st.button("⚡ كهرباء", key="m_elec", on_click=record_maint, args=("كهرباء / فيش",), use_container_width=True)
 
-    <div class="table-wrap"><table>
-      <thead><tr><th>الدور</th><th>الإجمالي</th><th>مُزار</th><th>مقفلة</th><th>🔥 سخان</th><th>📥 سبت</th><th>💨 مبيد</th><th>🪲 بق</th><th>وقائي</th></tr></thead>
-      <tbody>
-        ${FLOORS.map(f => {
-          const b = st.byFloor[f.code];
-          return `<tr><td><b>${f.name} (${f.short})</b></td><td>${f.count}</td><td>${b.visited}</td><td>${b.locked}</td><td style="color:${b.heaterActive ? "var(--heater)" : ""}">${b.heaterActive}</td><td>${b.basketDone}</td><td style="color:${b.sprayNeed ? "var(--spray)" : ""}">${b.sprayNeed}</td><td style="color:${b.bedbugActive ? "var(--bedbug)" : ""}"><b>${b.bedbugActive}</b></td><td>${b.adjCount}</td></tr>`;
-        }).join("")}
-        <tr style="font-weight:900;background:var(--surface-2)"><td>الإجمالي</td><td>102</td><td>${st.visited}</td><td>${st.locked}</td><td>${st.heaterActive}</td><td>${st.basketDone}</td><td>${st.sprayNeed}</td><td>${st.bedbugActive}</td><td>${st.adjacentRisk.size}</td></tr>
-      </tbody>
-    </table></div>
-  </section>
+    if undo_len > 0 or rm_has_status:
+        ctrl_cols = st.columns(2 if (undo_len > 0 and rm_has_status) else 1)
+        ptr = 0
+        if undo_len > 0:
+            with ctrl_cols[ptr]:
+                st.button(f"↩️ رجوع ({undo_len})", key="btn_undo", on_click=undo_multi, use_container_width=True)
+            ptr += 1
+        if rm_has_status:
+            with ctrl_cols[ptr]:
+                st.button("🧹 مسح الغرفة", key="btn_clear_room", on_click=clear_room_status, args=(active_rm,), use_container_width=True)
 
-  <!-- قياس السرعة الفعلي مقارنة بالورقة -->
-  <section class="card" style="display:flex;flex-direction:column;gap:7px">
-    <div class="row between"><span class="title" style="font-size:14px">⏱️ قياس الجولة مقارنة بالورقة</span></div>
-    <div class="grid-3">
-      <label class="sub">تقدير الورقة (ث/غرفة، قابل للتعديل)<input type="number" min="3" max="300" value="${state.paperSecPerRoom}" onchange="setPaperSec(this.value)" /></label>
-      <div class="kpi"><div class="lbl">سرعتك الحية (آخر ${state.timing.samplesSec.length} نقرة)</div><div class="val" style="color:var(--spray)">${st.avgSec ? st.avgSec.toFixed(1) + " ث" : "—"}</div><div class="mini">${st.estFullMin ? `≈ ${st.estFullMin.toFixed(1)} د لـ 102 غرفة` : "امسح غرفتين للقياس"}</div></div>
-      <div class="kpi"><div class="lbl">الفرق عن الورقة (${st.paperFullMin.toFixed(1)} د)</div><div class="val" style="color:${st.savedPct !== null && st.savedPct >= 0 ? "var(--ok)" : "var(--heater)"}">${st.savedPct !== null ? (st.savedPct >= 0 ? `-${st.savedPct}%` : `+${Math.abs(st.savedPct)}%`) : "—"}</div><div class="mini">${st.savedPct !== null && st.savedPct >= 0 ? "أسرع من الورقة" : "أضبط التقدير بعد القياس"}</div></div>
-    </div>
-  </section>
+# ==============================================================================
+# الشاشة 2: المراجعة (2️⃣ المراجعة)
+# ==============================================================================
+elif cur_tab == "review":
+    if not cooking_heaters and not undelivered_pests and not open_reps and not pending_checks and not resolved_today:
+        st.markdown(
+            '<div class="done-banner">🏆 ممتاز! لا توجد غرف تحتاج مراجعة الآن</div>',
+            unsafe_allow_html=True,
+        )
 
-  <!-- بؤر باريتو + الانحدار نحو المتوسط + التكرار المزمن -->
-  <section class="card" style="display:flex;flex-direction:column;gap:7px">
-    <span class="title" style="font-size:14px">🎯 بؤر باريتو والتكرار المزمن (محفوظ عبر الجولات)</span>
-    ${st.regAlert ? `<div class="pill p-heater" style="border-radius:10px;padding:6px 10px">${esc(st.regAlert)}</div>` : ""}
-    ${st.hotspots.length ? st.hotspots.map(h => `
-      <div class="row between" style="padding:6px 9px;border-radius:10px;background:var(--surface-2);font-size:12px">
-        <span><b>${esc(h.floor)}</b> — ${esc(h.label)}: ${h.rooms.join("، ")}</span>
-        <span class="pill ${h.small ? "p-heater" : "p-urg"}">${h.small ? `n=${h.rooms.length} إشارة فحص` : `نمط n=${h.rooms.length}`}</span>
-      </div>`).join("") : `<div class="sub">✅ لا بؤر حالياً (عطلان+ في نفس الدور يظهر هنا تلقائياً).</div>`}
-    ${topChronic.length ? `<div class="sep"></div><div class="grid-2">${topChronic.map(x => `<button class="kpi" style="text-align:right" onclick="openRoom('${x.c}')"><div class="lbl">غرفة ${x.c}</div><div class="val" style="font-size:14px">×${x.tot} <span class="mini">🔥${x.h} 💨${x.sp} 🪲${x.bb}</span></div></button>`).join("")}</div>` : ""}
-  </section>
+    # 1. سخانات يطبخ أصحابها وقت الجولة (بدون أخذ ID)
+    if cooking_heaters:
+        st.markdown("##### 🍳 بانتظار وضعه في سبت المُسلّم (بدون ID)")
+        for dh in reversed(cooking_heaters):
+            st.markdown(
+                f"<div class='task-card task-due'><b>🍳 {dh['loc']}</b> — كان يطبخ (ينزّله في السبت تحت)</div>",
+                unsafe_allow_html=True,
+            )
+            dh1, dh2 = st.columns(2)
+            with dh1:
+                if st.button("📥 حطّه بالسبت ✅", key=f"drop_ok_{dh['id']}", use_container_width=True):
+                    mark_heater_in_basket(dh["id"])
+                    st.rerun()
+            with dh2:
+                if st.button("❌ ما نزّله", key=f"drop_no_{dh['id']}", use_container_width=True):
+                    with db["lock"]:
+                        dh["cat"] = "سحب سخان"
+                        dh["detail"] = "سحب سخان (ما نزّله في السبت)"
+                        dh["state"] = "بانتظار التشيك"
+                        hk = f"{dh['loc']}_سحب سخان"
+                        db["history"][hk] = db["history"].get(hk, 1) + 1
+                        dh["count"] = db["history"][hk]
+                        dh["not_done"] = True
+                        dh["ts"] = time.time()
+                        save_db()
+                    st.rerun()
 
-  ${state.roundHistory.length ? `
-  <section class="card" style="display:flex;flex-direction:column;gap:6px">
-    <span class="title" style="font-size:14px">🕘 سجل آخر الجولات (${state.roundHistory.length})</span>
-    <div class="table-wrap"><table>
-      <thead><tr><th>الجولة</th><th>مُزار</th><th>🔥 سخان</th><th>💨 مبيد</th><th>🪲 بق</th><th>السرعة</th></tr></thead>
-      <tbody>${state.roundHistory.slice(0, 6).map(h => `<tr><td>ج${h.round}</td><td>${h.visited}/102</td><td>${h.heaters}</td><td>${h.sprays}</td><td>${h.bedbugs}</td><td>${h.avgSec ? h.avgSec.toFixed(1) + " ث" : "—"}</td></tr>`).join("")}</tbody>
-    </table></div>
-  </section>` : ""}
-  `;
-}
+    # 2. عند المشغل (دواء حشرات وصيانة)
+    if undelivered_pests or open_reps:
+        st.markdown("##### 👷 عند المشغل (هل وصل الدواء / تصلّح العطل؟)")
+        if len(undelivered_pests) >= 2:
+            if st.button(f"✅ الكل وصل ({len(undelivered_pests)})", key="deliv_all_pests", use_container_width=True):
+                with db["lock"]:
+                    now_ep = time.time()
+                    now_t = now_str()
+                    for p in undelivered_pests:
+                        p["state"] = "بانتظار التشيك"
+                        p["ts"] = now_ep
+                        p["time"] = now_t
+                    save_db()
+                st.rerun()
 
-function renderWa() {
-  const txt = buildReport(state.waMode);
-  const waHref = CFG.waPhone ? `https://wa.me/${CFG.waPhone}?text=${encodeURIComponent(txt)}` : `https://wa.me/?text=${encodeURIComponent(txt)}`;
-  return `
-  <section class="card" style="display:flex;flex-direction:column;gap:8px">
-    <div class="row between"><span class="title">📲 تقارير واتساب الجاهزة</span><span class="pill p-ok">عربي / أوردو</span></div>
-    <div class="act-4">
-      ${[["pest", "🪲💨 المبيدات والبق"], ["heaters", "🔥 السخانات"], ["floor", "📋 الدور الحالي"], ["admin", "📊 ملخص الإدارة"]].map(([k, l]) =>
-        `<button class="${state.waMode === k ? "on-ok" : ""}" onclick="setWaMode('${k}')">${l}</button>`
-      ).join("")}
-    </div>
-    <pre id="wa-box" class="wa"></pre>
-    <div class="grid-2">
-      <button class="btn-ok" onclick="archiveAndCopy(true)">📋 نسخ + أرشفة الإرسال</button>
-      <a class="btn-link btn-wa" href="${waHref}" target="_blank" rel="noopener" onclick="archiveAndCopy(false)">📤 فتح واتساب مباشرة</a>
-    </div>
-  </section>
+        for p in reversed(undelivered_pests):
+            st.markdown(f"<div class='task-card task-worker'><b>🪲 {p['loc']}</b> — دواء حشرات</div>", unsafe_allow_html=True)
+            d1, d2 = st.columns(2)
+            with d1:
+                if st.button("✅ وصل", key=f"deliv_ok_{p['id']}", use_container_width=True):
+                    with db["lock"]:
+                        p["state"] = "بانتظار التشيك"
+                        p["ts"] = time.time()
+                        p["time"] = now_str()
+                        save_db()
+                    st.rerun()
+            with d2:
+                if st.button("❌ ما وصل", key=f"deliv_no_{p['id']}", use_container_width=True):
+                    with db["lock"]:
+                        p["state"] = "⚠️ لم يُسلّم المبيد بعد"
+                        save_db()
+                    st.rerun()
 
-  ${state.sentArchive.length ? `
-  <section class="card" style="display:flex;flex-direction:column;gap:6px">
-    <span class="title" style="font-size:13px">🗂️ آخر التقارير المرسلة (${state.sentArchive.length})</span>
-    ${state.sentArchive.slice(0, 6).map(a => `<div style="background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:7px 9px;font-size:11px"><div class="row between"><b>${esc(a.mode)}</b><span class="sub">${new Date(a.at).toLocaleString("ar-SA")}</span></div><div class="sub" style="white-space:pre-line;max-height:48px;overflow:hidden">${esc(a.text)}</div></div>`).join("")}
-  </section>` : ""}
+        for r in reversed(open_reps):
+            st.markdown(f"<div class='task-card task-worker'><b>🛠️ {r['loc']}</b> — {r['item']}</div>", unsafe_allow_html=True)
+            r1, r2 = st.columns(2)
+            with r1:
+                if st.button("✅ تصلّح", key=f"chk_ok_rep_{r['id']}", use_container_width=True):
+                    with db["lock"]:
+                        r["status"] = "تم الإصلاح"
+                        r["closed"] = now_str()
+                        save_db()
+                    st.rerun()
+            with r2:
+                if st.button("❌ ما تصلّح", key=f"chk_no_rep_{r['id']}", use_container_width=True):
+                    with db["lock"]:
+                        r["repeat"] = r.get("repeat", 1) + 1
+                        save_db()
+                    st.rerun()
 
-  <!-- إعدادات محلية خفيفة + نسخ احتياطي JSON -->
-  <section class="card" style="display:flex;flex-direction:column;gap:8px">
-    <span class="title" style="font-size:13px">⚙️ النسخ الاحتياطي والإعدادات المحلية (بلا سحابة)</span>
-    <div class="row" style="font-size:12px">
-      <label><input type="checkbox" ${state.justiceShield ? "checked" : ""} onchange="setOpt('justiceShield',this.checked)" /> 🛡️ درع العدالة</label>
-      <label><input type="checkbox" ${state.showAdjacent ? "checked" : ""} onchange="setOpt('showAdjacent',this.checked)" /> 🪲 تمييز المجاور للبق</label>
-      <label><input type="checkbox" ${state.haptics ? "checked" : ""} onchange="setOpt('haptics',this.checked)" /> 📳 اهتزاز</label>
-    </div>
-    <div class="grid-3">
-      <button class="btn-spray" onclick="exportJson()">⬇️ تصدير JSON</button>
-      <button onclick="document.getElementById('json-in').click()">⬆️ استيراد JSON</button>
-      <button class="btn-urg" onclick="confirmReset()">🗑️ تصفير الكل</button>
-    </div>
-  </section>
-  `;
-}
+    # 3. مراجعة النظافة والسخانات
+    if pending_checks:
+        st.markdown("##### 🔍 مراجعة النظافة والسخانات (كل 3 أيام)")
+        sorted_checks = sorted(
+            pending_checks,
+            key=lambda x: (x.get("count", 1), days_since(x.get("ts", 0))),
+            reverse=True,
+        )
+        for f in sorted_checks:
+            d_passed = days_since(f.get("ts", 0))
+            cnt = f.get("count", 1)
+            is_due = d_passed >= CHECK_CYCLE_DAYS
+            is_rep = f.get("not_done") or cnt >= 2
+            card_cls = "task-card task-repeat" if is_rep else ("task-card task-due" if is_due else "task-card")
+            age_badge = f"🔔 مرّ {d_passed} أيام (راجع الآن)" if is_due else f"⏳ مرّ {d_passed} يوم"
+            attempt_badge = f" • ❗ مرّة {cnt}" if cnt > 1 else " • مرّة 1"
 
-function renderNav() {
-  const tabs = [["round", "⚡", "الجولة"], ["stats", "📊", "الأرقام"], ["wa", "📲", "واتساب"]];
-  document.getElementById("nav-inner").innerHTML = tabs.map(([id, ico, lbl]) =>
-    `<button class="nav-btn ${state.view === id ? "active" : ""}" onclick="setView('${id}')"><span style="font-size:16px">${ico}</span><span>${lbl}</span></button>`
-  ).join("");
-}
+            st.markdown(
+                f"<div class='{card_cls}'><b>{f['loc']}</b> — {f['detail']}{attempt_badge}<br>"
+                f"<small style='color:#fbbf24;'>{age_badge}</small></div>",
+                unsafe_allow_html=True,
+            )
+            c1, c2 = st.columns(2)
+            with c1:
+                if st.button("✅ تم (ضبطت)", key=f"chk_ok_{f['id']}", use_container_width=True):
+                    with db["lock"]:
+                        f["state"] = "تم ✅"
+                        f["checked_at"] = now_str()
+                        f["not_done"] = False
+                        save_db()
+                    st.rerun()
+            with c2:
+                if st.button("❌ ما تم", key=f"chk_no_{f['id']}", use_container_width=True):
+                    with db["lock"]:
+                        h_key = f"{f['loc']}_{f['cat']}"
+                        db["history"][h_key] = db["history"].get(h_key, 1) + 1
+                        f["count"] = db["history"][h_key]
+                        f["not_done"] = True
+                        f["ts"] = time.time()
+                        f["checked_at"] = now_str()
+                        save_db()
+                    st.rerun()
 
-function render() {
-  const app = document.getElementById("app");
-  if (state.view === "round") app.innerHTML = renderRound();
-  else if (state.view === "stats") app.innerHTML = renderStats();
-  else {
-    app.innerHTML = renderWa();
-    const wb = document.getElementById("wa-box");
-    if (wb) wb.textContent = buildReport(state.waMode);
-  }
-  renderNav();
-}
+    # 4. قائمة الإنجازات الخضراء قدامك (تم، تم، تم)
+    if resolved_today:
+        st.markdown("---")
+        st.markdown(f"##### ✅ تم الإنجاز والمراجعة ({len(resolved_today)})")
+        for res in reversed(resolved_today):
+            st.markdown(
+                f"<div class='task-card task-resolved'>✅ <b>{res['loc']}</b> — {res['detail']} ({res['state']})</div>",
+                unsafe_allow_html=True,
+            )
 
-// -----------------------------------------------------------------------------
-// 7. تصدير الدوال بأمان على window
-// -----------------------------------------------------------------------------
-window.setView = v => { state.view = v; holdVisible.clear(); save(); render(); };
-window.setFloor = fc => {
-  state.floor = fc;
-  holdVisible.clear();
-  const fl = FLOORS.find(f => f.code === fc);
-  if (fl && FLOOR_BY_CODE[state.selRoom]?.code !== fc) state.selRoom = String(fl.start);
-  buzz(6); save(); render();
-};
-window.pickRoom = c => { if (VALID_CODES.has(c)) { state.selRoom = c; holdVisible.add(c); state.stampMode = "inspect"; buzz(6); render(); } };
-window.tapRoom = tapRoom;
-window.applyAction = applyAction;
-window.setStamp = m => { state.stampMode = m; buzz(6); save(); render(); };
-window.setHideHours = v => { state.hideHours = Number(v) || 0; holdVisible.clear(); save(); render(); };
-window.collapseDoneNow = () => { holdVisible.clear(); buzz(8); render(); };
-window.jumpNearest = jumpNearest;
-window.openRoom = c => { if (VALID_CODES.has(c)) { state.floor = FLOOR_BY_CODE[c].code; state.selRoom = c; state.stampMode = "inspect"; state.view = "round"; holdVisible.add(c); render(); } };
-window.setWaMode = m => { state.waMode = m; save(); render(); };
-window.archiveAndCopy = archiveAndCopy;
-window.setPaperSec = v => { state.paperSecPerRoom = Math.max(3, Math.min(300, Number(v) || 25)); save(); render(); };
-window.setOpt = (k, v) => { state[k] = Boolean(v); save(); render(); };
-window.toggleTheme = () => { state.theme = state.theme === "dark" ? "light" : "dark"; document.documentElement.setAttribute("data-theme", state.theme); save(); render(); };
-window.doUndo = doUndo;
-window.confirmNewRound = confirmNewRound;
-window.exportJson = exportJson;
-window.closeModal = () => { modalState = null; renderModal(); };
-window.toggleGate = i => { if (modalState?.ok) { modalState.ok[i] = !modalState.ok[i]; renderModal(); } };
-window.confirmGate = () => { if (modalState?.ok?.every(Boolean)) { const fn = modalState.cb; modalState = null; renderModal(); fn(); } };
-window.confirmReset = () => openGate("تصفير جميع البيانات المحلية", [
-  "سيحذف كل الجولات والغرف والتكرار المزمن من هذا المتصفح.",
-  "يفضّل تصدير نسخة JSON قبل التصفير."
-], () => { state = defaultState(); holdVisible.clear(); undoStack = []; save(); render(); notify("🔄 تم التصفير"); });
-window.saveNote = code => {
-  const el = document.getElementById("note-in");
-  if (!el || !el.value.trim()) return;
-  pushUndo(`ملاحظة ${code}`);
-  state.rooms[code].notes.push({ text: el.value.trim().slice(0, 140), at: Date.now() });
-  el.value = ""; save(); notify("تم حفظ الملاحظة", "ok", true); render();
-};
+# ==============================================================================
+# الشاشة 3: الإرسال للواتساب (3️⃣ واتساب 📲)
+# ==============================================================================
+elif cur_tab == "whatsapp":
+    sup_label = SUPERVISOR_NAME.strip() or "فارس العصيمي"
 
-render();
-})();
-</script>
-</body>
-</html>
-"""
+    if worker_basket_count > 0:
+        op_msg = build_operator_whatsapp(undelivered_pests, open_reps)
+        st.markdown(
+            f'<a href="{wa_app_url(op_msg)}" class="wa-btn-worker">👷 1. أرسل طلبات المشغل ({worker_basket_count}) 📲</a>',
+            unsafe_allow_html=True,
+        )
 
-SAFE_CFG = json.dumps(APP_CFG, ensure_ascii=False).replace("</", "<\\/")
-PAGE = HTML_APP.replace("__CFG_JSON__", SAFE_CFG)
+    sup_msg = build_supervisor_whatsapp(
+        db["followups"],
+        open_reps,
+        fixed_reps,
+        sup_label,
+    )
+    st.markdown(
+        f'<a href="{wa_app_url(sup_msg)}" class="wa-btn">📋 2. أرسل التقرير للواتساب 📲</a>',
+        unsafe_allow_html=True,
+    )
 
-if hasattr(st, "iframe"):
-    st.iframe(PAGE, height=960)
-else:
-    components.html(PAGE, height=960, scrolling=True)
+    with st.expander("👁️ قراءة التقرير قبل الإرسال"):
+        st.text_area("التقرير:", value=sup_msg, height=220, label_visibility="collapsed")
+
+    with st.expander("📥 رابط ملصق سبت المُسلّم (لتسجيل الطالب ذاتياً بدون ID)"):
+        st.caption("أضف ?basket=1 في نهاية رابط موقعك وضعه في QR أو NFC على سلة التسليم تحت:")
+        st.code("https://رابط-تطبيقك.streamlit.app/?basket=1", language="text")
+
+    if st.button("🌅 يوم جديد (احفظ الغرف اللي تحتاج مراجعة)", use_container_width=True):
+        with db["lock"]:
+            db["repairs"] = [r for r in db["repairs"] if r["status"] == "مفتوح"]
+            db["followups"] = [
+                f
+                for f in db["followups"]
+                if f["state"] in [
+                    "بانتظار التشيك",
+                    "🍳 يطبخ — ينزّله في السبت",
+                    "📦 بانتظار تسليم المبيد",
+                    "⚠️ لم يُسلّم المبيد بعد",
+                ]
+            ]
+            save_db()
+        st.session_state["undo_stack"].clear()
+        st.session_state["floor_done_msg"] = ""
+        st.rerun()
+
+    if st.checkbox("تأكيد مسح كل السجلات"):
+        if st.button("🗑️ مسح الكل", use_container_width=True):
+            with db["lock"]:
+                db["repairs"].clear()
+                db["followups"].clear()
+                db["history"].clear()
+                save_db()
+            st.session_state["undo_stack"].clear()
+            st.session_state["floor_done_msg"] = ""
+            st.rerun()
