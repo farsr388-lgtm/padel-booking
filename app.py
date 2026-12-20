@@ -1,10 +1,12 @@
 """
-سكن جامعة 3 — نسخة «مباشر للواتساب» (v23)
+سكن جامعة 3 — نسخة النظافة والسخانات + فصل تقرير العامل (v24)
 7 أدوار × 19 غرفة = 133 غرفة (101–119 إلى 701–719)
-بدون تخزين محلي • بدون أسماء أشخاص • مبيدات وأعطال عامة بالأوردو
+• تقرير المشرف: نظافة وسخانات وسخان+نظافة فقط (+ مقارنة تطور الجولات)
+• تقرير العامل: مبيد (أردو) وصيانة عامة (أردو) فقط
+• حفظ محلي لمتابعة التطور على الجوال (سقف 120 جولة) + نسخ احتياطي
 
 التشغيل:
-    streamlit run sakan_rounds_v23_live.py
+    streamlit run sakan_rounds_v24_clean.py
 
 اختياري (.streamlit/secrets.toml):
     WHATSAPP_PHONE = "9665XXXXXXXX"
@@ -39,7 +41,7 @@ def _wa_phone() -> str:
 
 st.set_page_config(
     page_title="سكن جامعة 3",
-    page_icon="⚡",
+    page_icon="🧹",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
@@ -83,10 +85,14 @@ HTML_APP = r"""<!DOCTYPE html>
     --locked-bg: rgba(5, 150, 105, 0.20);
     --basket: #14b8a6;
     --basket-bg: rgba(20, 184, 166, 0.18);
-    --heater: #f59e0b;
-    --heater-bg: rgba(245, 158, 11, 0.18);
-    --pest: #a855f7;
-    --pest-bg: rgba(168, 85, 247, 0.20);
+    --clean: #fbbf24;
+    --clean-bg: rgba(251, 191, 36, 0.17);
+    --heater: #f97316;
+    --heater-bg: rgba(249, 115, 22, 0.18);
+    --both: #fb7185;
+    --both-bg: rgba(251, 113, 133, 0.18);
+    --pest: #c084fc;
+    --pest-bg: rgba(192, 132, 252, 0.18);
     --fault: #38bdf8;
     --fault-bg: rgba(56, 189, 248, 0.18);
     --urg: #fb7185;
@@ -108,12 +114,16 @@ HTML_APP = r"""<!DOCTYPE html>
     --locked-bg: rgba(5, 150, 105, 0.18);
     --basket: #0f766e;
     --basket-bg: rgba(20, 184, 166, 0.16);
-    --heater: #b45309;
-    --heater-bg: rgba(245, 158, 11, 0.16);
+    --clean: #b45309;
+    --clean-bg: rgba(245, 158, 11, 0.16);
+    --heater: #c2410c;
+    --heater-bg: rgba(234, 88, 12, 0.14);
+    --both: #be123c;
+    --both-bg: rgba(225, 29, 72, 0.13);
     --pest: #7e22ce;
-    --pest-bg: rgba(168, 85, 247, 0.14);
+    --pest-bg: rgba(168, 85, 247, 0.13);
     --fault: #0369a1;
-    --fault-bg: rgba(14, 165, 233, 0.14);
+    --fault-bg: rgba(14, 165, 233, 0.13);
     --urg: #be123c;
     --urg-bg: rgba(225, 29, 72, 0.12);
   }
@@ -142,7 +152,7 @@ HTML_APP = r"""<!DOCTYPE html>
     font-family: inherit; cursor: pointer; color: var(--ink);
     background: var(--surface-2); border: 1.5px solid var(--line);
     border-radius: 12px; padding: 9px 10px; font-size: 13px; font-weight: 800;
-    text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
   }
   button:active, a.btn-link:active { transform: scale(0.96); }
   button:disabled { opacity: 0.4; cursor: not-allowed; }
@@ -150,6 +160,7 @@ HTML_APP = r"""<!DOCTYPE html>
   .btn-wa { background: #25D366; color: #022c22; border-color: #25D366; font-weight: 900; }
   .btn-fault { background: var(--fault); color: #082f49; border-color: var(--fault); }
   .btn-urg { background: var(--urg-bg); color: var(--urg); border-color: var(--urg); }
+  .btn-save { background: var(--fault-bg); color: var(--fault); border-color: var(--fault); font-weight: 900; }
   .btn-ghost { background: transparent; border-color: var(--line); color: var(--muted); padding: 5px 9px; font-size: 11px; }
   .tab-btn { min-height: 44px; font-size: 14px; font-weight: 900; border-radius: 12px; background: var(--surface-2); color: var(--muted); }
   .tab-btn.active { background: var(--ok); color: #022c22; border-color: var(--ok); }
@@ -160,73 +171,83 @@ HTML_APP = r"""<!DOCTYPE html>
     border: 1px solid var(--line); background: var(--surface-2); color: var(--muted);
   }
   .p-ok { color: var(--ok); border-color: var(--ok); background: var(--ok-bg); }
+  .p-clean { color: var(--clean); border-color: var(--clean); background: var(--clean-bg); }
   .p-heater { color: var(--heater); border-color: var(--heater); background: var(--heater-bg); }
+  .p-both { color: var(--both); border-color: var(--both); background: var(--both-bg); }
   .p-pest { color: var(--pest); border-color: var(--pest); background: var(--pest-bg); }
   .p-fault { color: var(--fault); border-color: var(--fault); background: var(--fault-bg); }
 
-  /* 7 أدوار مضغوطة بشكل نظيف للجوال */
   .floor-bar { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); gap: 3px; }
-  .floor-btn { padding: 6px 1px; flex-direction: column; gap: 1px; font-size: 11px; border-radius: 10px; position: relative; }
+  .floor-btn { padding: 6px 1px; flex-direction: column; gap: 1px; font-size: 11px; border-radius: 10px; }
   .floor-btn.active { border: 2px solid var(--ok); background: var(--ok-bg); color: var(--ink); }
   .floor-btn .cnt { font-size: 8.5px; color: var(--muted); font-weight: 700; }
   .floor-btn .ind { font-size: 8.5px; font-weight: 900; color: var(--heater); line-height: 1; }
   .progress { height: 7px; border-radius: 999px; background: var(--surface-3); overflow: hidden; margin-top: 6px; }
   .progress > span { display: block; height: 100%; background: var(--ok); transition: width 180ms ease; }
 
-  .walk-num { font-size: 68px; font-weight: 900; line-height: 1; letter-spacing: 1px; }
-  .walk-ok { width: 100%; min-height: 84px; font-size: 25px; border-radius: 18px; background: var(--ok); color: #022c22; border: 2px solid var(--ok); font-weight: 900; }
+  .walk-num { font-size: 66px; font-weight: 900; line-height: 1; letter-spacing: 1px; }
+  .walk-ok { width: 100%; min-height: 78px; font-size: 22px; border-radius: 18px; background: var(--ok); color: #022c22; border: 2px solid var(--ok); font-weight: 900; }
   .walk-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
-  .walk-grid button { min-height: 62px; font-size: 13.5px; border-radius: 14px; padding: 6px 4px; }
+  .walk-grid button { min-height: 58px; font-size: 13px; border-radius: 13px; padding: 6px 4px; }
+  .worker-zone {
+    border: 1px dashed var(--line-strong); border-radius: 13px; padding: 7px;
+    display: flex; flex-direction: column; gap: 5px; background: var(--surface-2);
+  }
+  .worker-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .worker-grid button { min-height: 50px; font-size: 13px; border-radius: 12px; }
+
   .on-ok { background: var(--ok-bg); border: 2px solid var(--ok); color: var(--ok); }
   .on-locked { background: var(--locked-bg); border: 2px dashed var(--locked); color: var(--ok); }
+  .on-clean { background: var(--clean-bg); border: 2px solid var(--clean); color: var(--clean); }
   .on-heater { background: var(--heater-bg); border: 2px solid var(--heater); color: var(--heater); }
+  .on-both { background: var(--both-bg); border: 2px solid var(--both); color: var(--both); }
   .on-basket { background: var(--basket-bg); border: 2px solid var(--basket); color: var(--basket); }
   .on-pest { background: var(--pest-bg); border: 2px solid var(--pest); color: var(--pest); }
   .on-fault { background: var(--fault-bg); border: 2px solid var(--fault); color: var(--fault); }
-  .pin-on { background: var(--heater-bg); border-color: var(--heater); color: var(--heater); }
+  .pin-on { background: var(--clean-bg); border-color: var(--clean); color: var(--clean); }
 
   .dots { display: flex; gap: 5px; justify-content: center; align-items: center; flex-wrap: wrap; }
   .dot { min-width: 38px; height: 28px; border-radius: 9px; font-size: 11px; font-weight: 900; display: inline-flex; align-items: center; justify-content: center; border: 1.5px solid var(--line); background: var(--surface-2); padding: 0 4px; }
   .dot.cur { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink) inset; }
   .dot.d-ok { background: var(--ok-bg); border-color: var(--ok); }
   .dot.d-bad { background: var(--heater-bg); border-color: var(--heater); }
+  .dot.d-work { background: var(--pest-bg); border-color: var(--pest); border-style: dotted; }
   .dot.d-lock { background: var(--locked-bg); border-style: dashed; border-color: var(--locked); }
 
   .room-grid { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 5px; }
   .rm { min-height: 48px; padding: 5px 2px; border-radius: 11px; flex-direction: column; gap: 1px; font-size: 13px; font-weight: 900; }
-  .rm .tag { font-size: 9px; font-weight: 800; line-height: 1; }
+  .rm .tag { font-size: 8.5px; font-weight: 800; line-height: 1; }
   .rm.st-ok { background: var(--ok-bg); border-color: var(--ok); }
   .rm.st-locked { background: var(--locked-bg); border-color: var(--locked); border-style: dashed; }
   .rm.st-basket { background: var(--basket-bg); border-color: var(--basket); }
+  .rm.st-clean { background: var(--clean-bg); border-color: var(--clean); border-width: 2px; }
   .rm.st-heater { background: var(--heater-bg); border-color: var(--heater); border-width: 2px; }
-  .rm.st-pest { background: var(--pest-bg); border-color: var(--pest); border-width: 2px; }
-  .rm.st-fault { background: var(--fault-bg); border-color: var(--fault); border-width: 2px; }
+  .rm.st-both { background: var(--both-bg); border-color: var(--both); border-width: 2px; }
+  .rm.st-pest { background: var(--pest-bg); border-color: var(--pest); border-style: dashed; }
+  .rm.st-fault { background: var(--fault-bg); border-color: var(--fault); border-style: dashed; }
   .rm.st-sel { box-shadow: 0 0 0 2.5px var(--ink); }
 
   .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 6px; }
   @media (max-width: 500px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } }
   .kpi { background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 8px 6px; text-align: center; }
   .kpi .lbl { font-size: 10px; color: var(--muted); font-weight: 700; }
-  .kpi .val { font-size: 19px; font-weight: 900; line-height: 1.2; }
-  .kpi .mini { font-size: 10px; color: var(--muted); font-weight: 700; }
+  .kpi .val { font-size: 18px; font-weight: 900; line-height: 1.2; }
+  .kpi .mini { font-size: 9.5px; color: var(--muted); font-weight: 700; }
 
-  .analysis-box {
-    background: var(--surface-2); border: 1px solid var(--line);
-    border-radius: 12px; padding: 9px 11px; font-size: 12px; font-weight: 700; line-height: 1.75;
-  }
   .mode-bar { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
-  .mode-bar button { min-height: 44px; font-size: 12px; padding: 6px 4px; }
+  .mode-bar button { min-height: 46px; font-size: 11.5px; padding: 6px 4px; }
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
   .table-wrap { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; font-size: 11px; min-width: 440px; }
   th, td { border: 1px solid var(--line); padding: 6px; text-align: center; }
   th { background: var(--surface-2); font-weight: 900; }
   td:first-child, th:first-child { text-align: right; }
 
-  input[type="text"] {
-    width: 100%; font-family: inherit; font-size: 14px; font-weight: 700;
+  input[type="text"], textarea {
+    width: 100%; font-family: inherit; font-size: 13.5px; font-weight: 700;
     background: var(--surface-2); color: var(--ink);
-    border: 1.5px solid var(--line); border-radius: 11px; padding: 9px 10px;
+    border: 1.5px solid var(--line); border-radius: 11px; padding: 8px 10px;
   }
   input[type="checkbox"] { accent-color: var(--ok); width: 16px; height: 16px; vertical-align: middle; }
   pre.wa {
@@ -236,6 +257,19 @@ HTML_APP = r"""<!DOCTYPE html>
   }
   .note-row { display: flex; align-items: center; gap: 6px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 5px 8px; font-size: 12px; font-weight: 700; }
   .note-row .nt { flex: 1; }
+  .seg { display: inline-flex; gap: 3px; flex-shrink: 0; }
+  .seg button { padding: 5px 7px; font-size: 10.5px; border-radius: 9px; }
+  .seg button.active { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); }
+  .seg button.active-w { background: var(--pest-bg); border-color: var(--pest); color: var(--pest); }
+
+  .warn-banner {
+    background: var(--urg-bg); border: 1.5px solid var(--urg); color: var(--urg);
+    border-radius: 11px; padding: 8px 10px; font-size: 11.5px; font-weight: 800; text-align: center;
+  }
+  .trend-box {
+    background: var(--surface-2); border: 1px solid var(--line);
+    border-radius: 12px; padding: 9px 11px; font-size: 12px; font-weight: 700; line-height: 1.7;
+  }
   .toast-bar {
     position: fixed; top: 104px; left: 50%; transform: translateX(-50%); z-index: 70;
     max-width: 92vw; min-width: 220px; background: var(--surface-2);
@@ -249,14 +283,15 @@ HTML_APP = r"""<!DOCTYPE html>
     display: flex; align-items: center; justify-content: center; padding: 14px;
   }
   .modal {
-    width: 100%; max-width: 390px; background: var(--surface);
-    border: 1.5px solid var(--urg); border-radius: 16px; padding: 15px;
+    width: 100%; max-width: 400px; background: var(--surface);
+    border: 1.5px solid var(--line-strong); border-radius: 16px; padding: 15px;
     display: flex; flex-direction: column; gap: 10px;
   }
-  .notice {
-    font-size: 11px; font-weight: 700; color: var(--muted);
-    background: var(--surface-2); border: 1px dashed var(--line);
-    border-radius: 10px; padding: 7px 10px; text-align: center;
+  details summary { cursor: pointer; font-size: 13px; font-weight: 900; }
+  .hidden { display: none !important; }
+  .worker-strip {
+    background: var(--surface-2); border: 1px dashed var(--line); border-radius: 11px;
+    padding: 7px 10px; font-size: 11.5px; font-weight: 800; display: flex; justify-content: space-between; align-items: center; gap: 6px;
   }
 </style>
 </head>
@@ -266,6 +301,7 @@ HTML_APP = r"""<!DOCTYPE html>
 <div id="modal-root"></div>
 <header class="top-nav"><div id="top-inner" class="top-inner"></div></header>
 <main id="app" class="wrap"></main>
+<input id="json-in" type="file" accept=".json,application/json" class="hidden" />
 
 <script>
 (() => {
@@ -277,22 +313,28 @@ const TOTAL_ROOMS = FLOORS.reduce((a, f) => a + f.count, 0); // 133
 const VALID_CODES = new Set();
 const FLOOR_BY_CODE = {};
 const floorCodes = fl => Array.from({ length: fl.count }, (_, i) => String(fl.start + i));
+FLOORS.forEach(f => floorCodes(f).forEach(c => { VALID_CODES.add(c); FLOOR_BY_CODE[c] = f; }));
 
-FLOORS.forEach(f => {
-  floorCodes(f).forEach(c => { VALID_CODES.add(c); FLOOR_BY_CODE[c] = f; });
-});
+const STORE_KEY = "sakan_u3_clean_v24";
+const MAX_HISTORY = 120; // ~120 جولة نظافة وسخانات (حجم صغير جداً)
 
 // =============================================================================
-// 1. حالة الجلسة الحية (صفر تخزين محلي — الرسالة هي السجل)
+// 1. نموذج البيانات والحفظ المحلي الآمن (مع تنبيه فوري عند فشل الحفظ)
 // =============================================================================
 function blankRoom(code, floor) {
   return {
     code, floor,
-    visited: false, okClear: false, locked: false,
-    heater: false, basket: false,
-    pest: false,    // في التطبيق بق/مبيد ← وفي واتساب يُرسل مبيد بالأوردو فقط
-    fault: false,   // عطل عام ← العامل يفحصه ويحدد المطلوب
-    notes: []       // [{ id, text }]
+    // قسم المشرف (نظافة وسخانات فقط)
+    okClear: false,
+    locked: false,
+    clean: false,
+    heater: false,
+    basket: false,
+    // قسم العامل فقط (لا يُطبع أبداً في تقرير المشرف)
+    pest: false,     // يُرسل للعامل كمبيد بالأوردو فقط
+    fault: false,    // صيانة عامة بالأوردو
+    // الملاحظات معزولة لكل مستلم: { id, text, target: "sup" | "worker" }
+    notes: []
   };
 }
 
@@ -300,25 +342,117 @@ function defaultState() {
   const rooms = {};
   FLOORS.forEach(f => floorCodes(f).forEach(c => { rooms[c] = blankRoom(c, f.code); }));
   return {
+    ver: 24,
     theme: "dark",
-    view: "walk",       // walk | wa
-    floor: "7",         // يبدأ من الدور الخامس (701–719)
+    view: "walk",         // walk | wa
+    roundNum: 1,
+    floor: "7",           // يبدأ من الدور الخامس (701–719)
     selRoom: "701",
     showMap: false,
     pinRoom: false,
     justiceShield: true,
-    waMode: "full",     // full | worker | heaters
+    noteTarget: "sup",    // sup | worker
+    waMode: "sup",        // sup | worker | heaters
+    lastBackupAt: null,
+    history: [],          // [{ round, at, date, supVisited, locked, safetyPct, cleanOnly, heaterOnly, both, baskets }]
     rooms
   };
 }
 
-let state = defaultState();
-let noteSeq = 1;
+function safeParse(txt) {
+  return JSON.parse(txt, (k, v) => (k === "__proto__" || k === "constructor" || k === "prototype") ? undefined : v);
+}
+
+function normalizeState(raw) {
+  const out = defaultState();
+  if (!raw || typeof raw !== "object") return out;
+  out.theme = raw.theme === "light" ? "light" : "dark";
+  out.view = ["walk", "wa"].includes(raw.view) ? raw.view : "walk";
+  out.roundNum = Math.max(1, Number(raw.roundNum) || 1);
+  out.floor = FLOORS.some(f => f.code === String(raw.floor)) ? String(raw.floor) : "7";
+  out.selRoom = VALID_CODES.has(String(raw.selRoom)) ? String(raw.selRoom) : "701";
+  out.showMap = Boolean(raw.showMap);
+  out.pinRoom = Boolean(raw.pinRoom);
+  out.justiceShield = raw.justiceShield !== false;
+  out.noteTarget = raw.noteTarget === "worker" ? "worker" : "sup";
+  out.waMode = ["sup", "worker", "heaters"].includes(raw.waMode) ? raw.waMode : "sup";
+  out.lastBackupAt = Number(raw.lastBackupAt) || null;
+
+  if (Array.isArray(raw.history)) {
+    out.history = raw.history.slice(0, MAX_HISTORY).map(h => ({
+      round: Math.max(1, Number(h?.round) || 1),
+      at: Number(h?.at) || Date.now(),
+      date: String(h?.date || "").slice(0, 20),
+      supVisited: Math.max(0, Number(h?.supVisited) || 0),
+      locked: Math.max(0, Number(h?.locked) || 0),
+      safetyPct: (h?.safetyPct === null || h?.safetyPct === undefined) ? null : Number(h.safetyPct),
+      cleanOnly: Math.max(0, Number(h?.cleanOnly) || 0),
+      heaterOnly: Math.max(0, Number(h?.heaterOnly) || 0),
+      both: Math.max(0, Number(h?.both) || 0),
+      baskets: Math.max(0, Number(h?.baskets) || 0),
+    }));
+  }
+
+  if (raw.rooms && typeof raw.rooms === "object") {
+    VALID_CODES.forEach(c => {
+      const r = raw.rooms[c];
+      if (!r || typeof r !== "object") return;
+      const d = out.rooms[c];
+      d.okClear = Boolean(r.okClear);
+      d.locked = Boolean(r.locked);
+      d.clean = Boolean(r.clean);
+      d.heater = Boolean(r.heater);
+      d.basket = Boolean(r.basket);
+      if (d.basket) d.heater = true;
+      d.pest = Boolean(r.pest);
+      d.fault = Boolean(r.fault);
+      if (Array.isArray(r.notes)) {
+        d.notes = r.notes.slice(-15).map((n, idx) => ({
+          id: Number(n?.id) || (idx + 1),
+          text: String(n?.text || "").slice(0, 140),
+          target: n?.target === "worker" ? "worker" : "sup"
+        })).filter(n => n.text);
+      }
+    });
+  }
+  return out;
+}
+
+let storageError = false;
+let storageKB = 0;
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return defaultState();
+    storageKB = Math.round((new Blob([raw]).size / 1024) * 10) / 10;
+    return normalizeState(safeParse(raw));
+  } catch (e) {
+    storageError = true;
+    return defaultState();
+  }
+}
+
+let state = loadState();
+document.documentElement.setAttribute("data-theme", state.theme);
+
+function save() {
+  try {
+    const txt = JSON.stringify(state);
+    localStorage.setItem(STORE_KEY, txt);
+    storageKB = Math.round((new Blob([txt]).size / 1024) * 10) / 10;
+    storageError = false;
+  } catch (e) {
+    storageError = true;
+  }
+}
+
+let noteSeq = 100;
 let walkSkipped = new Set();
 let walkReview = false;
 let undoStack = [];
 let toastTimer = null;
-let showResetModal = false;
+let activeModal = null; // { title, body, okLabel, okClass, cb }
 
 const clone = o => { try { return structuredClone(o); } catch (e) { return JSON.parse(JSON.stringify(o)); } };
 const esc = v => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -374,6 +508,7 @@ function doUndo() {
   state.selRoom = prev.snap.selRoom;
   state.floor = prev.snap.floor;
   walkReview = true;
+  save();
   notify(`↩️ تراجعت عن: ${prev.label}`);
   render();
 }
@@ -388,84 +523,93 @@ function notify(msg, kind = "ok", withUndo = false) {
 }
 
 // =============================================================================
-// 2. الحسابات والتحليل الحي للبيانات الحالية
+// 2. دوال الفصل الدقيق بين المشرف (نظافة+سخان) والعامل (مبيد+صيانة)
 // =============================================================================
-const isVisited = r => Boolean(r.visited);
-const hasActiveIssue = r => Boolean((r.heater && !r.basket) || r.pest || r.fault);
+const isUnreturnedHeater = r => Boolean(r.heater && !r.basket);
+const hasSupIssue = r => Boolean(r.clean || isUnreturnedHeater(r));
+const isSupVisited = r => Boolean(r.okClear || r.locked || r.clean || r.heater || r.basket);
+const isAnyVisited = r => Boolean(isSupVisited(r) || r.pest || r.fault);
 
 function computeStats() {
   const s = {
-    visited: 0, locked: 0, safeCount: 0, safetyDenom: 0,
-    heaters: [], baskets: [], pests: [], faults: [],
-    lockedList: [], unvisited: [], notesList: [],
-    multiIssueRooms: [], byFloor: {}
+    // إحصاءات المشرف (معزولة تماماً عن البق والصيانة)
+    supVisited: 0, locked: 0, safeCount: 0, safetyDenom: 0,
+    cleanOnly: [], heaterOnly: [], both: [], baskets: [],
+    lockedList: [], supUnvisited: [], supNotes: [],
+    // إحصاءات العامل (معزولة تماماً عن النظافة والسخانات)
+    pests: [], faults: [], workerNotes: [],
+    // للتنقل في الجولة
+    anyVisited: 0,
+    byFloor: {}
   };
   FLOORS.forEach(f => {
-    s.byFloor[f.code] = { floor: f, visited: 0, locked: 0, heaters: [], baskets: [], pests: [], faults: [], issueTotal: 0 };
+    s.byFloor[f.code] = {
+      floor: f, anyVisited: 0, supVisited: 0, locked: 0,
+      cleanOnly: [], heaterOnly: [], both: [], baskets: [], supIssueTotal: 0
+    };
   });
 
   VALID_CODES.forEach(c => {
     const r = state.rooms[c], bf = s.byFloor[r.floor];
-    if (isVisited(r)) {
-      s.visited++; bf.visited++;
+    if (isAnyVisited(r)) { s.anyVisited++; bf.anyVisited++; }
+
+    if (isSupVisited(r)) {
+      s.supVisited++; bf.supVisited++;
       if (!r.locked) {
         s.safetyDenom++;
-        if (!hasActiveIssue(r)) s.safeCount++;
+        if (!hasSupIssue(r)) s.safeCount++;
       }
     } else {
-      s.unvisited.push(c);
+      s.supUnvisited.push(c);
     }
+
     if (r.locked) { s.locked++; bf.locked++; s.lockedList.push(c); }
-
-    const activeFlags = [];
-    if (r.heater && !r.basket) { s.heaters.push(c); bf.heaters.push(c); bf.issueTotal++; activeFlags.push("سخان"); }
     if (r.basket) { s.baskets.push(c); bf.baskets.push(c); }
-    if (r.pest) { s.pests.push(c); bf.pests.push(c); bf.issueTotal++; activeFlags.push("مبيد"); }
-    if (r.fault) { s.faults.push(c); bf.faults.push(c); bf.issueTotal++; activeFlags.push("عطل"); }
-    if (activeFlags.length >= 2) s.multiIssueRooms.push({ code: c, labels: activeFlags.join(" + ") });
 
-    r.notes.forEach(n => s.notesList.push({ code: c, text: n.text }));
+    const hAct = isUnreturnedHeater(r);
+    if (r.clean && hAct) { s.both.push(c); bf.both.push(c); bf.supIssueTotal++; }
+    else if (r.clean) { s.cleanOnly.push(c); bf.cleanOnly.push(c); bf.supIssueTotal++; }
+    else if (hAct) { s.heaterOnly.push(c); bf.heaterOnly.push(c); bf.supIssueTotal++; }
+
+    // قسم العامل فقط
+    if (r.pest) s.pests.push(c);
+    if (r.fault) s.faults.push(c);
+
+    r.notes.forEach(n => {
+      if (n.target === "worker") s.workerNotes.push({ code: c, text: n.text });
+      else s.supNotes.push({ code: c, text: n.text });
+    });
   });
 
-  s.coveragePct = Math.round((s.visited / TOTAL_ROOMS) * 1000) / 10;
+  s.supCoveragePct = Math.round((s.supVisited / TOTAL_ROOMS) * 1000) / 10;
   s.safetyPct = s.safetyDenom > 0 ? Math.round((s.safeCount / s.safetyDenom) * 1000) / 10 : null;
-  s.totalIssues = s.heaters.length + s.pests.length + s.faults.length;
-  s.totalHeatersSeen = s.heaters.length + s.baskets.length;
+  s.supIssuesTotal = s.cleanOnly.length + s.heaterOnly.length + s.both.length;
+  s.allCleanRooms = s.cleanOnly.length + s.both.length;
+  s.allActiveHeaters = s.heaterOnly.length + s.both.length;
+  s.totalHeatersSeen = s.allActiveHeaters + s.baskets.length;
   s.basketRate = s.totalHeatersSeen > 0 ? Math.round((s.baskets.length / s.totalHeatersSeen) * 100) : null;
+  s.workerTotal = s.pests.length + s.faults.length;
 
-  // نسب كل نوع من إجمالي البلاغات
-  s.heaterShare = s.totalIssues > 0 ? Math.round((s.heaters.length / s.totalIssues) * 100) : 0;
-  s.pestShare = s.totalIssues > 0 ? Math.round((s.pests.length / s.totalIssues) * 100) : 0;
-  s.faultShare = s.totalIssues > 0 ? Math.round((s.faults.length / s.totalIssues) * 100) : 0;
-
-  // أكثر دور تركزاً للبلاغات
-  const rankedFloors = FLOORS.map(f => s.byFloor[f.code]).filter(b => b.issueTotal > 0).sort((a, b) => b.issueTotal - a.issueTotal);
-  if (rankedFloors.length) {
-    const maxVal = rankedFloors[0].issueTotal;
-    s.topFloors = rankedFloors.filter(b => b.issueTotal === maxVal);
-    s.topFloorPct = s.totalIssues > 0 ? Math.round((maxVal / s.totalIssues) * 100) : 0;
-  } else {
-    s.topFloors = [];
-    s.topFloorPct = 0;
-  }
   return s;
 }
 
 // =============================================================================
-// 3. تنفيذ الإجراءات والتنقل السلس عبر كل الأدوار السبعة
+// 3. تنفيذ الإجراءات والتنقل السلس
 // =============================================================================
 function applyAction(code, act, opts = {}) {
   const r = state.rooms[code];
   if (!r) return false;
 
-  if (act === "heater" && !r.heater && state.justiceShield && r.pest) {
-    buzz(25);
-    notify(`🛡️ غرفة ${code} بها طلب مبيد مفتوح — درع العدالة منع السخان`, "warn");
-    return false;
+  if ((act === "heater" && !r.heater) || (act === "both" && !(r.heater && r.clean))) {
+    if (state.justiceShield && r.pest) {
+      buzz(25);
+      notify(`🛡️ غرفة ${code} بها طلب مبيد مفتوح — درع العدالة منع تسجيل السخان`, "warn");
+      return false;
+    }
   }
-  if (act === "ok" && !r.okClear && hasActiveIssue(r)) {
+  if (act === "ok" && !r.okClear && hasSupIssue(r)) {
     buzz(20);
-    notify(`⚠️ غرفة ${code} عليها حالة مفتوحة — أغلقها أولاً`, "warn");
+    notify(`⚠️ غرفة ${code} عليها نظافة أو سخان — أغلقها أولاً`, "warn");
     return false;
   }
 
@@ -478,22 +622,29 @@ function applyAction(code, act, opts = {}) {
   } else if (act === "locked") {
     r.locked = !r.locked;
     if (r.locked) r.okClear = false;
+  } else if (act === "clean") {
+    r.clean = !r.clean;
+    if (r.clean) { r.okClear = false; r.locked = false; }
   } else if (act === "heater") {
     r.heater = !r.heater;
     if (r.heater) { r.okClear = false; r.locked = false; r.basket = false; }
     else { r.basket = false; }
+  } else if (act === "both") {
+    if (r.clean && isUnreturnedHeater(r)) {
+      r.clean = false; r.heater = false; r.basket = false;
+    } else {
+      r.clean = true; r.heater = true; r.basket = false; r.okClear = false; r.locked = false;
+    }
   } else if (act === "basket") {
     r.basket = !r.basket;
     if (r.basket) { r.heater = true; r.okClear = false; r.locked = false; }
   } else if (act === "pest") {
-    r.pest = !r.pest;
-    if (r.pest) { r.okClear = false; r.locked = false; }
+    r.pest = !r.pest; // مستقل عن نظافة/سخان
   } else if (act === "fault") {
-    r.fault = !r.fault;
-    if (r.fault) { r.okClear = false; r.locked = false; }
+    r.fault = !r.fault; // مستقل عن نظافة/سخان
   }
 
-  r.visited = Boolean(r.okClear || r.locked || r.heater || r.basket || r.pest || r.fault);
+  save();
   if (!opts.silent) render();
   return true;
 }
@@ -502,15 +653,15 @@ function walkNext(code) {
   const fl = FLOOR_BY_CODE[code] || FLOORS.find(f => f.code === state.floor);
   const codes = floorCodes(fl), i = Math.max(0, codes.indexOf(code));
   const order = codes.slice(i + 1).concat(codes.slice(0, i), [code]);
-  return order.find(c => !isVisited(state.rooms[c]) && !walkSkipped.has(c))
-      || order.find(c => !isVisited(state.rooms[c])) || null;
+  return order.find(c => !isAnyVisited(state.rooms[c]) && !walkSkipped.has(c))
+      || order.find(c => !isAnyVisited(state.rooms[c])) || null;
 }
 
 function findNextUnvisitedFloor() {
   const curIdx = FLOORS.findIndex(f => f.code === state.floor);
   for (let offset = 1; offset <= FLOORS.length; offset++) {
     const fl = FLOORS[(curIdx + offset) % FLOORS.length];
-    if (floorCodes(fl).some(c => !isVisited(state.rooms[c]))) return fl;
+    if (floorCodes(fl).some(c => !isAnyVisited(state.rooms[c]))) return fl;
   }
   return null;
 }
@@ -520,7 +671,7 @@ function walkAdvance(code) {
   walkReview = false;
   const nxt = walkNext(code);
   if (nxt) state.selRoom = nxt;
-  render();
+  save(); render();
 }
 
 function walkStamp(act) {
@@ -530,7 +681,9 @@ function walkStamp(act) {
   const already = !stayHere && (
     (act === "ok" && r.okClear) ||
     (act === "locked" && r.locked) ||
-    (act === "heater" && r.heater && !r.basket) ||
+    (act === "clean" && r.clean) ||
+    (act === "heater" && isUnreturnedHeater(r)) ||
+    (act === "both" && r.clean && isUnreturnedHeater(r)) ||
     (act === "basket" && r.basket) ||
     (act === "pest" && r.pest) ||
     (act === "fault" && r.fault)
@@ -553,37 +706,43 @@ function walkSkip() {
   walkReview = false;
   const nxt = walkNext(state.selRoom);
   if (nxt) state.selRoom = nxt;
-  buzz(6); render();
+  buzz(6); save(); render();
 }
 
 function walkPrev() {
   const fl = FLOOR_BY_CODE[state.selRoom] || FLOORS[0];
   const codes = floorCodes(fl), i = codes.indexOf(state.selRoom);
   state.selRoom = codes[(i - 1 + codes.length) % codes.length];
-  walkReview = true; buzz(6); render();
+  walkReview = true; buzz(6); save(); render();
 }
 
 function walkNextFloor() {
   const nf = findNextUnvisitedFloor();
-  if (!nf) { state.view = "wa"; state.waMode = "full"; render(); return; }
+  if (!nf) { state.view = "wa"; state.waMode = "sup"; save(); render(); return; }
   setFloor(nf.code);
 }
 
 // =============================================================================
-// 4. بناء رسائل واتساب (بدون أي أسماء أشخاص • مبيد وأعطال بالأوردو • تحليل كامل)
+// 4. التقارير المعزولة تماماً (المشرف = نظافة وسخانات فقط | العامل = مبيد وصيانة)
 // =============================================================================
+function deltaTxt(cur, prev, unit = "") {
+  const d = Math.round((cur - prev) * 10) / 10;
+  if (d === 0) return `ثابت`;
+  return `${d > 0 ? "+" : ""}${d}${unit}`;
+}
+
 function buildReport(mode) {
   const s = computeStats();
   const now = Date.now();
   const stamp = `${fmtGregDate(now)} — ${fmtGregTime(now)}`;
 
-  // 1. رسالة العامل (مبيدات + أعطال عامة بالأوردو — بدون اسم، تصلح للإرسال لأكثر من شخص)
+  // 1. تقرير العامل ONLY (مبيد + صيانة عامة بالأوردو — بدون أي نظافة أو سخانات أو أسماء)
   if (mode === "worker") {
     const lines = [
       "السلام عليكم 🌹",
       "🏢 *سكن جامعة 3* | *یونیورسٹی ہاسٹل 3*",
       `📅 ${stamp}`,
-      `📊 مبيد / سپرے: *${s.pests.length}* | عطل عام / خرابی: *${s.faults.length}*`,
+      `📊 مبيد / سپرے: *${s.pests.length}* | صيانة عامة / خرابی: *${s.faults.length}*`,
       "────────────────────"
     ];
     if (s.pests.length) {
@@ -594,13 +753,17 @@ function buildReport(mode) {
     }
     if (s.faults.length) {
       if (s.pests.length) lines.push("");
-      lines.push("🔧 *عطل عام (خرابی — چیک کرنا ہے):*");
+      lines.push("🔧 *صيانة عامة (خرابی — چیک کرنا ہے):*");
       s.faults.forEach(c => {
         lines.push(`• کمرہ *${c}* (${FLOOR_BY_CODE[c].urdu}) : خرابی چیک کر کے بتائیں — ✅ | ❌`);
       });
     }
-    if (!s.pests.length && !s.faults.length) {
-      lines.push("✅ لا توجد مبيدات أو أعطال حالياً.");
+    if (s.workerNotes.length) {
+      lines.push("", "📝 *ملاحظات للعامل / نوٹ:*");
+      s.workerNotes.forEach(n => lines.push(`• کمرہ ${n.code}: ${n.text}`));
+    }
+    if (!s.pests.length && !s.faults.length && !s.workerNotes.length) {
+      lines.push("✅ لا توجد مبيدات أو صيانة عامة حالياً.");
       lines.push("✅ ابھی کوئی سپرے یا خرابی درج نہیں ہے۔");
     } else {
       lines.push(
@@ -612,95 +775,98 @@ function buildReport(mode) {
     return lines.join("\n");
   }
 
-  // 2. السخانات والمقفلة فقط
+  // 2. تقرير السخانات فقط (خاص بالمشرف)
   if (mode === "heaters") {
+    const heaterAll = s.heaterOnly.concat(s.both);
     const lines = [
-      "🔥 *السخانات والمتابعة — سكن جامعة 3*",
+      `🔥 *السخانات والمتابعة — سكن جامعة 3 (جولة ${state.roundNum})*`,
       `📅 ${stamp}`,
-      `• سخانات غير مسلّمة: *${s.heaters.length}* | بالسبت: *${s.baskets.length}*${s.basketRate !== null ? ` (نسبة التسليم: ${s.basketRate}%)` : ""}`,
-      `• مقفلة: ${s.locked} | لم تُفحص: ${s.unvisited.length}`,
+      `• سخانات غير مسلّمة: *${heaterAll.length}* | بالسبت: *${s.baskets.length}*${s.basketRate !== null ? ` (تسليم ${s.basketRate}%)` : ""}`,
+      `• مقفلة: ${s.locked} | لم تُفحص: ${s.supUnvisited.length}`,
       "────────────────────"
     ];
     FLOORS.forEach(f => {
       const bf = s.byFloor[f.code];
-      if (bf.heaters.length) lines.push(`• ${f.name} — سخان (${bf.heaters.length}): ${compressRanges(bf.heaters)}`);
+      const fHeat = bf.heaterOnly.concat(bf.both);
+      if (fHeat.length) lines.push(`• ${f.name} — سخان (${fHeat.length}): ${compressRanges(fHeat)}`);
       if (bf.baskets.length) lines.push(`• ${f.name} — بالسبت (${bf.baskets.length}): ${compressRanges(bf.baskets)}`);
     });
     if (s.lockedList.length) lines.push(`🔒 مقفلة (${s.locked}): ${compressRanges(s.lockedList)}`);
-    if (!s.heaters.length && !s.baskets.length && !s.lockedList.length) {
+    if (!heaterAll.length && !s.baskets.length && !s.lockedList.length) {
       lines.push("✅ لا سخانات أو غرف مقفلة حالياً.");
     }
     return lines.join("\n");
   }
 
-  // 3. الملخص التحليلي الكامل (سخانات + مبيدات + أعطال عامة + تحليل الأدوار)
+  // 3. التقرير العام للمشرف (نظافة وسخانات وسخان+نظافة فقط — صفر بق وصفر صيانة!)
   const lines = [
     "السلام عليكم 🌹",
-    "📊 *ملخص الجولة والتحليل — سكن جامعة 3*",
+    `📊 *تقرير النظافة والسخانات — سكن جامعة 3 (جولة ${state.roundNum})*`,
     `📅 ${stamp}`,
     "────────────────────",
-    "*📌 المؤشرات العامة:*",
-    `• التغطية: *${s.visited}/${TOTAL_ROOMS}* (${s.coveragePct}%) | لم تُفحص: ${s.unvisited.length}`,
-    `• مقفلة: ${s.locked} | السلامة (غير المقفلة): *${s.safetyPct === null ? "—" : s.safetyPct + "%"}* (${s.safeCount}/${s.safetyDenom})`,
-    `• إجمالي البلاغات النشطة: *${s.totalIssues}*`,
+    `• المفحوص: *${s.supVisited}/${TOTAL_ROOMS}* (${s.supCoveragePct}%) | لم تُفحص: ${s.supUnvisited.length}`,
+    `• مقفلة: ${s.locked} | نسبة الالتزام والسلامة: *${s.safetyPct === null ? "—" : s.safetyPct + "%"}* (${s.safeCount}/${s.safetyDenom})`,
+    `• إجمالي ملاحظات النظافة والسخانات: *${s.supIssuesTotal}*`,
+    `  - 🗑️ نظافة فقط: *${s.cleanOnly.length}*`,
+    `  - 🔥 سخان فقط: *${s.heaterOnly.length}*`,
+    `  - ⚠️ سخان + نظافة: *${s.both.length}*`,
+    `• 📥 سخانات بالسبت: *${s.baskets.length}*${s.basketRate !== null ? ` (نسبة التسليم: ${s.basketRate}%)` : ""}`
   ];
 
-  if (s.totalIssues > 0) {
-    lines.push(
-      `  - 🔥 سخانات غير مسلّمة: *${s.heaters.length}* (${s.heaterShare}%) | بالسبت: *${s.baskets.length}*${s.basketRate !== null ? ` (تسليم ${s.basketRate}%)` : ""}`,
-      `  - 🪲 مبيدات (کیڑے مار دوا): *${s.pests.length}* (${s.pestShare}%)`,
-      `  - 🔧 أعطال عامة (خرابی — للفحص): *${s.faults.length}* (${s.faultShare}%)`
-    );
-  } else {
-    lines.push(`  - 🔥 سخانات: 0 | بالسبت: ${s.baskets.length} | 🪲 مبيدات: 0 | 🔧 أعطال: 0`);
-  }
-  if (s.notesList.length) lines.push(`• ملاحظات مضافة: *${s.notesList.length}*`);
-
-  // سطور التحليل المركّز
-  if (s.topFloors.length || s.multiIssueRooms.length) {
-    lines.push("", "*🔎 التحليل:*");
-    if (s.topFloors.length) {
-      const names = s.topFloors.map(b => `${b.floor.name} (${b.issueTotal})`).join("، ");
-      lines.push(`• أعلى تركّز للبلاغات: ${names} — ${s.topFloorPct}% من إجمالي البلاغات.`);
+  // إضافة مقارنة التطور عن الجولة السابقة إن وجدت
+  if (state.history.length > 0) {
+    const prev = state.history[0];
+    const pClean = prev.cleanOnly + prev.both;
+    const pHeat = prev.heaterOnly + prev.both;
+    const parts = [];
+    if (s.safetyPct !== null && prev.safetyPct !== null) {
+      parts.push(`الالتزام ${deltaTxt(s.safetyPct, prev.safetyPct, "%")}`);
     }
-    if (s.multiIssueRooms.length) {
-      lines.push(`• غرف بها أكثر من حالة (${s.multiIssueRooms.length}): ${s.multiIssueRooms.map(x => `${x.code} (${x.labels})`).join("، ")}`);
-    }
+    parts.push(`النظافة ${deltaTxt(s.allCleanRooms, pClean)}`);
+    parts.push(`السخانات ${deltaTxt(s.allActiveHeaters, pHeat)}`);
+    lines.push(`• 📈 التطور عن جولة ${prev.round}: ${parts.join(" | ")}`);
   }
 
   lines.push("────────────────────");
-  if (s.heaters.length) {
-    lines.push(`🔥 *سخانات غير مسلّمة (${s.heaters.length}):*`);
+  if (s.cleanOnly.length) {
+    lines.push(`🗑️ *نظافة فقط (${s.cleanOnly.length}):*`);
     FLOORS.forEach(f => {
-      const hs = s.byFloor[f.code].heaters;
-      if (hs.length) lines.push(`  • ${f.short}: ${compressRanges(hs)}`);
+      const a = s.byFloor[f.code].cleanOnly;
+      if (a.length) lines.push(`  • ${f.short}: ${compressRanges(a)}`);
     });
   }
-  if (s.baskets.length) lines.push(`📥 *بالسبت (${s.baskets.length}):* ${compressRanges(s.baskets)}`);
-  if (s.pests.length) {
-    lines.push(`🪲 *مبيدات — کیڑے مار دوا (${s.pests.length}):*`);
+  if (s.heaterOnly.length) {
+    lines.push(`🔥 *سخان فقط — غير مسلّم (${s.heaterOnly.length}):*`);
     FLOORS.forEach(f => {
-      const ps = s.byFloor[f.code].pests;
-      if (ps.length) lines.push(`  • ${f.short}: ${compressRanges(ps)}`);
+      const a = s.byFloor[f.code].heaterOnly;
+      if (a.length) lines.push(`  • ${f.short}: ${compressRanges(a)}`);
     });
   }
-  if (s.faults.length) {
-    lines.push(`🔧 *أعطال عامة — خرابی / چیک کرنا ہے (${s.faults.length}):*`);
+  if (s.both.length) {
+    lines.push(`⚠️ *سخان + نظافة (${s.both.length}):*`);
     FLOORS.forEach(f => {
-      const fs = s.byFloor[f.code].faults;
-      if (fs.length) lines.push(`  • ${f.short}: ${compressRanges(fs)}`);
+      const a = s.byFloor[f.code].both;
+      if (a.length) lines.push(`  • ${f.short}: ${compressRanges(a)}`);
     });
   }
-  if (s.notesList.length) {
-    lines.push(`📝 *الملاحظات (${s.notesList.length}):*`);
-    s.notesList.forEach(n => lines.push(`  • ${n.code}: ${n.text}`));
+  if (s.baskets.length) {
+    lines.push(`📥 *سخانات بالسبت (${s.baskets.length}):* ${compressRanges(s.baskets)}`);
   }
-  if (s.lockedList.length) lines.push(`🔒 *مقفلة (${s.locked}):* ${compressRanges(s.lockedList)}`);
+  if (s.supNotes.length) {
+    lines.push(`📝 *ملاحظات (${s.supNotes.length}):*`);
+    s.supNotes.forEach(n => lines.push(`  • ${n.code}: ${n.text}`));
+  }
+  if (s.lockedList.length) {
+    lines.push(`🔒 *مقفلة (${s.locked}):* ${compressRanges(s.lockedList)}`);
+  }
+  if (!s.supIssuesTotal && !s.baskets.length && !s.supNotes.length) {
+    lines.push("✅ لا توجد مخالفات نظافة أو سخانات في هذه الجولة.");
+  }
 
-  lines.push("────────────────────", "*الأدوار (مُزار | مقفل | سخان | مبيد | عطل):*");
+  lines.push("────────────────────", "*الأدوار (مُزار | مقفل | نظافة | سخان | مشترك | سبت):*");
   FLOORS.forEach(f => {
     const b = s.byFloor[f.code];
-    lines.push(`• ${f.short}: ${b.visited}/${f.count} | ${b.locked} | ${b.heaters.length} | ${b.pests.length} | ${b.faults.length}`);
+    lines.push(`• ${f.short}: ${b.supVisited}/${f.count} | ${b.locked} | ${b.cleanOnly.length} | ${b.heaterOnly.length} | ${b.both.length} | ${b.baskets.length}`);
   });
   return lines.join("\n");
 }
@@ -717,16 +883,126 @@ function fallbackCopy(txt) {
   } catch (e) { return false; }
 }
 
-function copyReport() {
-  const txt = buildReport(state.waMode);
-  const done = ok => notify(ok ? "📋 نُسخت الرسالة" : "اضغط مطولاً على النص للنسخ", ok ? "ok" : "warn");
+function copyText(txt, okMsg) {
+  const done = ok => notify(ok ? okMsg : "اضغط مطولاً على النص للنسخ", ok ? "ok" : "warn");
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(txt).then(() => done(true)).catch(() => done(fallbackCopy(txt)));
   } else done(fallbackCopy(txt));
 }
 
 // =============================================================================
-// 5. العرض (شريط علوي ثابت + شاشتان فقط)
+// 5. التطور بين الجولات + النسخ الاحتياطي
+// =============================================================================
+function sparkSvg(points) {
+  if (points.length < 2) return "";
+  const w = 260, h = 48, step = w / (points.length - 1);
+  const coords = points.map((v, i) => [i * step, h - 6 - (Math.max(0, Math.min(100, v)) / 100) * (h - 14)]);
+  const last = coords[coords.length - 1];
+  return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" style="direction:ltr" role="img" aria-label="تطور نسبة الالتزام"><polyline points="${coords.map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ")}" fill="none" stroke="var(--ok)" stroke-width="2.5" stroke-linejoin="round"/><circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="4" fill="var(--ok)"/></svg>`;
+}
+
+function openSaveNewRoundModal() {
+  const s = computeStats();
+  activeModal = {
+    title: `حفظ الجولة ${state.roundNum} وبدء جولة ${state.roundNum + 1}؟`,
+    body: `تأكد من إرسال تقارير واتساب (المشرف والعامل) أولاً. سيُحفظ ملخص النظافة والسخانات (${s.supVisited}/${TOTAL_ROOMS} • نظافة: ${s.allCleanRooms} • سخانات: ${s.allActiveHeaters}) في سجل التطور، وتُصفَّر الغرف لجولة جديدة.`,
+    okLabel: "💾 حفظ وبدء الجديدة",
+    okClass: "btn-ok",
+    cb: () => {
+      const st = computeStats();
+      state.history.unshift({
+        round: state.roundNum,
+        at: Date.now(),
+        date: fmtGregDate(Date.now()),
+        supVisited: st.supVisited,
+        locked: st.locked,
+        safetyPct: st.safetyPct,
+        cleanOnly: st.cleanOnly.length,
+        heaterOnly: st.heaterOnly.length,
+        both: st.both.length,
+        baskets: st.baskets.length
+      });
+      if (state.history.length > MAX_HISTORY) state.history.pop();
+      state.roundNum++;
+      state.floor = "7";
+      state.selRoom = "701";
+      FLOORS.forEach(f => floorCodes(f).forEach(c => { state.rooms[c] = blankRoom(c, f.code); }));
+      walkSkipped.clear(); walkReview = false; undoStack = [];
+      save();
+      notify(`✅ حُفظت الجولة وبدأت الجولة ${state.roundNum}`);
+      render();
+    }
+  };
+  renderModal();
+}
+
+function openResetAllModal() {
+  activeModal = {
+    title: "مسح كل البيانات وسجل التطور؟",
+    body: "سيحذف كل الجولات المحفوظة محلياً وحالة الغرف الحالية من هذا المتصفح. يفضّل نسخ نسخة احتياطية قبل المسح.",
+    okLabel: "🗑️ نعم، امسح الكل",
+    okClass: "btn-urg",
+    cb: () => {
+      const theme = state.theme;
+      state = defaultState();
+      state.theme = theme;
+      walkSkipped.clear(); walkReview = false; undoStack = [];
+      save();
+      notify("🔄 تم المسح الكامل");
+      render();
+    }
+  };
+  renderModal();
+}
+
+function copyBackup() {
+  state.lastBackupAt = Date.now();
+  save();
+  copyText(JSON.stringify(state), "📋 نُسخت النسخة الاحتياطية — الصقها في ملاحظاتك أو واتساب لنفسك");
+}
+
+function exportJson() {
+  state.lastBackupAt = Date.now();
+  save();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }));
+  a.download = `sakan-u3-clean-r${state.roundNum}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  notify("⬇️ حُفظ ملف JSON");
+}
+
+function askImport(parsed, label) {
+  activeModal = {
+    title: "استيراد نسخة احتياطية؟",
+    body: `سيتم استبدال البيانات الحالية على هذا الجهاز بـ (${label}).`,
+    okLabel: "⬆️ استيراد",
+    okClass: "btn-ok",
+    cb: () => {
+      state = normalizeState(parsed);
+      document.documentElement.setAttribute("data-theme", state.theme);
+      walkSkipped.clear(); walkReview = false; undoStack = [];
+      save();
+      notify("✅ تم الاستيراد بنجاح");
+      render();
+    }
+  };
+  renderModal();
+}
+
+document.getElementById("json-in").addEventListener("change", (ev) => {
+  const file = ev.target.files?.[0]; if (!file) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try { askImport(safeParse(String(rd.result)), file.name); }
+    catch (e) { notify("⛔ ملف غير صالح", "warn"); }
+  };
+  rd.readAsText(file);
+  ev.target.value = "";
+});
+
+// =============================================================================
+// 6. الواجهة (شاشتان: الجولة • التقارير والتطور)
 // =============================================================================
 function renderTop() {
   const s = computeStats();
@@ -734,19 +1010,20 @@ function renderTop() {
     <div class="row between">
       <div class="row" style="gap:4px">
         <span class="title">سكن جامعة 3</span>
-        <span class="pill p-fault">${s.visited}/${TOTAL_ROOMS}</span>
-        ${s.heaters.length ? `<span class="pill p-heater">🔥${s.heaters.length}</span>` : ""}
-        ${s.pests.length ? `<span class="pill p-pest">🪲${s.pests.length}</span>` : ""}
-        ${s.faults.length ? `<span class="pill p-fault">🔧${s.faults.length}</span>` : ""}
+        <span class="pill p-ok">ج${state.roundNum}</span>
+        <span class="pill">${s.supVisited}/${TOTAL_ROOMS}</span>
+        ${s.allCleanRooms ? `<span class="pill p-clean">🗑️${s.allCleanRooms}</span>` : ""}
+        ${s.allActiveHeaters ? `<span class="pill p-heater">🔥${s.allActiveHeaters}</span>` : ""}
       </div>
       <div class="row" style="gap:4px">
         <button class="btn-ghost" onclick="toggleTheme()" title="ليلي/نهاري">${state.theme === "dark" ? "☀️" : "🌙"}</button>
         <button class="btn-ghost" onclick="doUndo()" ${undoStack.length ? "" : "disabled"}>↩️ ${undoStack.length || ""}</button>
       </div>
     </div>
+    ${storageError ? `<div class="warn-banner">⚠️ تعذّر الحفظ المحلي على المتصفح — أرسل التقارير على واتساب أو انسخ نسخة احتياطية قبل الإغلاق</div>` : ""}
     <div class="nav-tabs">
       <button class="tab-btn ${state.view === "walk" ? "active" : ""}" onclick="setView('walk')">🚶 الجولة</button>
-      <button class="tab-btn ${state.view === "wa" ? "active" : ""}" onclick="setView('wa')">📲 الأرقام وواتساب</button>
+      <button class="tab-btn ${state.view === "wa" ? "active" : ""}" onclick="setView('wa')">📲 التقارير والتطور</button>
     </div>
   `;
 }
@@ -758,7 +1035,7 @@ function renderWalk() {
   if ((FLOOR_BY_CODE[state.selRoom] || {}).code !== fl.code) {
     state.selRoom = walkNext(codes[codes.length - 1]) || codes[0];
   }
-  const doneN = codes.filter(c => isVisited(state.rooms[c])).length;
+  const doneN = codes.filter(c => isAnyVisited(state.rooms[c])).length;
   const complete = doneN === fl.count && !walkReview;
   const bf = s.byFloor[fl.code];
 
@@ -767,7 +1044,7 @@ function renderWalk() {
     <div class="floor-bar">
       ${FLOORS.map(f => {
         const b = s.byFloor[f.code];
-        return `<button class="floor-btn ${f.code === state.floor ? "active" : ""}" onclick="setFloor('${f.code}')">${f.short}<span class="cnt">${b.visited}/${f.count}</span>${b.issueTotal ? `<span class="ind">●${b.issueTotal}</span>` : ""}</button>`;
+        return `<button class="floor-btn ${f.code === state.floor ? "active" : ""}" onclick="setFloor('${f.code}')">${f.short}<span class="cnt">${b.anyVisited}/${f.count}</span>${b.supIssueTotal ? `<span class="ind">●${b.supIssueTotal}</span>` : ""}</button>`;
       }).join("")}
     </div>
     <div class="progress"><span style="width:${Math.round((doneN / fl.count) * 100)}%"></span></div>
@@ -781,20 +1058,23 @@ function renderWalk() {
         ${codes.map(c => {
           const r = state.rooms[c];
           let cls = "";
-          if (r.pest) cls = "st-pest";
-          else if (r.fault) cls = "st-fault";
-          else if (r.heater && !r.basket) cls = "st-heater";
+          if (r.clean && isUnreturnedHeater(r)) cls = "st-both";
+          else if (isUnreturnedHeater(r)) cls = "st-heater";
+          else if (r.clean) cls = "st-clean";
           else if (r.basket) cls = "st-basket";
           else if (r.locked) cls = "st-locked";
           else if (r.okClear) cls = "st-ok";
+          else if (r.pest) cls = "st-pest";
+          else if (r.fault) cls = "st-fault";
           if (c === state.selRoom) cls += " st-sel";
           const tag = [
+            r.clean ? "🗑️" : "",
+            isUnreturnedHeater(r) ? "🔥" : r.basket ? "📥" : "",
+            r.locked ? "🔒" : (r.okClear && !hasSupIssue(r) ? "✓" : ""),
             r.pest ? "🪲" : "",
             r.fault ? "🔧" : "",
-            r.heater && !r.basket ? "🔥" : r.basket ? "📥" : "",
-            r.locked ? "🔒" : (r.okClear && !hasActiveIssue(r) ? "✓" : ""),
             r.notes.length ? "📝" : ""
-          ].filter(Boolean).join(" ");
+          ].filter(Boolean).join("");
           return `<button class="rm ${cls}" onclick="pickRoom('${c}')">${c}<span class="tag">${tag || "—"}</span></button>`;
         }).join("")}
       </div>
@@ -808,12 +1088,12 @@ function renderWalk() {
     <section class="card" style="display:flex;flex-direction:column;gap:9px;border-color:var(--ok)">
       <div class="title" style="font-size:18px">✅ اكتمل ${esc(fl.name)}</div>
       <div class="row">
-        <span class="pill p-heater">🔥 سخان ${bf.heaters.length}</span>
-        <span class="pill p-pest">🪲 مبيد ${bf.pests.length}</span>
-        <span class="pill p-fault">🔧 عطل ${bf.faults.length}</span>
+        <span class="pill p-clean">🗑️ نظافة ${bf.cleanOnly.length}</span>
+        <span class="pill p-heater">🔥 سخان ${bf.heaterOnly.length}</span>
+        <span class="pill p-both">⚠️ مشترك ${bf.both.length}</span>
         <span class="pill">🔒 مقفلة ${lockedHere.length}</span>
       </div>
-      <button class="walk-ok" onclick="walkNextFloor()">${nextFl ? `${esc(nextFl.name)} التالي ▶` : "📲 شوف الملخص والرسالة"}</button>
+      <button class="walk-ok" onclick="walkNextFloor()">${nextFl ? `${esc(nextFl.name)} التالي ▶` : "📲 شوف التقارير والتطور"}</button>
       <div class="grid-2">
         <button onclick="toggleMap()">${state.showMap ? "إخفاء الخريطة" : "🗺️ عرض الخريطة"}</button>
         ${lockedHere.length ? `<button onclick="revisitLocked()">🔒 ارجع للمقفلة (${lockedHere.length})</button>` : `<button onclick="walkPrev()">⬅ راجع غرفة</button>`}
@@ -822,19 +1102,23 @@ function renderWalk() {
   }
 
   const code = state.selRoom, r = state.rooms[code];
-  const issue = hasActiveIssue(r);
+  const supIssue = hasSupIssue(r);
   const chips = [];
-  if (r.pest) chips.push(`<span class="pill p-pest">🪲 مبيد</span>`);
-  if (r.fault) chips.push(`<span class="pill p-fault">🔧 عطل عام</span>`);
-  if (r.heater && !r.basket) chips.push(`<span class="pill p-heater">🔥 سخان</span>`);
+  if (r.clean && isUnreturnedHeater(r)) chips.push(`<span class="pill p-both">⚠️ سخان + نظافة</span>`);
+  else {
+    if (r.clean) chips.push(`<span class="pill p-clean">🗑️ نظافة</span>`);
+    if (isUnreturnedHeater(r)) chips.push(`<span class="pill p-heater">🔥 سخان</span>`);
+  }
   if (r.basket) chips.push(`<span class="pill p-ok">📥 بالسبت</span>`);
   if (r.locked) chips.push(`<span class="pill">🔒 مقفلة</span>`);
-  if (r.okClear) chips.push(`<span class="pill p-ok">✓ سليمة</span>`);
+  if (r.okClear && !supIssue) chips.push(`<span class="pill p-ok">✓ سليمة</span>`);
+  if (r.pest) chips.push(`<span class="pill p-pest">🪲 مبيد (عامل)</span>`);
+  if (r.fault) chips.push(`<span class="pill p-fault">🔧 صيانة (عامل)</span>`);
 
   const idx = codes.indexOf(code);
   const strip = codes.slice(Math.max(0, idx - 2), idx + 5).map(c => {
     const x = state.rooms[c];
-    const cls = c === code ? "cur" : hasActiveIssue(x) ? "d-bad" : x.locked ? "d-lock" : isVisited(x) ? "d-ok" : "";
+    const cls = c === code ? "cur" : hasSupIssue(x) ? "d-bad" : x.locked ? "d-lock" : isSupVisited(x) ? "d-ok" : (x.pest || x.fault) ? "d-work" : "";
     return `<button class="dot ${cls}" onclick="pickRoom('${c}')">${c}</button>`;
   }).join("");
 
@@ -845,100 +1129,121 @@ function renderWalk() {
         <div class="sub">${esc(fl.name)} • ${doneN}/${fl.count}</div>
         <div class="walk-num">${code}</div>
       </div>
-      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;max-width:58%">
+      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;max-width:60%">
         <div class="row" style="gap:4px">
           <button class="btn-ghost ${state.pinRoom ? "pin-on" : ""}" onclick="togglePin()">${state.pinRoom ? "📌 مثبّتة" : "📌 ثبّت"}</button>
           <button class="btn-ghost" onclick="toggleMap()">${state.showMap ? "✖ الخريطة" : "🗺️ الخريطة"}</button>
         </div>
-        <div class="row" style="justify-content:flex-end;gap:4px">${chips.join("")}</div>
+        <div class="row" style="justify-content:flex-end;gap:3px">${chips.join("")}</div>
       </div>
     </div>
 
-    ${issue
+    ${supIssue
       ? `<button class="walk-ok" style="background:var(--surface-3);color:var(--ink);border-color:var(--line)" onclick="walkAdvance('${code}')">⏭ التالي</button>`
-      : `<button class="walk-ok" onclick="walkStamp('ok')">✓ سليمة</button>`}
+      : `<button class="walk-ok" onclick="walkStamp('ok')">✓ سليمة (نظافة/سخان)</button>`}
 
     <div class="walk-grid">
-      <button class="${r.locked ? "on-locked" : ""}" onclick="walkStamp('locked')">🔒 مقفلة</button>
-      <button class="${r.heater && !r.basket ? "on-heater" : ""}" onclick="walkStamp('heater')">🔥 سخان</button>
+      <button class="${r.clean && !isUnreturnedHeater(r) ? "on-clean" : ""}" onclick="walkStamp('clean')">🗑️ نظافة</button>
+      <button class="${isUnreturnedHeater(r) && !r.clean ? "on-heater" : ""}" onclick="walkStamp('heater')">🔥 سخان</button>
+      <button class="${r.clean && isUnreturnedHeater(r) ? "on-both" : ""}" onclick="walkStamp('both')">⚠️ سخان+نظافة</button>
       <button class="${r.basket ? "on-basket" : ""}" onclick="walkStamp('basket')">📥 بالسبت</button>
-      <button class="${r.pest ? "on-pest" : ""}" onclick="walkStamp('pest')">🪲 بق / مبيد</button>
-      <button class="${r.fault ? "on-fault" : ""}" onclick="walkStamp('fault')">🔧 عطل عام</button>
+      <button class="${r.locked ? "on-locked" : ""}" onclick="walkStamp('locked')">🔒 مقفلة</button>
       <button onclick="walkSkip()">⏭ تخطي</button>
+    </div>
+
+    <div class="worker-zone">
+      <span class="sub">👷 للعامل فقط (لا يظهر في تقرير المشرف):</span>
+      <div class="worker-grid">
+        <button class="${r.pest ? "on-pest" : ""}" onclick="walkStamp('pest')">🪲 بق ← مبيد (أردو)</button>
+        <button class="${r.fault ? "on-fault" : ""}" onclick="walkStamp('fault')">🔧 صيانة عامة (أردو)</button>
+      </div>
     </div>
 
     <div class="dots">${strip}</div>
 
     <div class="row" style="flex-wrap:nowrap">
-      <input id="note-in" type="text" maxlength="140" placeholder="ملاحظة سريعة لغرفة ${code}..." onkeydown="if(event.key==='Enter') addNote('${code}')" />
-      <button class="btn-fault" style="flex-shrink:0" onclick="addNote('${code}')">إضافة</button>
+      <input id="note-in" type="text" maxlength="140" placeholder="ملاحظة لغرفة ${code}..." onkeydown="if(event.key==='Enter') addNote('${code}')" />
+      <div class="seg">
+        <button class="${state.noteTarget === "sup" ? "active" : ""}" onclick="setNoteTarget('sup')">مشرف</button>
+        <button class="${state.noteTarget === "worker" ? "active-w" : ""}" onclick="setNoteTarget('worker')">عامل</button>
+      </div>
+      <button class="btn-fault" style="flex-shrink:0;padding:8px 10px" onclick="addNote('${code}')">حفظ</button>
     </div>
-    ${r.notes.length ? `<div style="display:flex;flex-direction:column;gap:4px">${r.notes.map(n => `<div class="note-row"><span class="nt">📝 ${esc(n.text)}</span><button class="btn-ghost" onclick="delNote('${code}',${n.id})">✖</button></div>`).join("")}</div>` : ""}
+    ${r.notes.length ? `<div style="display:flex;flex-direction:column;gap:4px">${r.notes.map(n => `<div class="note-row"><span class="pill ${n.target === "worker" ? "p-pest" : "p-clean"}">${n.target === "worker" ? "عامل" : "مشرف"}</span><span class="nt">${esc(n.text)}</span><button class="btn-ghost" onclick="delNote('${code}',${n.id})">✖</button></div>`).join("")}</div>` : ""}
 
     <div class="row between">
       <button class="btn-ghost" onclick="walkPrev()">⬅ السابقة</button>
-      <button class="btn-ghost" onclick="setView('wa')">📊 عرض الملخص ←</button>
+      <button class="btn-ghost" onclick="setView('wa')">📲 التقارير والتطور ←</button>
     </div>
   </section>` + mapHtml;
 }
 
-function renderWa() {
+function renderReports() {
   const s = computeStats();
   const txt = buildReport(state.waMode);
   const waHref = CFG.waPhone
     ? `https://wa.me/${CFG.waPhone}?text=${encodeURIComponent(txt)}`
     : `https://wa.me/?text=${encodeURIComponent(txt)}`;
 
-  const analysisParts = [];
-  if (s.totalIssues > 0) {
-    analysisParts.push(`• توزيع البلاغات (${s.totalIssues}): سخانات <b>${s.heaterShare}%</b> • مبيدات <b>${s.pestShare}%</b> • أعطال عامة <b>${s.faultShare}%</b>`);
-    if (s.topFloors.length) {
-      analysisParts.push(`• أعلى تركّز: <b>${s.topFloors.map(b => `${b.floor.name} (${b.issueTotal})`).join("، ")}</b> — ${s.topFloorPct}% من البلاغات`);
+  // إعداد بيانات التطور (تُعرض فقط من تاريخ المشرف: نظافة وسخانات)
+  const histChron = state.history.slice().reverse();
+  const safetyPts = histChron.map(h => h.safetyPct).filter(v => v !== null);
+  if (s.safetyPct !== null) safetyPts.push(s.safetyPct);
+
+  let trendSummary = "";
+  if (state.history.length > 0) {
+    const prev = state.history[0];
+    const pClean = prev.cleanOnly + prev.both;
+    const pHeat = prev.heaterOnly + prev.both;
+    const bits = [];
+    if (s.safetyPct !== null && prev.safetyPct !== null) {
+      bits.push(`الالتزام <b>${deltaTxt(s.safetyPct, prev.safetyPct, "%")}</b>`);
     }
+    bits.push(`النظافة <b>${deltaTxt(s.allCleanRooms, pClean)}</b>`);
+    bits.push(`السخانات <b>${deltaTxt(s.allActiveHeaters, pHeat)}</b>`);
+    trendSummary = `مقارنة بالجولة ${prev.round} (${prev.date}): ${bits.join(" • ")}`;
   } else {
-    analysisParts.push("• لا توجد بلاغات نشطة مسجّلة حتى الآن.");
-  }
-  if (s.basketRate !== null) {
-    analysisParts.push(`• نسبة تسليم السخانات بالسبت: <b>${s.basketRate}%</b> (${s.baskets.length} من ${s.totalHeatersSeen})`);
-  }
-  if (s.multiIssueRooms.length) {
-    analysisParts.push(`• غرف بها أكثر من حالة: <b>${s.multiIssueRooms.map(x => `${x.code} (${x.labels})`).join("، ")}</b>`);
+    trendSummary = `بعد إرسال تقارير هذه الجولة، اضغط <b>«حفظ الجولة في التطور»</b> بالأسفل لتبدأ مقارنة تطور النظافة والسخانات.`;
   }
 
   return `
-  <div class="notice">بدون تخزين محلي — أرسل الرسالة على واتساب قبل إغلاق الصفحة</div>
-
   <section class="card" style="display:flex;flex-direction:column;gap:8px">
     <div class="row between">
-      <span class="title">📊 الملخص والتحليل (${TOTAL_ROOMS} غرفة)</span>
-      <label class="sub"><input type="checkbox" ${state.justiceShield ? "checked" : ""} onchange="setShield(this.checked)" /> 🛡️ درع العدالة</label>
+      <span class="title">🧹 إحصائية المشرف (نظافة وسخانات فقط)</span>
+      <span class="pill p-ok">جولة ${state.roundNum}</span>
     </div>
     <div class="kpi-grid">
-      <div class="kpi"><div class="lbl">المُزار</div><div class="val" style="color:var(--fault)">${s.visited}/${TOTAL_ROOMS}</div><div class="mini">${s.coveragePct}% • مقفلة ${s.locked}</div></div>
-      <div class="kpi"><div class="lbl">السلامة</div><div class="val" style="color:var(--ok)">${s.safetyPct === null ? "—" : s.safetyPct + "%"}</div><div class="mini">${s.safeCount}/${s.safetyDenom} غير مقفلة</div></div>
-      <div class="kpi"><div class="lbl">سخان / بالسبت</div><div class="val" style="color:var(--heater)">${s.heaters.length} / ${s.baskets.length}</div><div class="mini">ملاحظات ${s.notesList.length}</div></div>
-      <div class="kpi"><div class="lbl">مبيد / عطل</div><div class="val" style="color:var(--pest)">${s.pests.length} / ${s.faults.length}</div><div class="mini">المجموع ${s.totalIssues}</div></div>
+      <div class="kpi"><div class="lbl">المُزار</div><div class="val">${s.supVisited}/${TOTAL_ROOMS}</div><div class="mini">${s.supCoveragePct}% • مقفلة ${s.locked}</div></div>
+      <div class="kpi"><div class="lbl">الالتزام</div><div class="val" style="color:var(--ok)">${s.safetyPct === null ? "—" : s.safetyPct + "%"}</div><div class="mini">${s.safeCount}/${s.safetyDenom} غير مقفلة</div></div>
+      <div class="kpi"><div class="lbl">نظافة / سخان / مشترك</div><div class="val" style="color:var(--clean);font-size:15px">${s.cleanOnly.length} / ${s.heaterOnly.length} / ${s.both.length}</div><div class="mini">المجموع ${s.supIssuesTotal}</div></div>
+      <div class="kpi"><div class="lbl">سخانات بالسبت</div><div class="val" style="color:var(--ok)">${s.baskets.length}</div><div class="mini">${s.basketRate !== null ? `نسبة تسليم ${s.basketRate}%` : "لا سخانات"}</div></div>
     </div>
 
-    <div class="analysis-box">${analysisParts.join("<br>")}</div>
-
     <div class="table-wrap"><table>
-      <thead><tr><th>الدور</th><th>مُزار</th><th>مقفل</th><th>🔥 سخان</th><th>📥 سبت</th><th>🪲 مبيد</th><th>🔧 عطل</th></tr></thead>
+      <thead><tr><th>الدور</th><th>مُزار</th><th>مقفل</th><th>🗑️ نظافة</th><th>🔥 سخان</th><th>⚠️ مشترك</th><th>📥 سبت</th></tr></thead>
       <tbody>
         ${FLOORS.map(f => {
           const b = s.byFloor[f.code];
-          return `<tr><td><b>${f.name} (${f.short})</b></td><td>${b.visited}/${f.count}</td><td>${b.locked}</td><td style="color:${b.heaters.length ? "var(--heater)" : ""}">${b.heaters.length}</td><td>${b.baskets.length}</td><td style="color:${b.pests.length ? "var(--pest)" : ""}">${b.pests.length}</td><td style="color:${b.faults.length ? "var(--fault)" : ""}"><b>${b.faults.length}</b></td></tr>`;
+          return `<tr><td><b>${f.name} (${f.short})</b></td><td>${b.supVisited}/${f.count}</td><td>${b.locked}</td><td style="color:${b.cleanOnly.length ? "var(--clean)" : ""}">${b.cleanOnly.length}</td><td style="color:${b.heaterOnly.length ? "var(--heater)" : ""}">${b.heaterOnly.length}</td><td style="color:${b.both.length ? "var(--both)" : ""}"><b>${b.both.length}</b></td><td>${b.baskets.length}</td></tr>`;
         }).join("")}
       </tbody>
     </table></div>
+
+    <div class="worker-strip">
+      <span>👷 للعامل فقط (منفصل تماماً عن المشرف):</span>
+      <span class="row" style="gap:4px">
+        <span class="pill p-pest">🪲 مبيد ${s.pests.length}</span>
+        <span class="pill p-fault">🔧 صيانة ${s.faults.length}</span>
+      </span>
+    </div>
   </section>
 
   <section class="card" style="display:flex;flex-direction:column;gap:8px">
-    <span class="title">📲 رسالة واتساب جاهزة</span>
+    <span class="title">📲 إرسال التقارير (كل تقرير معزول)</span>
     <div class="mode-bar">
-      <button class="${state.waMode === "full" ? "on-ok" : ""}" onclick="setWaMode('full')">📊 الملخص التحليلي</button>
-      <button class="${state.waMode === "worker" ? "on-ok" : ""}" onclick="setWaMode('worker')">👷 العامل (أردو)</button>
-      <button class="${state.waMode === "heaters" ? "on-ok" : ""}" onclick="setWaMode('heaters')">🔥 السخانات فقط</button>
+      <button class="${state.waMode === "sup" ? "on-ok" : ""}" onclick="setWaMode('sup')">📊 المشرف (نظافة+سخان)</button>
+      <button class="${state.waMode === "worker" ? "on-pest" : ""}" onclick="setWaMode('worker')">👷 العامل (مبيد+صيانة)</button>
+      <button class="${state.waMode === "heaters" ? "on-heater" : ""}" onclick="setWaMode('heaters')">🔥 السخانات فقط</button>
     </div>
     <pre id="wa-box" class="wa">${esc(txt)}</pre>
     <div class="grid-2">
@@ -947,22 +1252,55 @@ function renderWa() {
     </div>
   </section>
 
+  <section class="card" style="display:flex;flex-direction:column;gap:8px">
+    <div class="row between">
+      <span class="title">📈 تطور النظافة والسخانات</span>
+      <span class="pill">${state.history.length} جولة محفوظة</span>
+    </div>
+    <div class="trend-box">${trendSummary}</div>
+    ${safetyPts.length >= 2 ? sparkSvg(safetyPts) : ""}
+    ${state.history.length ? `
+    <div class="table-wrap"><table>
+      <thead><tr><th>الجولة</th><th>التاريخ</th><th>مُزار</th><th>الالتزام</th><th>نظافة</th><th>سخان</th><th>مشترك</th><th>سبت</th></tr></thead>
+      <tbody>
+        ${state.history.slice(0, 10).map(h => `<tr><td>ج${h.round}</td><td>${esc(h.date)}</td><td>${h.supVisited}/${TOTAL_ROOMS}</td><td>${h.safetyPct === null ? "—" : h.safetyPct + "%"}</td><td>${h.cleanOnly}</td><td>${h.heaterOnly}</td><td>${h.both}</td><td>${h.baskets}</td></tr>`).join("")}
+      </tbody>
+    </table></div>` : ""}
+    <button class="btn-save" style="width:100%" onclick="openSaveNewRoundModal()">💾 حفظ الجولة ${state.roundNum} في التطور وبدء جولة جديدة</button>
+  </section>
+
   <section class="card">
-    <button class="btn-urg" style="width:100%" onclick="askReset()">🔄 تصفير الشاشة وبدء جولة جديدة</button>
+    <details>
+      <summary>⚙️ النسخ الاحتياطي والإعدادات (${storageKB} KB محفوظة على الجوال)</summary>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:9px">
+        <label class="sub"><input type="checkbox" ${state.justiceShield ? "checked" : ""} onchange="setShield(this.checked)" /> 🛡️ درع العدالة (يمنع تسجيل سخان على غرفة فيها طلب مبيد مفتوح)</label>
+        <div class="grid-3">
+          <button class="btn-save" onclick="copyBackup()">📋 نسخ احتياطية</button>
+          <button onclick="exportJson()">⬇️ ملف JSON</button>
+          <button class="btn-urg" onclick="openResetAllModal()">🗑️ مسح الكل</button>
+        </div>
+        <textarea id="json-paste" rows="2" placeholder="للاستعادة: الصق نص النسخة الاحتياطية هنا"></textarea>
+        <div class="grid-2">
+          <button onclick="importPasted()">⬆️ استيراد النص</button>
+          <button onclick="document.getElementById('json-in').click()">⬆️ استيراد ملف</button>
+        </div>
+        <div class="sub">${state.lastBackupAt ? "آخر نسخة احتياطية: " + fmtGregDate(state.lastBackupAt) : "لم تُأخذ نسخة احتياطية بعد."} • تذكير: Safari على الآيفون قد يمسح تخزين المتصفح بعد ~7 أيام بدون فتح الرابط، فاحتفظ بالتقارير في واتساب.</div>
+      </div>
+    </details>
   </section>
   `;
 }
 
 function renderModal() {
   const root = document.getElementById("modal-root");
-  if (!showResetModal) { root.innerHTML = ""; return; }
-  root.innerHTML = `<div class="overlay" onclick="if(event.target===this) closeReset()">
+  if (!activeModal) { root.innerHTML = ""; return; }
+  root.innerHTML = `<div class="overlay" onclick="if(event.target===this) closeModal()">
     <div class="modal">
-      <div class="title" style="color:var(--urg)">تصفير الشاشة؟</div>
-      <div class="sub" style="color:var(--ink)">تأكد أنك أرسلت الرسائل على واتساب أولاً لأن البيانات لا تُخزّن على الجهاز.</div>
+      <div class="title">${esc(activeModal.title)}</div>
+      <div class="sub" style="color:var(--ink);line-height:1.6">${esc(activeModal.body)}</div>
       <div class="grid-2">
-        <button class="btn-urg" onclick="doReset()">نعم، صفّر</button>
-        <button onclick="closeReset()">إلغاء</button>
+        <button class="${activeModal.okClass}" onclick="confirmModal()">${esc(activeModal.okLabel)}</button>
+        <button onclick="closeModal()">إلغاء</button>
       </div>
     </div>
   </div>`;
@@ -970,54 +1308,60 @@ function renderModal() {
 
 function render() {
   renderTop();
-  document.getElementById("app").innerHTML = state.view === "walk" ? renderWalk() : renderWa();
+  document.getElementById("app").innerHTML = state.view === "walk" ? renderWalk() : renderReports();
   renderModal();
 }
 
-window.setView = v => { state.view = v; render(); };
+window.setView = v => { state.view = v; save(); render(); };
 window.setFloor = fc => {
   state.floor = fc; walkSkipped.clear(); walkReview = false;
   const fl = FLOORS.find(f => f.code === fc);
   if (fl && FLOOR_BY_CODE[state.selRoom]?.code !== fc) {
     state.selRoom = walkNext(String(fl.start + fl.count - 1)) || String(fl.start);
   }
-  buzz(6); render();
+  buzz(6); save(); render();
 };
-window.pickRoom = c => { if (VALID_CODES.has(c)) { state.selRoom = c; state.floor = FLOOR_BY_CODE[c].code; walkReview = true; buzz(6); render(); } };
-window.toggleMap = () => { state.showMap = !state.showMap; render(); };
-window.togglePin = () => { state.pinRoom = !state.pinRoom; notify(state.pinRoom ? "📌 الغرفة مثبّتة لإضافة أكثر من حالة" : "الانتقال التلقائي مفعّل"); render(); };
-window.toggleTheme = () => { state.theme = state.theme === "dark" ? "light" : "dark"; document.documentElement.setAttribute("data-theme", state.theme); render(); };
-window.setShield = v => { state.justiceShield = Boolean(v); render(); };
+window.pickRoom = c => { if (VALID_CODES.has(c)) { state.selRoom = c; state.floor = FLOOR_BY_CODE[c].code; walkReview = true; buzz(6); save(); render(); } };
+window.toggleMap = () => { state.showMap = !state.showMap; save(); render(); };
+window.togglePin = () => { state.pinRoom = !state.pinRoom; save(); notify(state.pinRoom ? "📌 مثبّتة لإضافة أكثر من علامة" : "الانتقال التلقائي مفعّل"); render(); };
+window.toggleTheme = () => { state.theme = state.theme === "dark" ? "light" : "dark"; document.documentElement.setAttribute("data-theme", state.theme); save(); render(); };
+window.setShield = v => { state.justiceShield = Boolean(v); save(); render(); };
+window.setNoteTarget = t => { state.noteTarget = t === "worker" ? "worker" : "sup"; save(); render(); };
 window.walkStamp = walkStamp; window.walkSkip = walkSkip; window.walkPrev = walkPrev;
 window.walkAdvance = walkAdvance; window.walkNextFloor = walkNextFloor;
 window.revisitLocked = () => {
   const fl = FLOORS.find(f => f.code === state.floor);
   const c = floorCodes(fl).find(x => state.rooms[x].locked);
-  if (c) { state.selRoom = c; walkReview = true; render(); }
+  if (c) { state.selRoom = c; walkReview = true; save(); render(); }
 };
 window.doUndo = doUndo;
-window.setWaMode = m => { state.waMode = m; render(); };
-window.copyReport = copyReport;
+window.setWaMode = m => { state.waMode = m; save(); render(); };
+window.copyReport = () => copyText(buildReport(state.waMode), "📋 نُسخت الرسالة");
 window.addNote = code => {
   const el = document.getElementById("note-in");
   if (!el || !el.value.trim()) return;
   pushUndo(`ملاحظة ${code}`);
-  state.rooms[code].notes.push({ id: noteSeq++, text: el.value.trim().slice(0, 140) });
-  el.value = ""; notify(`📝 حُفظت ملاحظة ${code}`, "ok", true); render();
+  state.rooms[code].notes.push({ id: noteSeq++, text: el.value.trim().slice(0, 140), target: state.noteTarget });
+  el.value = ""; save();
+  notify(state.noteTarget === "worker" ? `📝 أُضيفت ملاحظة للعامل (${code})` : `📝 أُضيفت ملاحظة للمشرف (${code})`, "ok", true);
+  render();
 };
 window.delNote = (code, id) => {
   pushUndo(`حذف ملاحظة ${code}`);
   state.rooms[code].notes = state.rooms[code].notes.filter(n => n.id !== id);
-  render();
+  save(); render();
 };
-window.askReset = () => { showResetModal = true; renderModal(); };
-window.closeReset = () => { showResetModal = false; renderModal(); };
-window.doReset = () => {
-  const theme = state.theme;
-  state = defaultState();
-  state.theme = theme;
-  walkSkipped.clear(); walkReview = false; undoStack = []; showResetModal = false;
-  notify("🔄 تم تصفير الشاشة لجولة جديدة"); render();
+window.openSaveNewRoundModal = openSaveNewRoundModal;
+window.openResetAllModal = openResetAllModal;
+window.closeModal = () => { activeModal = null; renderModal(); };
+window.confirmModal = () => { if (activeModal) { const fn = activeModal.cb; activeModal = null; renderModal(); fn(); } };
+window.copyBackup = copyBackup;
+window.exportJson = exportJson;
+window.importPasted = () => {
+  const el = document.getElementById("json-paste");
+  if (!el || !el.value.trim()) { notify("الصق نص النسخة الاحتياطية أولاً", "warn"); return; }
+  try { askImport(safeParse(el.value.trim()), "النص الملصوق"); }
+  catch (e) { notify("⛔ نص غير صالح", "warn"); }
 };
 
 render();
