@@ -1,8 +1,9 @@
 """
-سكن جامعة 3 — نسخة النظافة والسخانات + فصل تقرير العامل (v24)
+سكن جامعة 3 — نسخة النظافة والسخانات + انتظار المراجعة (3 أيام بق / 5-6 أيام نظافة)
 7 أدوار × 19 غرفة = 133 غرفة (101–119 إلى 701–719)
-• تقرير المشرف: نظافة وسخانات (بانتظار التسليم / تم المصادرة / بالسبت) فقط (+ مقارنة التطور)
-• تقرير العامل: مبيد (أردو) وصيانة عامة (أردو) فقط
+• تقرير المشرف: نظافة (+ ملاحظات النظافة وموعد المراجعة) وسخانات (بانتظار التسليم / تم المصادرة / بالسبت) فقط
+• تقرير العامل: مبيد (أردو بدون كلمة بق) وصيانة عامة (أردو) فقط
+• انتظار المراجعة: متابعة البق/المبيد كل 3 أيام، ومتابعة النظافة كل 5 أو 6 أيام
 • حفظ محلي لمتابعة التطور على الجوال (سقف 120 جولة) + نسخ احتياطي
 
 التشغيل:
@@ -166,7 +167,7 @@ HTML_APP = r"""<!DOCTYPE html>
   .btn-urg { background: var(--urg-bg); color: var(--urg); border-color: var(--urg); }
   .btn-save { background: var(--fault-bg); color: var(--fault); border-color: var(--fault); font-weight: 900; }
   .btn-ghost { background: transparent; border-color: var(--line); color: var(--muted); padding: 5px 9px; font-size: 11px; }
-  .tab-btn { min-height: 44px; font-size: 14px; font-weight: 900; border-radius: 12px; background: var(--surface-2); color: var(--muted); }
+  .tab-btn { min-height: 44px; font-size: 13.5px; font-weight: 900; border-radius: 12px; background: var(--surface-2); color: var(--muted); }
   .tab-btn.active { background: var(--ok); color: #022c22; border-color: var(--ok); }
 
   .pill {
@@ -182,6 +183,7 @@ HTML_APP = r"""<!DOCTYPE html>
   .p-both { color: var(--both); border-color: var(--both); background: var(--both-bg); }
   .p-pest { color: var(--pest); border-color: var(--pest); background: var(--pest-bg); }
   .p-fault { color: var(--fault); border-color: var(--fault); background: var(--fault-bg); }
+  .p-urg { color: var(--urg); border-color: var(--urg); background: var(--urg-bg); }
 
   .floor-bar { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); gap: 3px; }
   .floor-btn { padding: 6px 1px; flex-direction: column; gap: 1px; font-size: 11px; border-radius: 10px; }
@@ -201,6 +203,17 @@ HTML_APP = r"""<!DOCTYPE html>
   }
   .worker-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .worker-grid button { min-height: 50px; font-size: 13px; border-radius: 12px; }
+
+  .clean-chips-box {
+    background: var(--clean-bg); border: 1px dashed var(--clean); border-radius: 12px;
+    padding: 7px 8px; display: flex; flex-direction: column; gap: 5px;
+  }
+  .chips-wrap { display: flex; flex-wrap: wrap; gap: 5px; }
+  .chip-btn {
+    padding: 5px 9px; font-size: 11.5px; border-radius: 999px;
+    background: var(--surface); border: 1px solid var(--line); color: var(--ink);
+  }
+  .chip-btn.on { background: var(--clean); color: #1c1917; border-color: var(--clean); font-weight: 900; }
 
   .on-ok { background: var(--ok-bg); border: 2px solid var(--ok); color: var(--ok); }
   .on-locked { background: var(--locked-bg); border: 2px dashed var(--locked); color: var(--ok); }
@@ -258,12 +271,17 @@ HTML_APP = r"""<!DOCTYPE html>
   td:first-child, th:first-child { text-align: right; }
 
   .pend-row {
-    display: flex; align-items: center; justify-content: space-between; gap: 6px;
-    background: var(--surface-2); border: 1px solid var(--line);
-    border-radius: 11px; padding: 6px 8px; flex-wrap: wrap;
+    display: flex; flex-direction: column; gap: 6px;
+    background: var(--surface-2); border: 1.5px solid var(--line);
+    border-radius: 12px; padding: 8px 9px;
   }
+  .pend-row.due { border-color: var(--urg); background: var(--urg-bg); }
+  .pend-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
   .pend-acts { display: flex; gap: 5px; flex-wrap: wrap; }
-  .pend-acts button { padding: 6px 9px; font-size: 11.5px; border-radius: 10px; }
+  .pend-acts button { padding: 6px 9px; font-size: 11.5px; border-radius: 10px; flex: 1; min-width: 96px; }
+  .rev-sub { font-size: 12px; font-weight: 900; margin-top: 2px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .inline-note summary { font-size: 11px; color: var(--muted); font-weight: 800; cursor: pointer; padding: 2px 0; }
+  .inline-note .note-add-row { display: flex; gap: 5px; margin-top: 5px; align-items: center; }
 
   input[type="text"], textarea {
     width: 100%; font-family: inherit; font-size: 13.5px; font-weight: 700;
@@ -279,13 +297,18 @@ HTML_APP = r"""<!DOCTYPE html>
   .note-row { display: flex; align-items: center; gap: 6px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 5px 8px; font-size: 12px; font-weight: 700; }
   .note-row .nt { flex: 1; }
   .seg { display: inline-flex; gap: 3px; flex-shrink: 0; }
-  .seg button { padding: 5px 7px; font-size: 10.5px; border-radius: 9px; }
+  .seg button { padding: 5px 6px; font-size: 10.5px; border-radius: 9px; }
   .seg button.active { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); }
+  .seg button.active-c { background: var(--clean-bg); border-color: var(--clean); color: var(--clean); }
   .seg button.active-w { background: var(--pest-bg); border-color: var(--pest); color: var(--pest); }
 
   .warn-banner {
     background: var(--urg-bg); border: 1.5px solid var(--urg); color: var(--urg);
     border-radius: 11px; padding: 8px 10px; font-size: 11.5px; font-weight: 800; text-align: center;
+  }
+  .due-banner {
+    width: 100%; background: var(--urg-bg); border: 1.5px solid var(--urg); color: var(--urg);
+    border-radius: 11px; padding: 8px 10px; font-size: 11.5px; font-weight: 900; text-align: center;
   }
   .trend-box {
     background: var(--surface-2); border: 1px solid var(--line);
@@ -339,6 +362,17 @@ FLOORS.forEach(f => floorCodes(f).forEach(c => { VALID_CODES.add(c); FLOOR_BY_CO
 const STORE_KEY = "sakan_u3_clean_v24"; // يحافظ على البيانات المحفوظة ويرقّيها تلقائياً
 const MAX_HISTORY = 120;
 const HEATER_STATES = ["none", "pending", "confiscated", "basket"];
+const PEST_REVIEW_DAYS = 3; // متابعة البق/المبيد كل 3 أيام
+const DAY_MS = 86400000;
+const CLEAN_PRESETS = [
+  "أكل / بقايا",
+  "نفايات / زبالة",
+  "ترتيب / فرش",
+  "ملابس متناثرة",
+  "رائحة / تهوية",
+  "حمام / أرضية",
+  "أغراض / كراتين"
+];
 
 // =============================================================================
 // 1. نموذج البيانات والحفظ المحلي الآمن (مع ترقية تلقائية لبيانات v24 السابقة)
@@ -350,13 +384,20 @@ function blankRoom(code, floor) {
     okClear: false,
     locked: false,
     clean: false,
-    heaterStatus: "none", // none | pending (بانتظار التسليم) | confiscated (تم المصادرة) | basket (بالسبت)
+    cleanAt: null,        // تاريخ تسجيل/آخر مراجعة للنظافة
+    cleanChecks: 0,       // رقم دورة المتابعة للنظافة (1، 2، 3...)
+    cleanCarried: false,  // مرحّلة من جولة سابقة (انتظار مراجعة)
+    heaterStatus: "none", // none | pending | confiscated | basket
     pendingAt: null,
     resolvedAt: null,
     // قسم العامل فقط (لا يُطبع أبداً في تقرير المشرف)
     pest: false,
+    pestAt: null,         // تاريخ تسجيل/آخر مراجعة للبق/المبيد
+    pestChecks: 0,        // رقم دورة المتابعة للبق/المبيد (1، 2، 3...)
+    pestCarried: false,   // مرحّلة من جولة سابقة (انتظار مراجعة)
     fault: false,
-    notes: [] // { id, text, target: "sup" | "worker" }
+    // الملاحظات: target = "clean" (ملاحظات النظافة -> المشرف) | "sup" (مشرف) | "worker" (عامل)
+    notes: []
   };
 }
 
@@ -373,7 +414,8 @@ function defaultState() {
     showMap: false,
     pinRoom: false,
     justiceShield: true,
-    noteTarget: "sup",    // sup | worker
+    cleanReviewDays: 5,   // 5 أو 6 أيام لمراجعة النظافة
+    noteTarget: "clean",  // clean | sup | worker
     waMode: "sup",        // sup | worker | heaters
     lastBackupAt: null,
     history: [],          // [{ round, at, date, supVisited, locked, safetyPct, cleanOnly, heaterPending, both, confiscated, baskets }]
@@ -388,6 +430,7 @@ function safeParse(txt) {
 function normalizeState(raw) {
   const out = defaultState();
   if (!raw || typeof raw !== "object") return out;
+  const now = Date.now();
   out.theme = raw.theme === "light" ? "light" : "dark";
   out.view = ["walk", "wa"].includes(raw.view) ? raw.view : "walk";
   out.roundNum = Math.max(1, Number(raw.roundNum) || 1);
@@ -396,14 +439,15 @@ function normalizeState(raw) {
   out.showMap = Boolean(raw.showMap);
   out.pinRoom = Boolean(raw.pinRoom);
   out.justiceShield = raw.justiceShield !== false;
-  out.noteTarget = raw.noteTarget === "worker" ? "worker" : "sup";
+  out.cleanReviewDays = Number(raw.cleanReviewDays) === 6 ? 6 : 5;
+  out.noteTarget = ["clean", "sup", "worker"].includes(raw.noteTarget) ? raw.noteTarget : "clean";
   out.waMode = ["sup", "worker", "heaters"].includes(raw.waMode) ? raw.waMode : "sup";
   out.lastBackupAt = Number(raw.lastBackupAt) || null;
 
   if (Array.isArray(raw.history)) {
     out.history = raw.history.slice(0, MAX_HISTORY).map(h => ({
       round: Math.max(1, Number(h?.round) || 1),
-      at: Number(h?.at) || Date.now(),
+      at: Number(h?.at) || now,
       date: String(h?.date || "").slice(0, 20),
       supVisited: Math.max(0, Number(h?.supVisited) || 0),
       locked: Math.max(0, Number(h?.locked) || 0),
@@ -424,6 +468,10 @@ function normalizeState(raw) {
       d.okClear = Boolean(r.okClear);
       d.locked = Boolean(r.locked);
       d.clean = Boolean(r.clean);
+      d.cleanAt = d.clean ? (Number(r.cleanAt) || now) : null;
+      d.cleanChecks = d.clean ? Math.max(1, Number(r.cleanChecks) || 1) : 0;
+      d.cleanCarried = d.clean ? Boolean(r.cleanCarried) : false;
+
       if (HEATER_STATES.includes(r.heaterStatus)) {
         d.heaterStatus = r.heaterStatus;
       } else if (r.basket) {
@@ -435,13 +483,18 @@ function normalizeState(raw) {
       }
       d.pendingAt = Number(r.pendingAt) || null;
       d.resolvedAt = Number(r.resolvedAt) || null;
+
       d.pest = Boolean(r.pest);
+      d.pestAt = d.pest ? (Number(r.pestAt) || now) : null;
+      d.pestChecks = d.pest ? Math.max(1, Number(r.pestChecks) || 1) : 0;
+      d.pestCarried = d.pest ? Boolean(r.pestCarried) : false;
       d.fault = Boolean(r.fault);
+
       if (Array.isArray(r.notes)) {
         d.notes = r.notes.slice(-15).map((n, idx) => ({
           id: Number(n?.id) || (idx + 1),
           text: String(n?.text || "").slice(0, 140),
-          target: n?.target === "worker" ? "worker" : "sup"
+          target: ["clean", "sup", "worker"].includes(n?.target) ? n.target : "sup"
         })).filter(n => n.text);
       }
     });
@@ -508,6 +561,10 @@ function fmtGregDate(ts) {
   }
 }
 
+function fmtShortDate(ts) {
+  return fmtGregDate(ts).slice(0, 5);
+}
+
 function fmtGregTime(ts) {
   try {
     return new Intl.DateTimeFormat("en-GB", {
@@ -517,6 +574,37 @@ function fmtGregTime(ts) {
     const d = new Date(ts);
     return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   }
+}
+
+function riyadhDayNum(ts) {
+  try {
+    const p = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Riyadh", year: "numeric", month: "2-digit", day: "2-digit"
+    }).formatToParts(new Date(ts));
+    const y = Number(p.find(x => x.type === "year").value);
+    const m = Number(p.find(x => x.type === "month").value);
+    const d = Number(p.find(x => x.type === "day").value);
+    return Math.floor(Date.UTC(y, m - 1, d) / DAY_MS);
+  } catch (e) {
+    const dt = new Date(ts);
+    return Math.floor(Date.UTC(dt.getFullYear(), dt.getMonth(), dt.getDate()) / DAY_MS);
+  }
+}
+
+function daysElapsed(fromTs, nowTs = Date.now()) {
+  if (!fromTs) return 0;
+  return Math.max(0, riyadhDayNum(nowTs) - riyadhDayNum(fromTs));
+}
+
+function dueDateShort(fromTs, cycleDays) {
+  return fmtShortDate((fromTs || Date.now()) + cycleDays * DAY_MS);
+}
+
+function dayWord(n) {
+  if (n === 1) return "يوم واحد";
+  if (n === 2) return "يومين";
+  if (n >= 3 && n <= 10) return `${n} أيام`;
+  return `${n} يوم`;
 }
 
 function compressRanges(codes) {
@@ -536,7 +624,10 @@ function compressRanges(codes) {
 }
 
 function pushUndo(label) {
-  undoStack.push({ label, snap: clone({ rooms: state.rooms, selRoom: state.selRoom, floor: state.floor }) });
+  undoStack.push({
+    label,
+    snap: clone({ rooms: state.rooms, selRoom: state.selRoom, floor: state.floor, cleanReviewDays: state.cleanReviewDays })
+  });
   if (undoStack.length > 30) undoStack.shift();
 }
 
@@ -546,6 +637,7 @@ function doUndo() {
   state.rooms = prev.snap.rooms;
   state.selRoom = prev.snap.selRoom;
   state.floor = prev.snap.floor;
+  state.cleanReviewDays = prev.snap.cleanReviewDays || 5;
   walkReview = true;
   save();
   notify(`↩️ تراجعت عن: ${prev.label}`);
@@ -562,21 +654,29 @@ function notify(msg, kind = "ok", withUndo = false) {
 }
 
 // =============================================================================
-// 2. دوال الفصل الدقيق بين المشرف (نظافة+سخانات) والعامل (مبيد+صيانة)
+// 2. دوال الفصل الدقيق وحساب قوائم «انتظار المراجعة» (3 أيام بق / 5-6 أيام نظافة)
 // =============================================================================
 const isPendingHeater = r => r.heaterStatus === "pending";
 const isCollectedHeater = r => r.heaterStatus === "confiscated" || r.heaterStatus === "basket";
 const hasSupIssue = r => Boolean(r.clean || isPendingHeater(r));
-const isSupVisited = r => Boolean(r.okClear || r.locked || r.clean || r.heaterStatus !== "none");
-const isAnyVisited = r => Boolean(isSupVisited(r) || r.pest || r.fault);
+const isSupVisited = r => Boolean(r.okClear || r.locked || (r.clean && !r.cleanCarried) || r.heaterStatus !== "none");
+const isAnyVisited = r => Boolean(isSupVisited(r) || (r.pest && !r.pestCarried) || r.fault);
+
+function cleanNotesOf(r) { return r.notes.filter(n => n.target === "clean"); }
+function supNotesOf(r) { return r.notes.filter(n => n.target === "sup"); }
+function workerNotesOf(r) { return r.notes.filter(n => n.target === "worker"); }
 
 function computeStats() {
+  const now = Date.now();
+  const cDays = state.cleanReviewDays;
   const s = {
     supVisited: 0, locked: 0, safeCount: 0, safetyDenom: 0,
     cleanOnly: [], heaterPendingOnly: [], both: [],
     confiscated: [], baskets: [],
-    lockedList: [], supUnvisited: [], supNotes: [],
+    lockedList: [], supUnvisited: [], supNotes: [], cleanNotesByRoom: {},
     pests: [], faults: [], workerNotes: [],
+    pestReviews: [], cleanReviews: [],
+    duePestCount: 0, dueCleanCount: 0, dueTotal: 0,
     anyVisited: 0,
     byFloor: {}
   };
@@ -611,14 +711,51 @@ function computeStats() {
     else if (r.clean) { s.cleanOnly.push(c); bf.cleanOnly.push(c); bf.supIssueTotal++; }
     else if (hPend) { s.heaterPendingOnly.push(c); bf.heaterPendingOnly.push(c); bf.supIssueTotal++; }
 
-    if (r.pest) s.pests.push(c);
+    if (r.clean) {
+      const passed = daysElapsed(r.cleanAt || now, now);
+      const left = Math.max(0, cDays - passed);
+      const due = passed >= cDays;
+      if (due) s.dueCleanCount++;
+      s.cleanReviews.push({
+        code: c, passed, left, due,
+        checks: r.cleanChecks || 1,
+        carried: Boolean(r.cleanCarried),
+        dueStr: dueDateShort(r.cleanAt || now, cDays),
+        notes: cleanNotesOf(r)
+      });
+    }
+
+    if (r.pest) {
+      s.pests.push(c);
+      const passed = daysElapsed(r.pestAt || now, now);
+      const left = Math.max(0, PEST_REVIEW_DAYS - passed);
+      const due = passed >= PEST_REVIEW_DAYS;
+      if (due) s.duePestCount++;
+      s.pestReviews.push({
+        code: c, passed, left, due,
+        checks: r.pestChecks || 1,
+        carried: Boolean(r.pestCarried),
+        dueStr: dueDateShort(r.pestAt || now, PEST_REVIEW_DAYS),
+        notes: workerNotesOf(r)
+      });
+    }
     if (r.fault) s.faults.push(c);
 
     r.notes.forEach(n => {
       if (n.target === "worker") s.workerNotes.push({ code: c, text: n.text });
-      else s.supNotes.push({ code: c, text: n.text });
+      else if (n.target === "clean") {
+        if (!s.cleanNotesByRoom[c]) s.cleanNotesByRoom[c] = [];
+        s.cleanNotesByRoom[c].push(n.text);
+      } else {
+        s.supNotes.push({ code: c, text: n.text });
+      }
     });
   });
+
+  const revSort = (a, b) => (b.due ? 1 : 0) - (a.due ? 1 : 0) || a.left - b.left || Number(a.code) - Number(b.code);
+  s.pestReviews.sort(revSort);
+  s.cleanReviews.sort(revSort);
+  s.dueTotal = s.duePestCount + s.dueCleanCount;
 
   s.supCoveragePct = Math.round((s.supVisited / TOTAL_ROOMS) * 1000) / 10;
   s.safetyPct = s.safetyDenom > 0 ? Math.round((s.safeCount / s.safetyDenom) * 1000) / 10 : null;
@@ -634,7 +771,7 @@ function computeStats() {
 }
 
 // =============================================================================
-// 3. تنفيذ الإجراءات والتنقل السلس
+// 3. تنفيذ الإجراءات وإدارة المراجعات والتنقل السلس
 // =============================================================================
 function applyAction(code, act, opts = {}) {
   const r = state.rooms[code];
@@ -664,54 +801,54 @@ function applyAction(code, act, opts = {}) {
     r.locked = !r.locked;
     if (r.locked) r.okClear = false;
   } else if (act === "clean") {
-    r.clean = !r.clean;
-    if (r.clean) { r.okClear = false; r.locked = false; }
+    if (r.clean && !r.cleanCarried) {
+      r.clean = false; r.cleanAt = null; r.cleanChecks = 0; r.cleanCarried = false;
+    } else {
+      r.clean = true;
+      r.cleanAt = r.cleanAt || now;
+      r.cleanChecks = r.cleanChecks || 1;
+      r.cleanCarried = false;
+      r.okClear = false; r.locked = false;
+    }
   } else if (act === "heater_pending") {
     if (r.heaterStatus === "pending") {
-      r.heaterStatus = "none";
-      r.pendingAt = null;
+      r.heaterStatus = "none"; r.pendingAt = null;
     } else {
-      r.heaterStatus = "pending";
-      r.pendingAt = r.pendingAt || now;
-      r.resolvedAt = null;
-      r.okClear = false;
-      r.locked = false;
+      r.heaterStatus = "pending"; r.pendingAt = r.pendingAt || now; r.resolvedAt = null;
+      r.okClear = false; r.locked = false;
     }
   } else if (act === "heater_confiscated") {
     if (r.heaterStatus === "confiscated") {
-      r.heaterStatus = "none";
-      r.resolvedAt = null;
+      r.heaterStatus = "none"; r.resolvedAt = null;
     } else {
-      r.heaterStatus = "confiscated";
-      r.resolvedAt = now;
-      r.okClear = false;
-      r.locked = false;
+      r.heaterStatus = "confiscated"; r.resolvedAt = now;
+      r.okClear = false; r.locked = false;
     }
   } else if (act === "heater_basket") {
     if (r.heaterStatus === "basket") {
-      r.heaterStatus = "none";
-      r.resolvedAt = null;
+      r.heaterStatus = "none"; r.resolvedAt = null;
     } else {
-      r.heaterStatus = "basket";
-      r.resolvedAt = now;
-      r.okClear = false;
-      r.locked = false;
+      r.heaterStatus = "basket"; r.resolvedAt = now;
+      r.okClear = false; r.locked = false;
     }
   } else if (act === "both") {
-    if (r.clean && r.heaterStatus === "pending") {
-      r.clean = false;
-      r.heaterStatus = "none";
-      r.pendingAt = null;
+    if (r.clean && r.heaterStatus === "pending" && !r.cleanCarried) {
+      r.clean = false; r.cleanAt = null; r.cleanChecks = 0; r.cleanCarried = false;
+      r.heaterStatus = "none"; r.pendingAt = null;
     } else {
-      r.clean = true;
-      r.heaterStatus = "pending";
-      r.pendingAt = r.pendingAt || now;
-      r.resolvedAt = null;
-      r.okClear = false;
-      r.locked = false;
+      r.clean = true; r.cleanAt = r.cleanAt || now; r.cleanChecks = r.cleanChecks || 1; r.cleanCarried = false;
+      r.heaterStatus = "pending"; r.pendingAt = r.pendingAt || now; r.resolvedAt = null;
+      r.okClear = false; r.locked = false;
     }
   } else if (act === "pest") {
-    r.pest = !r.pest;
+    if (r.pest && !r.pestCarried) {
+      r.pest = false; r.pestAt = null; r.pestChecks = 0; r.pestCarried = false;
+    } else {
+      r.pest = true;
+      r.pestAt = r.pestAt || now;
+      r.pestChecks = r.pestChecks || 1;
+      r.pestCarried = false;
+    }
   } else if (act === "fault") {
     r.fault = !r.fault;
   }
@@ -719,6 +856,27 @@ function applyAction(code, act, opts = {}) {
   save();
   if (!opts.silent) render();
   return true;
+}
+
+function toggleCleanChip(code, idx) {
+  const label = CLEAN_PRESETS[idx];
+  const r = state.rooms[code];
+  if (!r || !label) return;
+  pushUndo(`ملاحظة نظافة ${code}`);
+  buzz(10);
+  const existing = r.notes.findIndex(n => n.target === "clean" && n.text === label);
+  if (existing >= 0) {
+    r.notes.splice(existing, 1);
+  } else {
+    r.notes.push({ id: noteSeq++, text: label, target: "clean" });
+    r.clean = true;
+    r.cleanAt = r.cleanAt || Date.now();
+    r.cleanChecks = r.cleanChecks || 1;
+    r.cleanCarried = false;
+    r.okClear = false;
+    r.locked = false;
+  }
+  save(); render();
 }
 
 function resolveHeater(code, newStatus) {
@@ -731,11 +889,62 @@ function resolveHeater(code, newStatus) {
   r.okClear = false;
   r.locked = false;
   save();
-  notify(
-    newStatus === "confiscated" ? `✅ غرفة ${code}: تم المصادرة` : `📥 غرفة ${code}: بالسبت`,
-    "ok",
-    true
-  );
+  notify(newStatus === "confiscated" ? `✅ غرفة ${code}: تم المصادرة` : `📥 غرفة ${code}: بالسبت`, "ok", true);
+  render();
+}
+
+function resolveCleanReview(code, action) {
+  const r = state.rooms[code];
+  if (!r || !r.clean) return;
+  const now = Date.now();
+  pushUndo(`مراجعة نظافة ${code}`);
+  buzz(12);
+  if (action === "done") {
+    r.clean = false;
+    r.cleanAt = null;
+    r.cleanChecks = 0;
+    r.cleanCarried = false;
+    r.notes = r.notes.filter(n => n.target !== "clean");
+    if (r.heaterStatus === "none" && !r.locked) r.okClear = true;
+    notify(`✅ غرفة ${code}: ضبطت النظافة وأُغلقت الملاحظات`, "ok", true);
+  } else {
+    r.cleanAt = now;
+    r.cleanChecks = (r.cleanChecks || 1) + 1;
+    r.cleanCarried = false;
+    notify(`🔁 غرفة ${code}: أُجّلت ${state.cleanReviewDays} أيام (مرّة ${r.cleanChecks})`, "warn", true);
+  }
+  save(); render();
+}
+
+function resolvePestReview(code, action) {
+  const r = state.rooms[code];
+  if (!r || !r.pest) return;
+  const now = Date.now();
+  pushUndo(`مراجعة مبيد ${code}`);
+  buzz(12);
+  if (action === "done") {
+    r.pest = false;
+    r.pestAt = null;
+    r.pestChecks = 0;
+    r.pestCarried = false;
+    notify(`✅ غرفة ${code}: تم إغلاق متابعة المبيد`, "ok", true);
+  } else {
+    r.pestAt = now;
+    r.pestChecks = (r.pestChecks || 1) + 1;
+    r.pestCarried = false;
+    notify(`🔁 غرفة ${code}: أُجّلت متابعة المبيد 3 أيام (مرّة ${r.pestChecks})`, "warn", true);
+  }
+  save(); render();
+}
+
+function addReviewNote(code, target) {
+  const el = document.getElementById(`rev-note-${target}-${code}`);
+  if (!el || !el.value.trim()) return;
+  pushUndo(`ملاحظة ${code}`);
+  state.rooms[code].notes.push({ id: noteSeq++, text: el.value.trim().slice(0, 140), target });
+  el.value = "";
+  save();
+  notify(target === "clean" ? `📝 أُضيفت ملاحظة نظافة (${code})` : `📝 أُضيفت ملاحظة للعامل (${code})`, "ok", true);
   render();
 }
 
@@ -768,15 +977,30 @@ function walkStamp(act) {
   const code = state.selRoom, r = state.rooms[code];
   if (!r) return;
   const stayHere = state.pinRoom && !["ok", "locked"].includes(act);
+
+  // إذا كانت الغرفة مرحّلة من جولة سابقة وضغط المستخدم نفس الزر، نؤكدها لهذه الجولة بدل إلغائها
+  if (act === "clean" && r.clean && r.cleanCarried) {
+    r.cleanCarried = false; save(); buzz(8);
+    if (stayHere) { notify(`تم تأكيد نظافة ${code} (مثبّتة)`, "ok", true); render(); }
+    else walkAdvance(code);
+    return;
+  }
+  if (act === "pest" && r.pest && r.pestCarried) {
+    r.pestCarried = false; save(); buzz(8);
+    if (stayHere) { notify(`تم تأكيد متابعة مبيد ${code} (مثبّتة)`, "ok", true); render(); }
+    else walkAdvance(code);
+    return;
+  }
+
   const already = !stayHere && (
     (act === "ok" && r.okClear) ||
     (act === "locked" && r.locked) ||
-    (act === "clean" && r.clean) ||
+    (act === "clean" && r.clean && !r.cleanCarried) ||
     (act === "heater_pending" && r.heaterStatus === "pending") ||
     (act === "heater_confiscated" && r.heaterStatus === "confiscated") ||
     (act === "heater_basket" && r.heaterStatus === "basket") ||
-    (act === "both" && r.clean && r.heaterStatus === "pending") ||
-    (act === "pest" && r.pest) ||
+    (act === "both" && r.clean && !r.cleanCarried && r.heaterStatus === "pending") ||
+    (act === "pest" && r.pest && !r.pestCarried) ||
     (act === "fault" && r.fault)
   );
   if (!already) {
@@ -814,7 +1038,7 @@ function walkNextFloor() {
 }
 
 // =============================================================================
-// 4. التقارير المعزولة تماماً (المشرف = نظافة+سخانات | العامل = مبيد+صيانة)
+// 4. التقارير المعزولة تماماً (المشرف = نظافة+ملاحظاتها+سخانات | العامل = أردو)
 // =============================================================================
 function deltaTxt(cur, prev, unit = "") {
   const d = Math.round((cur - prev) * 10) / 10;
@@ -822,12 +1046,22 @@ function deltaTxt(cur, prev, unit = "") {
   return `${d > 0 ? "+" : ""}${d}${unit}`;
 }
 
+function cleanRoomTag(code, s) {
+  const r = state.rooms[code];
+  const ns = s.cleanNotesByRoom[code] || [];
+  const parts = [];
+  if (ns.length) parts.push(ns.join("، "));
+  if ((r.cleanChecks || 1) > 1) parts.push(`مرّة ${r.cleanChecks}`);
+  if (r.clean) parts.push(`مراجعة ${dueDateShort(r.cleanAt, state.cleanReviewDays)}`);
+  return parts.length ? `${code} (${parts.join(" • ")})` : code;
+}
+
 function buildReport(mode) {
   const s = computeStats();
   const now = Date.now();
   const stamp = `${fmtGregDate(now)} — ${fmtGregTime(now)}`;
 
-  // 1. تقرير العامل فقط (مبيد + صيانة عامة بالأوردو — بدون نظافة أو سخانات أو أسماء)
+  // 1. تقرير العامل فقط (مبيد + صيانة عامة بالأوردو — بدون نظافة أو سخانات أو أسماء أو كلمة بق)
   if (mode === "worker") {
     const lines = [
       "السلام عليكم 🌹",
@@ -837,9 +1071,12 @@ function buildReport(mode) {
       "────────────────────"
     ];
     if (s.pests.length) {
-      lines.push("🪲 *مبيد (کیڑے مار دوا / سپرے):*");
+      lines.push("🪲 *مبيد (کیڑے مار دوا / سپرے — متابعة كل 3 أيام):*");
       s.pests.forEach(c => {
-        lines.push(`• کمرہ *${c}* (${FLOOR_BY_CODE[c].urdu}) : کیڑے مار دوا / سپرے — ✅ | ❌`);
+        const r = state.rooms[c];
+        const due = dueDateShort(r.pestAt, PEST_REVIEW_DAYS);
+        const rep = (r.pestChecks || 1) > 1 ? ` [×${r.pestChecks}]` : "";
+        lines.push(`• کمرہ *${c}* (${FLOOR_BY_CODE[c].urdu})${rep} : کیڑے مار دوا / سپرے | مراجعة ${due} — ✅ | ❌`);
       });
     }
     if (s.faults.length) {
@@ -891,7 +1128,7 @@ function buildReport(mode) {
     return lines.join("\n");
   }
 
-  // 3. التقرير العام للمشرف (نظافة + سخانات فقط — صفر مبيد وصفر صيانة!)
+  // 3. التقرير العام للمشرف (نظافة + ملاحظات النظافة + سخانات فقط — صفر بق وصفر مبيد وصفر صيانة!)
   const lines = [
     "السلام عليكم 🌹",
     `📊 *تقرير النظافة والسخانات — سكن جامعة 3 (جولة ${state.roundNum})*`,
@@ -900,7 +1137,7 @@ function buildReport(mode) {
     `• المفحوص: *${s.supVisited}/${TOTAL_ROOMS}* (${s.supCoveragePct}%) | لم تُفحص: ${s.supUnvisited.length}`,
     `• مقفلة: ${s.locked} | نسبة الالتزام والسلامة: *${s.safetyPct === null ? "—" : s.safetyPct + "%"}* (${s.safeCount}/${s.safetyDenom})`,
     `• الملاحظات المفتوحة للمتابعة: *${s.supIssuesTotal}*`,
-    `  - 🗑️ نظافة فقط: *${s.cleanOnly.length}*`,
+    `  - 🗑️ نظافة فقط (مراجعة كل ${state.cleanReviewDays} أيام): *${s.cleanOnly.length}*`,
     `  - ⏳ سخان بانتظار التسليم: *${s.heaterPendingOnly.length}*`,
     `  - ⚠️ بانتظار التسليم + نظافة: *${s.both.length}*`,
     `• السخانات المنتهية (مصادرة + سبت): *${s.collectedHeaters}*${s.collectionPct !== null ? ` (تحصيل ${s.collectionPct}% من ${s.totalHeatersSeen})` : ""}`,
@@ -913,21 +1150,19 @@ function buildReport(mode) {
     const pPend = prev.heaterPending + prev.both;
     const pColl = (prev.confiscated || 0) + (prev.baskets || 0);
     const parts = [];
-    if (s.safetyPct !== null && prev.safetyPct !== null) {
-      parts.push(`الالتزام ${deltaTxt(s.safetyPct, prev.safetyPct, "%")}`);
-    }
+    if (s.safetyPct !== null && prev.safetyPct !== null) parts.push(`الالتزام ${deltaTxt(s.safetyPct, prev.safetyPct, "%")}`);
     parts.push(`النظافة ${deltaTxt(s.allCleanRooms, pClean)}`);
-    parts.push(`انتظار التسليم ${deltaTxt(s.allPendingHeaters, pPend)}`);
+    parts.push(`انتظار ${deltaTxt(s.allPendingHeaters, pPend)}`);
     parts.push(`المصادرة والسبت ${deltaTxt(s.collectedHeaters, pColl)}`);
     lines.push(`• 📈 التطور عن جولة ${prev.round}: ${parts.join(" | ")}`);
   }
 
   lines.push("────────────────────");
   if (s.cleanOnly.length) {
-    lines.push(`🗑️ *نظافة فقط (${s.cleanOnly.length}):*`);
+    lines.push(`🗑️ *نظافة فقط — مراجعة كل ${state.cleanReviewDays} أيام (${s.cleanOnly.length}):*`);
     FLOORS.forEach(f => {
       const a = s.byFloor[f.code].cleanOnly;
-      if (a.length) lines.push(`  • ${f.short}: ${compressRanges(a)}`);
+      if (a.length) lines.push(`  • ${f.short}: ${a.map(c => cleanRoomTag(c, s)).join(" | ")}`);
     });
   }
   if (s.heaterPendingOnly.length) {
@@ -941,9 +1176,17 @@ function buildReport(mode) {
     lines.push(`⚠️ *بانتظار التسليم + نظافة (${s.both.length}):*`);
     FLOORS.forEach(f => {
       const a = s.byFloor[f.code].both;
-      if (a.length) lines.push(`  • ${f.short}: ${compressRanges(a)}`);
+      if (a.length) lines.push(`  • ${f.short}: ${a.map(c => cleanRoomTag(c, s)).join(" | ")}`);
     });
   }
+
+  // أي ملاحظات نظافة مضافة على غرف غير موسومة بـ «نظافة»
+  const orphanCleanCodes = Object.keys(s.cleanNotesByRoom).filter(c => !state.rooms[c].clean);
+  if (orphanCleanCodes.length) {
+    lines.push(`📝 *ملاحظات نظافة إضافية (${orphanCleanCodes.length}):*`);
+    orphanCleanCodes.forEach(c => lines.push(`  • ${c}: ${s.cleanNotesByRoom[c].join("، ")}`));
+  }
+
   if (s.confiscated.length) {
     lines.push(`✅ *سخانات تم المصادرة (${s.confiscated.length}):*`);
     FLOORS.forEach(f => {
@@ -955,13 +1198,13 @@ function buildReport(mode) {
     lines.push(`📥 *سخانات بالسبت (${s.baskets.length}):* ${compressRanges(s.baskets)}`);
   }
   if (s.supNotes.length) {
-    lines.push(`📝 *ملاحظات (${s.supNotes.length}):*`);
+    lines.push(`📝 *ملاحظات عامة (${s.supNotes.length}):*`);
     s.supNotes.forEach(n => lines.push(`  • ${n.code}: ${n.text}`));
   }
   if (s.lockedList.length) {
     lines.push(`🔒 *مقفلة (${s.locked}):* ${compressRanges(s.lockedList)}`);
   }
-  if (!s.supIssuesTotal && !s.collectedHeaters && !s.supNotes.length) {
+  if (!s.supIssuesTotal && !s.collectedHeaters && !s.supNotes.length && !orphanCleanCodes.length) {
     lines.push("✅ لا توجد مخالفات نظافة أو سخانات في هذه الجولة.");
   }
 
@@ -993,7 +1236,7 @@ function copyText(txt, okMsg) {
 }
 
 // =============================================================================
-// 5. التطور بين الجولات + النسخ الاحتياطي
+// 5. التطور بين الجولات + الترحيل الاختياري لـ «انتظار المراجعة» + النسخ الاحتياطي
 // =============================================================================
 function sparkSvg(points) {
   if (points.length < 2) return "";
@@ -1007,10 +1250,11 @@ function openSaveNewRoundModal() {
   const s = computeStats();
   activeModal = {
     title: `حفظ الجولة ${state.roundNum} وبدء جولة ${state.roundNum + 1}؟`,
-    body: `تأكد من إرسال تقارير واتساب (المشرف والعامل) أولاً. سيُحفظ ملخص النظافة والسخانات (${s.supVisited}/${TOTAL_ROOMS} • نظافة: ${s.allCleanRooms} • انتظار: ${s.allPendingHeaters} • مصادرة: ${s.confiscated.length} • سبت: ${s.baskets.length}) في سجل التطور، وتُصفَّر الغرف لجولة جديدة.`,
+    body: `تأكد من إرسال تقارير واتساب أولاً. سيُحفظ ملخص النظافة والسخانات (${s.supVisited}/${TOTAL_ROOMS} • نظافة: ${s.allCleanRooms} • انتظار: ${s.allPendingHeaters} • مصادرة: ${s.confiscated.length} • سبت: ${s.baskets.length}) في سجل التطور.`,
+    extraHtml: `<label class="sub" style="display:flex;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="carry-reviews" checked /> ترحيل متابعات «انتظار المراجعة» (البق/المبيد ${s.pestReviews.length} كل 3 أيام، النظافة ${s.cleanReviews.length} كل ${state.cleanReviewDays} أيام)</label>`,
     okLabel: "💾 حفظ وبدء الجديدة",
     okClass: "btn-ok",
-    cb: () => {
+    cb: (carryFlag) => {
       const st = computeStats();
       state.history.unshift({
         round: state.roundNum,
@@ -1029,10 +1273,32 @@ function openSaveNewRoundModal() {
       state.roundNum++;
       state.floor = "7";
       state.selRoom = "701";
-      FLOORS.forEach(f => floorCodes(f).forEach(c => { state.rooms[c] = blankRoom(c, f.code); }));
+
+      FLOORS.forEach(f => floorCodes(f).forEach(c => {
+        const old = state.rooms[c];
+        const fresh = blankRoom(c, f.code);
+        if (carryFlag) {
+          if (old.clean) {
+            fresh.clean = true;
+            fresh.cleanAt = old.cleanAt || Date.now();
+            fresh.cleanChecks = old.cleanChecks || 1;
+            fresh.cleanCarried = true;
+            fresh.notes.push(...old.notes.filter(n => n.target === "clean"));
+          }
+          if (old.pest) {
+            fresh.pest = true;
+            fresh.pestAt = old.pestAt || Date.now();
+            fresh.pestChecks = old.pestChecks || 1;
+            fresh.pestCarried = true;
+            fresh.notes.push(...old.notes.filter(n => n.target === "worker"));
+          }
+        }
+        state.rooms[c] = fresh;
+      }));
+
       walkSkipped.clear(); walkReview = false; undoStack = [];
       save();
-      notify(`✅ حُفظت الجولة وبدأت الجولة ${state.roundNum}`);
+      notify(`✅ حُفظت الجولة وبدأت الجولة ${state.roundNum}${carryFlag ? " مع ترحيل المراجعات" : ""}`);
       render();
     }
   };
@@ -1060,14 +1326,12 @@ function openResetAllModal() {
 }
 
 function copyBackup() {
-  state.lastBackupAt = Date.now();
-  save();
+  state.lastBackupAt = Date.now(); save();
   copyText(JSON.stringify(state), "📋 نُسخت النسخة الاحتياطية — الصقها في ملاحظاتك أو واتساب لنفسك");
 }
 
 function exportJson() {
-  state.lastBackupAt = Date.now();
-  save();
+  state.lastBackupAt = Date.now(); save();
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }));
   a.download = `sakan-u3-clean-r${state.roundNum}.json`;
@@ -1107,10 +1371,11 @@ document.getElementById("json-in").addEventListener("change", (ev) => {
 });
 
 // =============================================================================
-// 6. الواجهة (شاشتان: الجولة • التقارير والتطور)
+// 6. الواجهة (شاشتان: الجولة • التقارير والتطور + انتظار المراجعة)
 // =============================================================================
 function renderTop() {
   const s = computeStats();
+  const tab2Count = s.allPendingHeaters + s.dueTotal;
   document.getElementById("top-inner").innerHTML = `
     <div class="row between">
       <div class="row" style="gap:4px">
@@ -1119,7 +1384,7 @@ function renderTop() {
         <span class="pill">${s.supVisited}/${TOTAL_ROOMS}</span>
         ${s.allCleanRooms ? `<span class="pill p-clean">🗑️${s.allCleanRooms}</span>` : ""}
         ${s.allPendingHeaters ? `<span class="pill p-heater">⏳${s.allPendingHeaters}</span>` : ""}
-        ${s.confiscated.length ? `<span class="pill p-conf">✅${s.confiscated.length}</span>` : ""}
+        ${s.dueTotal ? `<span class="pill p-urg">🔔${s.dueTotal}</span>` : ""}
       </div>
       <div class="row" style="gap:4px">
         <button class="btn-ghost" onclick="toggleTheme()" title="ليلي/نهاري">${state.theme === "dark" ? "☀️" : "🌙"}</button>
@@ -1129,7 +1394,7 @@ function renderTop() {
     ${storageError ? `<div class="warn-banner">⚠️ تعذّر الحفظ المحلي على المتصفح — أرسل التقارير على واتساب أو انسخ نسخة احتياطية قبل الإغلاق</div>` : ""}
     <div class="nav-tabs">
       <button class="tab-btn ${state.view === "walk" ? "active" : ""}" onclick="setView('walk')">🚶 الجولة</button>
-      <button class="tab-btn ${state.view === "wa" ? "active" : ""}" onclick="setView('wa')">📲 التقارير والتطور${s.allPendingHeaters ? ` (${s.allPendingHeaters})` : ""}</button>
+      <button class="tab-btn ${state.view === "wa" ? "active" : ""}" onclick="setView('wa')">📲 التقارير والمراجعة${tab2Count ? ` (${tab2Count})` : ""}</button>
     </div>
   `;
 }
@@ -1144,6 +1409,10 @@ function renderWalk() {
   const doneN = codes.filter(c => isAnyVisited(state.rooms[c])).length;
   const complete = doneN === fl.count && !walkReview;
   const bf = s.byFloor[fl.code];
+
+  const dueBanner = s.dueTotal > 0
+    ? `<button class="due-banner" onclick="setView('wa')">🔔 حان موعد المراجعة اليوم: ${s.duePestCount ? `مبيد/بق (${s.duePestCount})` : ""}${s.duePestCount && s.dueCleanCount ? " • " : ""}${s.dueCleanCount ? `نظافة (${s.dueCleanCount})` : ""} — اضغط للفتح</button>`
+    : "";
 
   const floorHeader = `
   <section class="card" style="padding:7px">
@@ -1201,7 +1470,7 @@ function renderWalk() {
   if (complete) {
     const lockedHere = codes.filter(c => state.rooms[c].locked);
     const nextFl = findNextUnvisitedFloor();
-    return floorHeader + `
+    return dueBanner + floorHeader + `
     <section class="card" style="display:flex;flex-direction:column;gap:9px;border-color:var(--ok)">
       <div class="title" style="font-size:18px">✅ اكتمل ${esc(fl.name)}</div>
       <div class="row">
@@ -1211,7 +1480,7 @@ function renderWalk() {
         <span class="pill p-basket">📥 سبت ${bf.baskets.length}</span>
         <span class="pill">🔒 مقفلة ${lockedHere.length}</span>
       </div>
-      <button class="walk-ok" onclick="walkNextFloor()">${nextFl ? `${esc(nextFl.name)} التالي ▶` : "📲 شوف التقارير والتطور"}</button>
+      <button class="walk-ok" onclick="walkNextFloor()">${nextFl ? `${esc(nextFl.name)} التالي ▶` : "📲 شوف التقارير والمراجعة"}</button>
       <div class="grid-2">
         <button onclick="toggleMap()">${state.showMap ? "إخفاء الخريطة" : "🗺️ عرض الخريطة"}</button>
         ${lockedHere.length ? `<button onclick="revisitLocked()">🔒 ارجع للمقفلة (${lockedHere.length})</button>` : `<button onclick="walkPrev()">⬅ راجع غرفة</button>`}
@@ -1224,14 +1493,22 @@ function renderWalk() {
   const chips = [];
   if (r.clean && isPendingHeater(r)) chips.push(`<span class="pill p-both">⚠️ انتظار + نظافة</span>`);
   else {
-    if (r.clean) chips.push(`<span class="pill p-clean">🗑️ نظافة</span>`);
+    if (r.clean) {
+      const cPassed = daysElapsed(r.cleanAt);
+      const cDue = cPassed >= state.cleanReviewDays;
+      chips.push(`<span class="pill ${cDue ? "p-urg" : "p-clean"}">🗑️ نظافة${cDue ? " • حان الموعد" : ` • مراجعة ${dueDateShort(r.cleanAt, state.cleanReviewDays)}`}</span>`);
+    }
     if (isPendingHeater(r)) chips.push(`<span class="pill p-heater">⏳ بانتظار التسليم</span>`);
   }
   if (r.heaterStatus === "confiscated") chips.push(`<span class="pill p-conf">✅ تم المصادرة</span>`);
   if (r.heaterStatus === "basket") chips.push(`<span class="pill p-basket">📥 بالسبت</span>`);
   if (r.locked) chips.push(`<span class="pill">🔒 مقفلة</span>`);
   if (r.okClear && !supIssue) chips.push(`<span class="pill p-ok">✓ سليمة</span>`);
-  if (r.pest) chips.push(`<span class="pill p-pest">🪲 مبيد (عامل)</span>`);
+  if (r.pest) {
+    const pPassed = daysElapsed(r.pestAt);
+    const pDue = pPassed >= PEST_REVIEW_DAYS;
+    chips.push(`<span class="pill ${pDue ? "p-urg" : "p-pest"}">🪲 مبيد${pDue ? " • مراجعة الآن" : ` • مراجعة ${dueDateShort(r.pestAt, PEST_REVIEW_DAYS)}`}</span>`);
+  }
   if (r.fault) chips.push(`<span class="pill p-fault">🔧 صيانة (عامل)</span>`);
 
   const idx = codes.indexOf(code);
@@ -1247,7 +1524,21 @@ function renderWalk() {
       ? `<button class="walk-ok" style="background:var(--conf-bg);color:var(--conf);border-color:var(--conf)" onclick="walkAdvance('${code}')">⏭ التالي (تم استلام السخان)</button>`
       : `<button class="walk-ok" onclick="walkStamp('ok')">✓ سليمة (نظافة/سخان)</button>`;
 
-  return floorHeader + `
+  const cleanNoteSet = new Set(cleanNotesOf(r).map(n => n.text));
+  const cleanChipsHtml = (r.clean || state.noteTarget === "clean") ? `
+    <div class="clean-chips-box">
+      <div class="row between">
+        <span class="sub" style="color:var(--clean)">🗑️ ملاحظات نظافة سريعة (تظهر للمشرف فقط):</span>
+        <span class="sub">مراجعة كل ${state.cleanReviewDays} أيام</span>
+      </div>
+      <div class="chips-wrap">
+        ${CLEAN_PRESETS.map((lbl, i) => `<button class="chip-btn ${cleanNoteSet.has(lbl) ? "on" : ""}" onclick="toggleCleanChip('${code}',${i})">${esc(lbl)}</button>`).join("")}
+      </div>
+    </div>` : "";
+
+  const notePh = state.noteTarget === "clean" ? `ملاحظة نظافة لغرفة ${code}...` : state.noteTarget === "worker" ? `ملاحظة للعامل (${code})...` : `ملاحظة للمشرف (${code})...`;
+
+  return dueBanner + floorHeader + `
   <section class="card" style="display:flex;flex-direction:column;gap:9px;border-color:var(--line-strong)">
     <div class="row between" style="align-items:flex-start">
       <div>
@@ -1275,24 +1566,31 @@ function renderWalk() {
     </div>
 
     <div class="worker-zone">
-      <span class="sub">👷 للعامل فقط (لا يظهر في تقرير المشرف):</span>
+      <span class="sub">👷 للعامل فقط (المبيد مراجعته كل 3 أيام — لا يظهر للمشرف):</span>
       <div class="worker-grid">
-        <button class="${r.pest ? "on-pest" : ""}" onclick="walkStamp('pest')">🪲 بق ← مبيد (أردو)</button>
+        <button class="${r.pest ? "on-pest" : ""}" onclick="walkStamp('pest')">🪲 بق ← مبيد (3 أيام)</button>
         <button class="${r.fault ? "on-fault" : ""}" onclick="walkStamp('fault')">🔧 صيانة عامة (أردو)</button>
       </div>
     </div>
 
+    ${cleanChipsHtml}
+
     <div class="dots">${strip}</div>
 
     <div class="row" style="flex-wrap:nowrap">
-      <input id="note-in" type="text" maxlength="140" placeholder="ملاحظة لغرفة ${code}..." onkeydown="if(event.key==='Enter') addNote('${code}')" />
+      <input id="note-in" type="text" maxlength="140" placeholder="${notePh}" onkeydown="if(event.key==='Enter') addNote('${code}')" />
       <div class="seg">
+        <button class="${state.noteTarget === "clean" ? "active-c" : ""}" onclick="setNoteTarget('clean')">نظافة</button>
         <button class="${state.noteTarget === "sup" ? "active" : ""}" onclick="setNoteTarget('sup')">مشرف</button>
         <button class="${state.noteTarget === "worker" ? "active-w" : ""}" onclick="setNoteTarget('worker')">عامل</button>
       </div>
       <button class="btn-fault" style="flex-shrink:0;padding:8px 10px" onclick="addNote('${code}')">حفظ</button>
     </div>
-    ${r.notes.length ? `<div style="display:flex;flex-direction:column;gap:4px">${r.notes.map(n => `<div class="note-row"><span class="pill ${n.target === "worker" ? "p-pest" : "p-clean"}">${n.target === "worker" ? "عامل" : "مشرف"}</span><span class="nt">${esc(n.text)}</span><button class="btn-ghost" onclick="delNote('${code}',${n.id})">✖</button></div>`).join("")}</div>` : ""}
+    ${r.notes.length ? `<div style="display:flex;flex-direction:column;gap:4px">${r.notes.map(n => {
+      const pCls = n.target === "worker" ? "p-pest" : n.target === "clean" ? "p-clean" : "p-ok";
+      const pLbl = n.target === "worker" ? "عامل" : n.target === "clean" ? "نظافة" : "مشرف";
+      return `<div class="note-row"><span class="pill ${pCls}">${pLbl}</span><span class="nt">${esc(n.text)}</span><button class="btn-ghost" onclick="delNote('${code}',${n.id})">✖</button></div>`;
+    }).join("")}</div>` : ""}
 
     <div class="nav-bottom">
       <button class="btn-ghost" onclick="walkPrev()">⬅ السابقة</button>
@@ -1320,9 +1618,7 @@ function renderReports() {
     const pPend = prev.heaterPending + prev.both;
     const pColl = (prev.confiscated || 0) + (prev.baskets || 0);
     const bits = [];
-    if (s.safetyPct !== null && prev.safetyPct !== null) {
-      bits.push(`الالتزام <b>${deltaTxt(s.safetyPct, prev.safetyPct, "%")}</b>`);
-    }
+    if (s.safetyPct !== null && prev.safetyPct !== null) bits.push(`الالتزام <b>${deltaTxt(s.safetyPct, prev.safetyPct, "%")}</b>`);
     bits.push(`النظافة <b>${deltaTxt(s.allCleanRooms, pClean)}</b>`);
     bits.push(`انتظار <b>${deltaTxt(s.allPendingHeaters, pPend)}</b>`);
     bits.push(`مصادرة/سبت <b>${deltaTxt(s.collectedHeaters, pColl)}</b>`);
@@ -1331,6 +1627,7 @@ function renderReports() {
     trendSummary = `بعد إرسال تقارير هذه الجولة، اضغط <b>«حفظ الجولة في التطور»</b> بالأسفل لتبدأ مقارنة تطور النظافة والسخانات.`;
   }
 
+  // 1. لوحة سخانات بانتظار التسليم
   const allPendingCodes = s.heaterPendingOnly.concat(s.both).sort((a, b) => Number(a) - Number(b));
   const pendingPanelHtml = allPendingCodes.length ? `
   <section class="card" style="display:flex;flex-direction:column;gap:7px;border-color:var(--heater)">
@@ -1345,19 +1642,103 @@ function renderReports() {
       const cleanTag = r.clean ? ` <span class="pill p-clean">مع نظافة</span>` : "";
       return `
       <div class="pend-row">
-        <div class="row" style="gap:5px">
-          <button class="btn-ghost" style="font-size:13px;font-weight:900;color:var(--ink)" onclick="jumpToRoom('${c}')">${c}</button>
-          <span class="sub">${f.short}${timeTag}</span>${cleanTag}
-        </div>
-        <div class="pend-acts">
-          <button class="on-conf" onclick="resolveHeater('${c}','confiscated')">✅ تم المصادرة</button>
-          <button class="on-basket" onclick="resolveHeater('${c}','basket')">📥 بالسبت</button>
+        <div class="pend-top">
+          <div class="row" style="gap:5px">
+            <button class="btn-ghost" style="font-size:13px;font-weight:900;color:var(--ink)" onclick="jumpToRoom('${c}')">${c}</button>
+            <span class="sub">${f.short}${timeTag}</span>${cleanTag}
+          </div>
+          <div class="pend-acts" style="flex:0 0 auto">
+            <button class="on-conf" onclick="resolveHeater('${c}','confiscated')">✅ تم المصادرة</button>
+            <button class="on-basket" onclick="resolveHeater('${c}','basket')">📥 بالسبت</button>
+          </div>
         </div>
       </div>`;
     }).join("")}
   </section>` : "";
 
-  return pendingPanelHtml + `
+  // 2. لوحة «انتظار المراجعة» (البق كل 3 أيام | النظافة كل 5 أو 6 أيام)
+  const totalReviews = s.pestReviews.length + s.cleanReviews.length;
+  const reviewStatusBadge = (item, cycleDays) => {
+    if (item.due) {
+      return item.passed > cycleDays
+        ? `<span class="pill p-urg">🔔 متأخر ${dayWord(item.passed - cycleDays)} (موعد ${item.dueStr})</span>`
+        : `<span class="pill p-urg">🔔 حان الموعد اليوم (${item.dueStr})</span>`;
+    }
+    return `<span class="pill">⏳ باقي ${dayWord(item.left)} (${item.dueStr})</span>`;
+  };
+
+  const reviewPanelHtml = `
+  <section class="card" style="display:flex;flex-direction:column;gap:8px;border-color:${s.dueTotal ? "var(--urg)" : "var(--line-strong)"}">
+    <div class="row between">
+      <span class="title">📅 انتظار المراجعة (${totalReviews}${s.dueTotal ? ` • مستحق ${s.dueTotal}` : ""})</span>
+      <div class="seg" aria-label="دورة مراجعة النظافة">
+        <button class="${state.cleanReviewDays === 5 ? "active-c" : ""}" onclick="setCleanCycle(5)">نظافة 5 أيام</button>
+        <button class="${state.cleanReviewDays === 6 ? "active-c" : ""}" onclick="setCleanCycle(6)">نظافة 6 أيام</button>
+      </div>
+    </div>
+
+    ${!totalReviews ? `<div class="sub">لا توجد غرف في انتظار المراجعة حالياً (تظهر هنا تلقائياً عند تسجيل «بق ← مبيد» أو «نظافة»).</div>` : ""}
+
+    ${s.pestReviews.length ? `
+      <div class="rev-sub">
+        <span style="color:var(--pest)">🪲 متابعة البق / المبيد — كل 3 أيام (${s.pestReviews.length})</span>
+        ${s.duePestCount ? `<span class="pill p-urg">مستحق ${s.duePestCount}</span>` : ""}
+      </div>
+      ${s.pestReviews.map(item => `
+        <div class="pend-row ${item.due ? "due" : ""}">
+          <div class="pend-top">
+            <div class="row" style="gap:4px">
+              <button class="btn-ghost" style="font-size:13px;font-weight:900;color:var(--ink)" onclick="jumpToRoom('${item.code}')">${item.code}</button>
+              <span class="sub">${FLOOR_BY_CODE[item.code].short}</span>
+              ${item.checks > 1 ? `<span class="pill p-pest">مرّة ${item.checks}</span>` : ""}
+              ${item.carried ? `<span class="pill">مرحّلة</span>` : ""}
+            </div>
+            ${reviewStatusBadge(item, PEST_REVIEW_DAYS)}
+          </div>
+          ${item.notes.length ? `<div class="sub" style="color:var(--ink)">📝 ${esc(item.notes.map(n => n.text).join(" | "))}</div>` : ""}
+          <div class="pend-acts">
+            <button class="on-ok" onclick="resolvePestReview('${item.code}','done')">✅ تم / خلصت</button>
+            <button class="on-pest" onclick="resolvePestReview('${item.code}','snooze')">🔁 لسه (+3 أيام)</button>
+          </div>
+        </div>
+      `).join("")}
+    ` : ""}
+
+    ${s.cleanReviews.length ? `
+      <div class="rev-sub" style="margin-top:4px">
+        <span style="color:var(--clean)">🗑️ متابعة النظافة — كل ${state.cleanReviewDays} أيام (${s.cleanReviews.length})</span>
+        ${s.dueCleanCount ? `<span class="pill p-urg">مستحق ${s.dueCleanCount}</span>` : ""}
+      </div>
+      ${s.cleanReviews.map(item => `
+        <div class="pend-row ${item.due ? "due" : ""}">
+          <div class="pend-top">
+            <div class="row" style="gap:4px">
+              <button class="btn-ghost" style="font-size:13px;font-weight:900;color:var(--ink)" onclick="jumpToRoom('${item.code}')">${item.code}</button>
+              <span class="sub">${FLOOR_BY_CODE[item.code].short}</span>
+              ${item.checks > 1 ? `<span class="pill p-clean">مرّة ${item.checks}</span>` : ""}
+              ${item.carried ? `<span class="pill">مرحّلة</span>` : ""}
+              ${isPendingHeater(state.rooms[item.code]) ? `<span class="pill p-heater">مع سخان</span>` : ""}
+            </div>
+            ${reviewStatusBadge(item, state.cleanReviewDays)}
+          </div>
+          ${item.notes.length ? `<div class="sub" style="color:var(--ink)">🗑️ ${esc(item.notes.map(n => n.text).join("، "))}</div>` : `<div class="sub">بدون ملاحظة نظافة بعد</div>`}
+          <details class="inline-note">
+            <summary>+ إضافة ملاحظة نظافة</summary>
+            <div class="note-add-row">
+              <input id="rev-note-clean-${item.code}" type="text" maxlength="140" placeholder="مثلاً: نفايات / رائحة..." onkeydown="if(event.key==='Enter') addReviewNote('${item.code}','clean')" />
+              <button class="btn-ok" style="flex-shrink:0;padding:7px 10px" onclick="addReviewNote('${item.code}','clean')">حفظ</button>
+            </div>
+          </details>
+          <div class="pend-acts">
+            <button class="on-ok" onclick="resolveCleanReview('${item.code}','done')">✅ ضبطت</button>
+            <button class="on-clean" onclick="resolveCleanReview('${item.code}','snooze')">🔁 باقي (+${state.cleanReviewDays} أيام)</button>
+          </div>
+        </div>
+      `).join("")}
+    ` : ""}
+  </section>`;
+
+  return reviewPanelHtml + pendingPanelHtml + `
   <section class="card" style="display:flex;flex-direction:column;gap:8px">
     <div class="row between">
       <span class="title">🧹 إحصائية المشرف (نظافة وسخانات فقط)</span>
@@ -1449,6 +1830,7 @@ function renderModal() {
     <div class="modal">
       <div class="title">${esc(activeModal.title)}</div>
       <div class="sub" style="color:var(--ink);line-height:1.6">${esc(activeModal.body)}</div>
+      ${activeModal.extraHtml || ""}
       <div class="grid-2">
         <button class="${activeModal.okClass}" onclick="confirmModal()">${esc(activeModal.okLabel)}</button>
         <button onclick="closeModal()">إلغاء</button>
@@ -1478,10 +1860,15 @@ window.toggleMap = () => { state.showMap = !state.showMap; save(); render(); };
 window.togglePin = () => { state.pinRoom = !state.pinRoom; save(); notify(state.pinRoom ? "📌 مثبّتة لإضافة أكثر من علامة" : "الانتقال التلقائي مفعّل"); render(); };
 window.toggleTheme = () => { state.theme = state.theme === "dark" ? "light" : "dark"; document.documentElement.setAttribute("data-theme", state.theme); save(); render(); };
 window.setShield = v => { state.justiceShield = Boolean(v); save(); render(); };
-window.setNoteTarget = t => { state.noteTarget = t === "worker" ? "worker" : "sup"; save(); render(); };
+window.setCleanCycle = d => { state.cleanReviewDays = Number(d) === 6 ? 6 : 5; save(); notify(`تم ضبط مراجعة النظافة على كل ${state.cleanReviewDays} أيام`); render(); };
+window.setNoteTarget = t => { state.noteTarget = ["clean", "sup", "worker"].includes(t) ? t : "clean"; save(); render(); };
+window.toggleCleanChip = toggleCleanChip;
 window.walkStamp = walkStamp; window.walkSkip = walkSkip; window.walkPrev = walkPrev;
 window.walkAdvance = walkAdvance; window.walkNextFloor = walkNextFloor;
 window.resolveHeater = resolveHeater;
+window.resolveCleanReview = resolveCleanReview;
+window.resolvePestReview = resolvePestReview;
+window.addReviewNote = addReviewNote;
 window.revisitLocked = () => {
   const fl = FLOORS.find(f => f.code === state.floor);
   const c = floorCodes(fl).find(x => state.rooms[x].locked);
@@ -1496,7 +1883,8 @@ window.addNote = code => {
   pushUndo(`ملاحظة ${code}`);
   state.rooms[code].notes.push({ id: noteSeq++, text: el.value.trim().slice(0, 140), target: state.noteTarget });
   el.value = ""; save();
-  notify(state.noteTarget === "worker" ? `📝 أُضيفت ملاحظة للعامل (${code})` : `📝 أُضيفت ملاحظة للمشرف (${code})`, "ok", true);
+  const lbl = state.noteTarget === "worker" ? "للعامل" : state.noteTarget === "clean" ? "نظافة (للمشرف)" : "للمشرف";
+  notify(`📝 أُضيفت ملاحظة ${lbl} (${code})`, "ok", true);
   render();
 };
 window.delNote = (code, id) => {
@@ -1507,7 +1895,15 @@ window.delNote = (code, id) => {
 window.openSaveNewRoundModal = openSaveNewRoundModal;
 window.openResetAllModal = openResetAllModal;
 window.closeModal = () => { activeModal = null; renderModal(); };
-window.confirmModal = () => { if (activeModal) { const fn = activeModal.cb; activeModal = null; renderModal(); fn(); } };
+window.confirmModal = () => {
+  if (!activeModal) return;
+  const carryEl = document.getElementById("carry-reviews");
+  const carryFlag = carryEl ? Boolean(carryEl.checked) : true;
+  const fn = activeModal.cb;
+  activeModal = null;
+  renderModal();
+  fn(carryFlag);
+};
 window.copyBackup = copyBackup;
 window.exportJson = exportJson;
 window.importPasted = () => {
