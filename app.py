@@ -1,7 +1,7 @@
 """
 سكن جامعة 3 — نسخة النظافة والسخانات + فصل تقرير العامل (v24)
 7 أدوار × 19 غرفة = 133 غرفة (101–119 إلى 701–719)
-• تقرير المشرف: نظافة وسخانات وسخان+نظافة فقط (+ مقارنة تطور الجولات)
+• تقرير المشرف: نظافة وسخانات (بانتظار التسليم / تم المصادرة / بالسبت) فقط (+ مقارنة التطور)
 • تقرير العامل: مبيد (أردو) وصيانة عامة (أردو) فقط
 • حفظ محلي لمتابعة التطور على الجوال (سقف 120 جولة) + نسخ احتياطي
 
@@ -85,6 +85,8 @@ HTML_APP = r"""<!DOCTYPE html>
     --locked-bg: rgba(5, 150, 105, 0.20);
     --basket: #14b8a6;
     --basket-bg: rgba(20, 184, 166, 0.18);
+    --conf: #06b6d4;
+    --conf-bg: rgba(6, 182, 212, 0.19);
     --clean: #fbbf24;
     --clean-bg: rgba(251, 191, 36, 0.17);
     --heater: #f97316;
@@ -114,6 +116,8 @@ HTML_APP = r"""<!DOCTYPE html>
     --locked-bg: rgba(5, 150, 105, 0.18);
     --basket: #0f766e;
     --basket-bg: rgba(20, 184, 166, 0.16);
+    --conf: #0e7490;
+    --conf-bg: rgba(6, 182, 212, 0.16);
     --clean: #b45309;
     --clean-bg: rgba(245, 158, 11, 0.16);
     --heater: #c2410c;
@@ -173,6 +177,8 @@ HTML_APP = r"""<!DOCTYPE html>
   .p-ok { color: var(--ok); border-color: var(--ok); background: var(--ok-bg); }
   .p-clean { color: var(--clean); border-color: var(--clean); background: var(--clean-bg); }
   .p-heater { color: var(--heater); border-color: var(--heater); background: var(--heater-bg); }
+  .p-conf { color: var(--conf); border-color: var(--conf); background: var(--conf-bg); }
+  .p-basket { color: var(--basket); border-color: var(--basket); background: var(--basket-bg); }
   .p-both { color: var(--both); border-color: var(--both); background: var(--both-bg); }
   .p-pest { color: var(--pest); border-color: var(--pest); background: var(--pest-bg); }
   .p-fault { color: var(--fault); border-color: var(--fault); background: var(--fault-bg); }
@@ -186,9 +192,9 @@ HTML_APP = r"""<!DOCTYPE html>
   .progress > span { display: block; height: 100%; background: var(--ok); transition: width 180ms ease; }
 
   .walk-num { font-size: 66px; font-weight: 900; line-height: 1; letter-spacing: 1px; }
-  .walk-ok { width: 100%; min-height: 78px; font-size: 22px; border-radius: 18px; background: var(--ok); color: #022c22; border: 2px solid var(--ok); font-weight: 900; }
+  .walk-ok { width: 100%; min-height: 76px; font-size: 21px; border-radius: 18px; background: var(--ok); color: #022c22; border: 2px solid var(--ok); font-weight: 900; }
   .walk-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
-  .walk-grid button { min-height: 58px; font-size: 13px; border-radius: 13px; padding: 6px 4px; }
+  .walk-grid button { min-height: 58px; font-size: 12px; border-radius: 13px; padding: 6px 3px; }
   .worker-zone {
     border: 1px dashed var(--line-strong); border-radius: 13px; padding: 7px;
     display: flex; flex-direction: column; gap: 5px; background: var(--surface-2);
@@ -200,6 +206,7 @@ HTML_APP = r"""<!DOCTYPE html>
   .on-locked { background: var(--locked-bg); border: 2px dashed var(--locked); color: var(--ok); }
   .on-clean { background: var(--clean-bg); border: 2px solid var(--clean); color: var(--clean); }
   .on-heater { background: var(--heater-bg); border: 2px solid var(--heater); color: var(--heater); }
+  .on-conf { background: var(--conf-bg); border: 2px solid var(--conf); color: var(--conf); }
   .on-both { background: var(--both-bg); border: 2px solid var(--both); color: var(--both); }
   .on-basket { background: var(--basket-bg); border: 2px solid var(--basket); color: var(--basket); }
   .on-pest { background: var(--pest-bg); border: 2px solid var(--pest); color: var(--pest); }
@@ -219,6 +226,7 @@ HTML_APP = r"""<!DOCTYPE html>
   .rm .tag { font-size: 8.5px; font-weight: 800; line-height: 1; }
   .rm.st-ok { background: var(--ok-bg); border-color: var(--ok); }
   .rm.st-locked { background: var(--locked-bg); border-color: var(--locked); border-style: dashed; }
+  .rm.st-conf { background: var(--conf-bg); border-color: var(--conf); }
   .rm.st-basket { background: var(--basket-bg); border-color: var(--basket); }
   .rm.st-clean { background: var(--clean-bg); border-color: var(--clean); border-width: 2px; }
   .rm.st-heater { background: var(--heater-bg); border-color: var(--heater); border-width: 2px; }
@@ -227,22 +235,35 @@ HTML_APP = r"""<!DOCTYPE html>
   .rm.st-fault { background: var(--fault-bg); border-color: var(--fault); border-style: dashed; }
   .rm.st-sel { box-shadow: 0 0 0 2.5px var(--ink); }
 
+  .legend { display: flex; flex-wrap: wrap; gap: 7px; font-size: 10px; color: var(--muted); font-weight: 700; margin-top: 6px; justify-content: center; }
+  .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 999px; margin-left: 3px; vertical-align: middle; }
+
   .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 6px; }
   @media (max-width: 500px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } }
   .kpi { background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 8px 6px; text-align: center; }
   .kpi .lbl { font-size: 10px; color: var(--muted); font-weight: 700; }
-  .kpi .val { font-size: 18px; font-weight: 900; line-height: 1.2; }
+  .kpi .val { font-size: 16px; font-weight: 900; line-height: 1.25; }
   .kpi .mini { font-size: 9.5px; color: var(--muted); font-weight: 700; }
 
   .mode-bar { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
   .mode-bar button { min-height: 46px; font-size: 11.5px; padding: 6px 4px; }
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
+  .nav-bottom { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: 6px; }
+  .nav-bottom button { padding: 7px 6px; font-size: 12px; }
   .table-wrap { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; font-size: 11px; min-width: 440px; }
-  th, td { border: 1px solid var(--line); padding: 6px; text-align: center; }
+  table { width: 100%; border-collapse: collapse; font-size: 10.5px; min-width: 460px; }
+  th, td { border: 1px solid var(--line); padding: 6px 4px; text-align: center; }
   th { background: var(--surface-2); font-weight: 900; }
   td:first-child, th:first-child { text-align: right; }
+
+  .pend-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    background: var(--surface-2); border: 1px solid var(--line);
+    border-radius: 11px; padding: 6px 8px; flex-wrap: wrap;
+  }
+  .pend-acts { display: flex; gap: 5px; flex-wrap: wrap; }
+  .pend-acts button { padding: 6px 9px; font-size: 11.5px; border-radius: 10px; }
 
   input[type="text"], textarea {
     width: 100%; font-family: inherit; font-size: 13.5px; font-weight: 700;
@@ -315,11 +336,12 @@ const FLOOR_BY_CODE = {};
 const floorCodes = fl => Array.from({ length: fl.count }, (_, i) => String(fl.start + i));
 FLOORS.forEach(f => floorCodes(f).forEach(c => { VALID_CODES.add(c); FLOOR_BY_CODE[c] = f; }));
 
-const STORE_KEY = "sakan_u3_clean_v24";
-const MAX_HISTORY = 120; // ~120 جولة نظافة وسخانات (حجم صغير جداً)
+const STORE_KEY = "sakan_u3_clean_v24"; // يحافظ على البيانات المحفوظة ويرقّيها تلقائياً
+const MAX_HISTORY = 120;
+const HEATER_STATES = ["none", "pending", "confiscated", "basket"];
 
 // =============================================================================
-// 1. نموذج البيانات والحفظ المحلي الآمن (مع تنبيه فوري عند فشل الحفظ)
+// 1. نموذج البيانات والحفظ المحلي الآمن (مع ترقية تلقائية لبيانات v24 السابقة)
 // =============================================================================
 function blankRoom(code, floor) {
   return {
@@ -328,13 +350,13 @@ function blankRoom(code, floor) {
     okClear: false,
     locked: false,
     clean: false,
-    heater: false,
-    basket: false,
+    heaterStatus: "none", // none | pending (بانتظار التسليم) | confiscated (تم المصادرة) | basket (بالسبت)
+    pendingAt: null,
+    resolvedAt: null,
     // قسم العامل فقط (لا يُطبع أبداً في تقرير المشرف)
-    pest: false,     // يُرسل للعامل كمبيد بالأوردو فقط
-    fault: false,    // صيانة عامة بالأوردو
-    // الملاحظات معزولة لكل مستلم: { id, text, target: "sup" | "worker" }
-    notes: []
+    pest: false,
+    fault: false,
+    notes: [] // { id, text, target: "sup" | "worker" }
   };
 }
 
@@ -354,7 +376,7 @@ function defaultState() {
     noteTarget: "sup",    // sup | worker
     waMode: "sup",        // sup | worker | heaters
     lastBackupAt: null,
-    history: [],          // [{ round, at, date, supVisited, locked, safetyPct, cleanOnly, heaterOnly, both, baskets }]
+    history: [],          // [{ round, at, date, supVisited, locked, safetyPct, cleanOnly, heaterPending, both, confiscated, baskets }]
     rooms
   };
 }
@@ -387,8 +409,9 @@ function normalizeState(raw) {
       locked: Math.max(0, Number(h?.locked) || 0),
       safetyPct: (h?.safetyPct === null || h?.safetyPct === undefined) ? null : Number(h.safetyPct),
       cleanOnly: Math.max(0, Number(h?.cleanOnly) || 0),
-      heaterOnly: Math.max(0, Number(h?.heaterOnly) || 0),
+      heaterPending: Math.max(0, Number(h?.heaterPending ?? h?.heaterOnly) || 0),
       both: Math.max(0, Number(h?.both) || 0),
+      confiscated: Math.max(0, Number(h?.confiscated) || 0),
       baskets: Math.max(0, Number(h?.baskets) || 0),
     }));
   }
@@ -401,9 +424,17 @@ function normalizeState(raw) {
       d.okClear = Boolean(r.okClear);
       d.locked = Boolean(r.locked);
       d.clean = Boolean(r.clean);
-      d.heater = Boolean(r.heater);
-      d.basket = Boolean(r.basket);
-      if (d.basket) d.heater = true;
+      if (HEATER_STATES.includes(r.heaterStatus)) {
+        d.heaterStatus = r.heaterStatus;
+      } else if (r.basket) {
+        d.heaterStatus = "basket";
+      } else if (r.heater) {
+        d.heaterStatus = "pending";
+      } else {
+        d.heaterStatus = "none";
+      }
+      d.pendingAt = Number(r.pendingAt) || null;
+      d.resolvedAt = Number(r.resolvedAt) || null;
       d.pest = Boolean(r.pest);
       d.fault = Boolean(r.fault);
       if (Array.isArray(r.notes)) {
@@ -416,6 +447,14 @@ function normalizeState(raw) {
     });
   }
   return out;
+}
+
+function nextNoteId(stObj) {
+  let mx = 100;
+  VALID_CODES.forEach(c => {
+    stObj.rooms[c].notes.forEach(n => { if (n.id > mx) mx = n.id; });
+  });
+  return mx + 1;
 }
 
 let storageError = false;
@@ -434,6 +473,7 @@ function loadState() {
 }
 
 let state = loadState();
+let noteSeq = nextNoteId(state);
 document.documentElement.setAttribute("data-theme", state.theme);
 
 function save() {
@@ -447,12 +487,11 @@ function save() {
   }
 }
 
-let noteSeq = 100;
 let walkSkipped = new Set();
 let walkReview = false;
 let undoStack = [];
 let toastTimer = null;
-let activeModal = null; // { title, body, okLabel, okClass, cb }
+let activeModal = null;
 
 const clone = o => { try { return structuredClone(o); } catch (e) { return JSON.parse(JSON.stringify(o)); } };
 const esc = v => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -523,29 +562,29 @@ function notify(msg, kind = "ok", withUndo = false) {
 }
 
 // =============================================================================
-// 2. دوال الفصل الدقيق بين المشرف (نظافة+سخان) والعامل (مبيد+صيانة)
+// 2. دوال الفصل الدقيق بين المشرف (نظافة+سخانات) والعامل (مبيد+صيانة)
 // =============================================================================
-const isUnreturnedHeater = r => Boolean(r.heater && !r.basket);
-const hasSupIssue = r => Boolean(r.clean || isUnreturnedHeater(r));
-const isSupVisited = r => Boolean(r.okClear || r.locked || r.clean || r.heater || r.basket);
+const isPendingHeater = r => r.heaterStatus === "pending";
+const isCollectedHeater = r => r.heaterStatus === "confiscated" || r.heaterStatus === "basket";
+const hasSupIssue = r => Boolean(r.clean || isPendingHeater(r));
+const isSupVisited = r => Boolean(r.okClear || r.locked || r.clean || r.heaterStatus !== "none");
 const isAnyVisited = r => Boolean(isSupVisited(r) || r.pest || r.fault);
 
 function computeStats() {
   const s = {
-    // إحصاءات المشرف (معزولة تماماً عن البق والصيانة)
     supVisited: 0, locked: 0, safeCount: 0, safetyDenom: 0,
-    cleanOnly: [], heaterOnly: [], both: [], baskets: [],
+    cleanOnly: [], heaterPendingOnly: [], both: [],
+    confiscated: [], baskets: [],
     lockedList: [], supUnvisited: [], supNotes: [],
-    // إحصاءات العامل (معزولة تماماً عن النظافة والسخانات)
     pests: [], faults: [], workerNotes: [],
-    // للتنقل في الجولة
     anyVisited: 0,
     byFloor: {}
   };
   FLOORS.forEach(f => {
     s.byFloor[f.code] = {
       floor: f, anyVisited: 0, supVisited: 0, locked: 0,
-      cleanOnly: [], heaterOnly: [], both: [], baskets: [], supIssueTotal: 0
+      cleanOnly: [], heaterPendingOnly: [], both: [],
+      confiscated: [], baskets: [], supIssueTotal: 0
     };
   });
 
@@ -564,14 +603,14 @@ function computeStats() {
     }
 
     if (r.locked) { s.locked++; bf.locked++; s.lockedList.push(c); }
-    if (r.basket) { s.baskets.push(c); bf.baskets.push(c); }
+    if (r.heaterStatus === "confiscated") { s.confiscated.push(c); bf.confiscated.push(c); }
+    if (r.heaterStatus === "basket") { s.baskets.push(c); bf.baskets.push(c); }
 
-    const hAct = isUnreturnedHeater(r);
-    if (r.clean && hAct) { s.both.push(c); bf.both.push(c); bf.supIssueTotal++; }
+    const hPend = isPendingHeater(r);
+    if (r.clean && hPend) { s.both.push(c); bf.both.push(c); bf.supIssueTotal++; }
     else if (r.clean) { s.cleanOnly.push(c); bf.cleanOnly.push(c); bf.supIssueTotal++; }
-    else if (hAct) { s.heaterOnly.push(c); bf.heaterOnly.push(c); bf.supIssueTotal++; }
+    else if (hPend) { s.heaterPendingOnly.push(c); bf.heaterPendingOnly.push(c); bf.supIssueTotal++; }
 
-    // قسم العامل فقط
     if (r.pest) s.pests.push(c);
     if (r.fault) s.faults.push(c);
 
@@ -583,11 +622,12 @@ function computeStats() {
 
   s.supCoveragePct = Math.round((s.supVisited / TOTAL_ROOMS) * 1000) / 10;
   s.safetyPct = s.safetyDenom > 0 ? Math.round((s.safeCount / s.safetyDenom) * 1000) / 10 : null;
-  s.supIssuesTotal = s.cleanOnly.length + s.heaterOnly.length + s.both.length;
+  s.supIssuesTotal = s.cleanOnly.length + s.heaterPendingOnly.length + s.both.length;
   s.allCleanRooms = s.cleanOnly.length + s.both.length;
-  s.allActiveHeaters = s.heaterOnly.length + s.both.length;
-  s.totalHeatersSeen = s.allActiveHeaters + s.baskets.length;
-  s.basketRate = s.totalHeatersSeen > 0 ? Math.round((s.baskets.length / s.totalHeatersSeen) * 100) : null;
+  s.allPendingHeaters = s.heaterPendingOnly.length + s.both.length;
+  s.collectedHeaters = s.confiscated.length + s.baskets.length;
+  s.totalHeatersSeen = s.allPendingHeaters + s.collectedHeaters;
+  s.collectionPct = s.totalHeatersSeen > 0 ? Math.round((s.collectedHeaters / s.totalHeatersSeen) * 100) : null;
   s.workerTotal = s.pests.length + s.faults.length;
 
   return s;
@@ -600,19 +640,20 @@ function applyAction(code, act, opts = {}) {
   const r = state.rooms[code];
   if (!r) return false;
 
-  if ((act === "heater" && !r.heater) || (act === "both" && !(r.heater && r.clean))) {
+  if ((act === "heater_pending" && r.heaterStatus !== "pending") || (act === "both" && !(r.clean && r.heaterStatus === "pending"))) {
     if (state.justiceShield && r.pest) {
       buzz(25);
-      notify(`🛡️ غرفة ${code} بها طلب مبيد مفتوح — درع العدالة منع تسجيل السخان`, "warn");
+      notify(`🛡️ غرفة ${code} بها طلب مبيد مفتوح — درع العدالة منع تسجيل بانتظار التسليم`, "warn");
       return false;
     }
   }
   if (act === "ok" && !r.okClear && hasSupIssue(r)) {
     buzz(20);
-    notify(`⚠️ غرفة ${code} عليها نظافة أو سخان — أغلقها أولاً`, "warn");
+    notify(`⚠️ غرفة ${code} عليها نظافة أو سخان بانتظار التسليم — أغلقها أولاً`, "warn");
     return false;
   }
 
+  const now = Date.now();
   pushUndo(`${code} (${act})`);
   buzz(10);
 
@@ -625,28 +666,77 @@ function applyAction(code, act, opts = {}) {
   } else if (act === "clean") {
     r.clean = !r.clean;
     if (r.clean) { r.okClear = false; r.locked = false; }
-  } else if (act === "heater") {
-    r.heater = !r.heater;
-    if (r.heater) { r.okClear = false; r.locked = false; r.basket = false; }
-    else { r.basket = false; }
-  } else if (act === "both") {
-    if (r.clean && isUnreturnedHeater(r)) {
-      r.clean = false; r.heater = false; r.basket = false;
+  } else if (act === "heater_pending") {
+    if (r.heaterStatus === "pending") {
+      r.heaterStatus = "none";
+      r.pendingAt = null;
     } else {
-      r.clean = true; r.heater = true; r.basket = false; r.okClear = false; r.locked = false;
+      r.heaterStatus = "pending";
+      r.pendingAt = r.pendingAt || now;
+      r.resolvedAt = null;
+      r.okClear = false;
+      r.locked = false;
     }
-  } else if (act === "basket") {
-    r.basket = !r.basket;
-    if (r.basket) { r.heater = true; r.okClear = false; r.locked = false; }
+  } else if (act === "heater_confiscated") {
+    if (r.heaterStatus === "confiscated") {
+      r.heaterStatus = "none";
+      r.resolvedAt = null;
+    } else {
+      r.heaterStatus = "confiscated";
+      r.resolvedAt = now;
+      r.okClear = false;
+      r.locked = false;
+    }
+  } else if (act === "heater_basket") {
+    if (r.heaterStatus === "basket") {
+      r.heaterStatus = "none";
+      r.resolvedAt = null;
+    } else {
+      r.heaterStatus = "basket";
+      r.resolvedAt = now;
+      r.okClear = false;
+      r.locked = false;
+    }
+  } else if (act === "both") {
+    if (r.clean && r.heaterStatus === "pending") {
+      r.clean = false;
+      r.heaterStatus = "none";
+      r.pendingAt = null;
+    } else {
+      r.clean = true;
+      r.heaterStatus = "pending";
+      r.pendingAt = r.pendingAt || now;
+      r.resolvedAt = null;
+      r.okClear = false;
+      r.locked = false;
+    }
   } else if (act === "pest") {
-    r.pest = !r.pest; // مستقل عن نظافة/سخان
+    r.pest = !r.pest;
   } else if (act === "fault") {
-    r.fault = !r.fault; // مستقل عن نظافة/سخان
+    r.fault = !r.fault;
   }
 
   save();
   if (!opts.silent) render();
   return true;
+}
+
+function resolveHeater(code, newStatus) {
+  const r = state.rooms[code];
+  if (!r || !["confiscated", "basket"].includes(newStatus)) return;
+  pushUndo(`${code} (${newStatus === "confiscated" ? "تم المصادرة" : "بالسبت"})`);
+  buzz(12);
+  r.heaterStatus = newStatus;
+  r.resolvedAt = Date.now();
+  r.okClear = false;
+  r.locked = false;
+  save();
+  notify(
+    newStatus === "confiscated" ? `✅ غرفة ${code}: تم المصادرة` : `📥 غرفة ${code}: بالسبت`,
+    "ok",
+    true
+  );
+  render();
 }
 
 function walkNext(code) {
@@ -682,9 +772,10 @@ function walkStamp(act) {
     (act === "ok" && r.okClear) ||
     (act === "locked" && r.locked) ||
     (act === "clean" && r.clean) ||
-    (act === "heater" && isUnreturnedHeater(r)) ||
-    (act === "both" && r.clean && isUnreturnedHeater(r)) ||
-    (act === "basket" && r.basket) ||
+    (act === "heater_pending" && r.heaterStatus === "pending") ||
+    (act === "heater_confiscated" && r.heaterStatus === "confiscated") ||
+    (act === "heater_basket" && r.heaterStatus === "basket") ||
+    (act === "both" && r.clean && r.heaterStatus === "pending") ||
     (act === "pest" && r.pest) ||
     (act === "fault" && r.fault)
   );
@@ -723,11 +814,11 @@ function walkNextFloor() {
 }
 
 // =============================================================================
-// 4. التقارير المعزولة تماماً (المشرف = نظافة وسخانات فقط | العامل = مبيد وصيانة)
+// 4. التقارير المعزولة تماماً (المشرف = نظافة+سخانات | العامل = مبيد+صيانة)
 // =============================================================================
 function deltaTxt(cur, prev, unit = "") {
   const d = Math.round((cur - prev) * 10) / 10;
-  if (d === 0) return `ثابت`;
+  if (d === 0) return "ثابت";
   return `${d > 0 ? "+" : ""}${d}${unit}`;
 }
 
@@ -736,7 +827,7 @@ function buildReport(mode) {
   const now = Date.now();
   const stamp = `${fmtGregDate(now)} — ${fmtGregTime(now)}`;
 
-  // 1. تقرير العامل ONLY (مبيد + صيانة عامة بالأوردو — بدون أي نظافة أو سخانات أو أسماء)
+  // 1. تقرير العامل فقط (مبيد + صيانة عامة بالأوردو — بدون نظافة أو سخانات أو أسماء)
   if (mode === "worker") {
     const lines = [
       "السلام عليكم 🌹",
@@ -775,30 +866,32 @@ function buildReport(mode) {
     return lines.join("\n");
   }
 
-  // 2. تقرير السخانات فقط (خاص بالمشرف)
+  // 2. تقرير السخانات فقط (بانتظار التسليم | تم المصادرة | بالسبت)
   if (mode === "heaters") {
-    const heaterAll = s.heaterOnly.concat(s.both);
+    const allPend = s.heaterPendingOnly.concat(s.both);
     const lines = [
       `🔥 *السخانات والمتابعة — سكن جامعة 3 (جولة ${state.roundNum})*`,
       `📅 ${stamp}`,
-      `• سخانات غير مسلّمة: *${heaterAll.length}* | بالسبت: *${s.baskets.length}*${s.basketRate !== null ? ` (تسليم ${s.basketRate}%)` : ""}`,
+      `• ⏳ بانتظار التسليم: *${allPend.length}*`,
+      `• ✅ تم المصادرة: *${s.confiscated.length}* | 📥 بالسبت: *${s.baskets.length}*${s.collectionPct !== null ? ` (تحصيل ${s.collectionPct}%)` : ""}`,
       `• مقفلة: ${s.locked} | لم تُفحص: ${s.supUnvisited.length}`,
       "────────────────────"
     ];
     FLOORS.forEach(f => {
       const bf = s.byFloor[f.code];
-      const fHeat = bf.heaterOnly.concat(bf.both);
-      if (fHeat.length) lines.push(`• ${f.name} — سخان (${fHeat.length}): ${compressRanges(fHeat)}`);
-      if (bf.baskets.length) lines.push(`• ${f.name} — بالسبت (${bf.baskets.length}): ${compressRanges(bf.baskets)}`);
+      const fPend = bf.heaterPendingOnly.concat(bf.both);
+      if (fPend.length) lines.push(`• ${f.name} — ⏳ بانتظار التسليم (${fPend.length}): ${compressRanges(fPend)}`);
+      if (bf.confiscated.length) lines.push(`• ${f.name} — ✅ تم المصادرة (${bf.confiscated.length}): ${compressRanges(bf.confiscated)}`);
+      if (bf.baskets.length) lines.push(`• ${f.name} — 📥 بالسبت (${bf.baskets.length}): ${compressRanges(bf.baskets)}`);
     });
     if (s.lockedList.length) lines.push(`🔒 مقفلة (${s.locked}): ${compressRanges(s.lockedList)}`);
-    if (!heaterAll.length && !s.baskets.length && !s.lockedList.length) {
-      lines.push("✅ لا سخانات أو غرف مقفلة حالياً.");
+    if (!allPend.length && !s.confiscated.length && !s.baskets.length && !s.lockedList.length) {
+      lines.push("✅ لا توجد سخانات أو غرف مقفلة حالياً.");
     }
     return lines.join("\n");
   }
 
-  // 3. التقرير العام للمشرف (نظافة وسخانات وسخان+نظافة فقط — صفر بق وصفر صيانة!)
+  // 3. التقرير العام للمشرف (نظافة + سخانات فقط — صفر مبيد وصفر صيانة!)
   const lines = [
     "السلام عليكم 🌹",
     `📊 *تقرير النظافة والسخانات — سكن جامعة 3 (جولة ${state.roundNum})*`,
@@ -806,24 +899,26 @@ function buildReport(mode) {
     "────────────────────",
     `• المفحوص: *${s.supVisited}/${TOTAL_ROOMS}* (${s.supCoveragePct}%) | لم تُفحص: ${s.supUnvisited.length}`,
     `• مقفلة: ${s.locked} | نسبة الالتزام والسلامة: *${s.safetyPct === null ? "—" : s.safetyPct + "%"}* (${s.safeCount}/${s.safetyDenom})`,
-    `• إجمالي ملاحظات النظافة والسخانات: *${s.supIssuesTotal}*`,
+    `• الملاحظات المفتوحة للمتابعة: *${s.supIssuesTotal}*`,
     `  - 🗑️ نظافة فقط: *${s.cleanOnly.length}*`,
-    `  - 🔥 سخان فقط: *${s.heaterOnly.length}*`,
-    `  - ⚠️ سخان + نظافة: *${s.both.length}*`,
-    `• 📥 سخانات بالسبت: *${s.baskets.length}*${s.basketRate !== null ? ` (نسبة التسليم: ${s.basketRate}%)` : ""}`
+    `  - ⏳ سخان بانتظار التسليم: *${s.heaterPendingOnly.length}*`,
+    `  - ⚠️ بانتظار التسليم + نظافة: *${s.both.length}*`,
+    `• السخانات المنتهية (مصادرة + سبت): *${s.collectedHeaters}*${s.collectionPct !== null ? ` (تحصيل ${s.collectionPct}% من ${s.totalHeatersSeen})` : ""}`,
+    `  - ✅ تم المصادرة: *${s.confiscated.length}* | 📥 بالسبت: *${s.baskets.length}*`
   ];
 
-  // إضافة مقارنة التطور عن الجولة السابقة إن وجدت
   if (state.history.length > 0) {
     const prev = state.history[0];
     const pClean = prev.cleanOnly + prev.both;
-    const pHeat = prev.heaterOnly + prev.both;
+    const pPend = prev.heaterPending + prev.both;
+    const pColl = (prev.confiscated || 0) + (prev.baskets || 0);
     const parts = [];
     if (s.safetyPct !== null && prev.safetyPct !== null) {
       parts.push(`الالتزام ${deltaTxt(s.safetyPct, prev.safetyPct, "%")}`);
     }
     parts.push(`النظافة ${deltaTxt(s.allCleanRooms, pClean)}`);
-    parts.push(`السخانات ${deltaTxt(s.allActiveHeaters, pHeat)}`);
+    parts.push(`انتظار التسليم ${deltaTxt(s.allPendingHeaters, pPend)}`);
+    parts.push(`المصادرة والسبت ${deltaTxt(s.collectedHeaters, pColl)}`);
     lines.push(`• 📈 التطور عن جولة ${prev.round}: ${parts.join(" | ")}`);
   }
 
@@ -835,17 +930,24 @@ function buildReport(mode) {
       if (a.length) lines.push(`  • ${f.short}: ${compressRanges(a)}`);
     });
   }
-  if (s.heaterOnly.length) {
-    lines.push(`🔥 *سخان فقط — غير مسلّم (${s.heaterOnly.length}):*`);
+  if (s.heaterPendingOnly.length) {
+    lines.push(`⏳ *سخان بانتظار التسليم (${s.heaterPendingOnly.length}):*`);
     FLOORS.forEach(f => {
-      const a = s.byFloor[f.code].heaterOnly;
+      const a = s.byFloor[f.code].heaterPendingOnly;
       if (a.length) lines.push(`  • ${f.short}: ${compressRanges(a)}`);
     });
   }
   if (s.both.length) {
-    lines.push(`⚠️ *سخان + نظافة (${s.both.length}):*`);
+    lines.push(`⚠️ *بانتظار التسليم + نظافة (${s.both.length}):*`);
     FLOORS.forEach(f => {
       const a = s.byFloor[f.code].both;
+      if (a.length) lines.push(`  • ${f.short}: ${compressRanges(a)}`);
+    });
+  }
+  if (s.confiscated.length) {
+    lines.push(`✅ *سخانات تم المصادرة (${s.confiscated.length}):*`);
+    FLOORS.forEach(f => {
+      const a = s.byFloor[f.code].confiscated;
       if (a.length) lines.push(`  • ${f.short}: ${compressRanges(a)}`);
     });
   }
@@ -859,14 +961,14 @@ function buildReport(mode) {
   if (s.lockedList.length) {
     lines.push(`🔒 *مقفلة (${s.locked}):* ${compressRanges(s.lockedList)}`);
   }
-  if (!s.supIssuesTotal && !s.baskets.length && !s.supNotes.length) {
+  if (!s.supIssuesTotal && !s.collectedHeaters && !s.supNotes.length) {
     lines.push("✅ لا توجد مخالفات نظافة أو سخانات في هذه الجولة.");
   }
 
-  lines.push("────────────────────", "*الأدوار (مُزار | مقفل | نظافة | سخان | مشترك | سبت):*");
+  lines.push("────────────────────", "*الأدوار (مُزار | مقفل | نظافة | انتظار | مشترك | مصادرة | سبت):*");
   FLOORS.forEach(f => {
     const b = s.byFloor[f.code];
-    lines.push(`• ${f.short}: ${b.supVisited}/${f.count} | ${b.locked} | ${b.cleanOnly.length} | ${b.heaterOnly.length} | ${b.both.length} | ${b.baskets.length}`);
+    lines.push(`• ${f.short}: ${b.supVisited}/${f.count} | ${b.locked} | ${b.cleanOnly.length} | ${b.heaterPendingOnly.length} | ${b.both.length} | ${b.confiscated.length} | ${b.baskets.length}`);
   });
   return lines.join("\n");
 }
@@ -905,7 +1007,7 @@ function openSaveNewRoundModal() {
   const s = computeStats();
   activeModal = {
     title: `حفظ الجولة ${state.roundNum} وبدء جولة ${state.roundNum + 1}؟`,
-    body: `تأكد من إرسال تقارير واتساب (المشرف والعامل) أولاً. سيُحفظ ملخص النظافة والسخانات (${s.supVisited}/${TOTAL_ROOMS} • نظافة: ${s.allCleanRooms} • سخانات: ${s.allActiveHeaters}) في سجل التطور، وتُصفَّر الغرف لجولة جديدة.`,
+    body: `تأكد من إرسال تقارير واتساب (المشرف والعامل) أولاً. سيُحفظ ملخص النظافة والسخانات (${s.supVisited}/${TOTAL_ROOMS} • نظافة: ${s.allCleanRooms} • انتظار: ${s.allPendingHeaters} • مصادرة: ${s.confiscated.length} • سبت: ${s.baskets.length}) في سجل التطور، وتُصفَّر الغرف لجولة جديدة.`,
     okLabel: "💾 حفظ وبدء الجديدة",
     okClass: "btn-ok",
     cb: () => {
@@ -918,8 +1020,9 @@ function openSaveNewRoundModal() {
         locked: st.locked,
         safetyPct: st.safetyPct,
         cleanOnly: st.cleanOnly.length,
-        heaterOnly: st.heaterOnly.length,
+        heaterPending: st.heaterPendingOnly.length,
         both: st.both.length,
+        confiscated: st.confiscated.length,
         baskets: st.baskets.length
       });
       if (state.history.length > MAX_HISTORY) state.history.pop();
@@ -946,6 +1049,7 @@ function openResetAllModal() {
       const theme = state.theme;
       state = defaultState();
       state.theme = theme;
+      noteSeq = 101;
       walkSkipped.clear(); walkReview = false; undoStack = [];
       save();
       notify("🔄 تم المسح الكامل");
@@ -980,6 +1084,7 @@ function askImport(parsed, label) {
     okClass: "btn-ok",
     cb: () => {
       state = normalizeState(parsed);
+      noteSeq = nextNoteId(state);
       document.documentElement.setAttribute("data-theme", state.theme);
       walkSkipped.clear(); walkReview = false; undoStack = [];
       save();
@@ -1013,7 +1118,8 @@ function renderTop() {
         <span class="pill p-ok">ج${state.roundNum}</span>
         <span class="pill">${s.supVisited}/${TOTAL_ROOMS}</span>
         ${s.allCleanRooms ? `<span class="pill p-clean">🗑️${s.allCleanRooms}</span>` : ""}
-        ${s.allActiveHeaters ? `<span class="pill p-heater">🔥${s.allActiveHeaters}</span>` : ""}
+        ${s.allPendingHeaters ? `<span class="pill p-heater">⏳${s.allPendingHeaters}</span>` : ""}
+        ${s.confiscated.length ? `<span class="pill p-conf">✅${s.confiscated.length}</span>` : ""}
       </div>
       <div class="row" style="gap:4px">
         <button class="btn-ghost" onclick="toggleTheme()" title="ليلي/نهاري">${state.theme === "dark" ? "☀️" : "🌙"}</button>
@@ -1023,7 +1129,7 @@ function renderTop() {
     ${storageError ? `<div class="warn-banner">⚠️ تعذّر الحفظ المحلي على المتصفح — أرسل التقارير على واتساب أو انسخ نسخة احتياطية قبل الإغلاق</div>` : ""}
     <div class="nav-tabs">
       <button class="tab-btn ${state.view === "walk" ? "active" : ""}" onclick="setView('walk')">🚶 الجولة</button>
-      <button class="tab-btn ${state.view === "wa" ? "active" : ""}" onclick="setView('wa')">📲 التقارير والتطور</button>
+      <button class="tab-btn ${state.view === "wa" ? "active" : ""}" onclick="setView('wa')">📲 التقارير والتطور${s.allPendingHeaters ? ` (${s.allPendingHeaters})` : ""}</button>
     </div>
   `;
 }
@@ -1058,25 +1164,36 @@ function renderWalk() {
         ${codes.map(c => {
           const r = state.rooms[c];
           let cls = "";
-          if (r.clean && isUnreturnedHeater(r)) cls = "st-both";
-          else if (isUnreturnedHeater(r)) cls = "st-heater";
+          if (r.clean && isPendingHeater(r)) cls = "st-both";
+          else if (isPendingHeater(r)) cls = "st-heater";
           else if (r.clean) cls = "st-clean";
-          else if (r.basket) cls = "st-basket";
+          else if (r.heaterStatus === "confiscated") cls = "st-conf";
+          else if (r.heaterStatus === "basket") cls = "st-basket";
           else if (r.locked) cls = "st-locked";
           else if (r.okClear) cls = "st-ok";
           else if (r.pest) cls = "st-pest";
           else if (r.fault) cls = "st-fault";
           if (c === state.selRoom) cls += " st-sel";
+          const hIco = r.heaterStatus === "pending" ? "⏳" : r.heaterStatus === "confiscated" ? "✅" : r.heaterStatus === "basket" ? "📥" : "";
           const tag = [
             r.clean ? "🗑️" : "",
-            isUnreturnedHeater(r) ? "🔥" : r.basket ? "📥" : "",
-            r.locked ? "🔒" : (r.okClear && !hasSupIssue(r) ? "✓" : ""),
+            hIco,
+            r.locked ? "🔒" : (r.okClear && !hasSupIssue(r) && !hIco ? "✓" : ""),
             r.pest ? "🪲" : "",
             r.fault ? "🔧" : "",
             r.notes.length ? "📝" : ""
           ].filter(Boolean).join("");
           return `<button class="rm ${cls}" onclick="pickRoom('${c}')">${c}<span class="tag">${tag || "—"}</span></button>`;
         }).join("")}
+      </div>
+      <div class="legend">
+        <span><i style="background:var(--ok)"></i>سليمة</span>
+        <span><i style="background:var(--clean)"></i>نظافة</span>
+        <span><i style="background:var(--heater)"></i>انتظار</span>
+        <span><i style="background:var(--conf)"></i>مصادرة</span>
+        <span><i style="background:var(--basket)"></i>سبت</span>
+        <span><i style="background:var(--pest)"></i>مبيد</span>
+        <span><i style="background:var(--fault)"></i>صيانة</span>
       </div>
     </section>`;
   }
@@ -1088,9 +1205,10 @@ function renderWalk() {
     <section class="card" style="display:flex;flex-direction:column;gap:9px;border-color:var(--ok)">
       <div class="title" style="font-size:18px">✅ اكتمل ${esc(fl.name)}</div>
       <div class="row">
-        <span class="pill p-clean">🗑️ نظافة ${bf.cleanOnly.length}</span>
-        <span class="pill p-heater">🔥 سخان ${bf.heaterOnly.length}</span>
-        <span class="pill p-both">⚠️ مشترك ${bf.both.length}</span>
+        <span class="pill p-clean">🗑️ نظافة ${bf.cleanOnly.length + bf.both.length}</span>
+        <span class="pill p-heater">⏳ انتظار ${bf.heaterPendingOnly.length + bf.both.length}</span>
+        <span class="pill p-conf">✅ مصادرة ${bf.confiscated.length}</span>
+        <span class="pill p-basket">📥 سبت ${bf.baskets.length}</span>
         <span class="pill">🔒 مقفلة ${lockedHere.length}</span>
       </div>
       <button class="walk-ok" onclick="walkNextFloor()">${nextFl ? `${esc(nextFl.name)} التالي ▶` : "📲 شوف التقارير والتطور"}</button>
@@ -1104,12 +1222,13 @@ function renderWalk() {
   const code = state.selRoom, r = state.rooms[code];
   const supIssue = hasSupIssue(r);
   const chips = [];
-  if (r.clean && isUnreturnedHeater(r)) chips.push(`<span class="pill p-both">⚠️ سخان + نظافة</span>`);
+  if (r.clean && isPendingHeater(r)) chips.push(`<span class="pill p-both">⚠️ انتظار + نظافة</span>`);
   else {
     if (r.clean) chips.push(`<span class="pill p-clean">🗑️ نظافة</span>`);
-    if (isUnreturnedHeater(r)) chips.push(`<span class="pill p-heater">🔥 سخان</span>`);
+    if (isPendingHeater(r)) chips.push(`<span class="pill p-heater">⏳ بانتظار التسليم</span>`);
   }
-  if (r.basket) chips.push(`<span class="pill p-ok">📥 بالسبت</span>`);
+  if (r.heaterStatus === "confiscated") chips.push(`<span class="pill p-conf">✅ تم المصادرة</span>`);
+  if (r.heaterStatus === "basket") chips.push(`<span class="pill p-basket">📥 بالسبت</span>`);
   if (r.locked) chips.push(`<span class="pill">🔒 مقفلة</span>`);
   if (r.okClear && !supIssue) chips.push(`<span class="pill p-ok">✓ سليمة</span>`);
   if (r.pest) chips.push(`<span class="pill p-pest">🪲 مبيد (عامل)</span>`);
@@ -1122,6 +1241,12 @@ function renderWalk() {
     return `<button class="dot ${cls}" onclick="pickRoom('${c}')">${c}</button>`;
   }).join("");
 
+  const mainBtn = supIssue
+    ? `<button class="walk-ok" style="background:var(--surface-3);color:var(--ink);border-color:var(--line)" onclick="walkAdvance('${code}')">⏭ التالي</button>`
+    : isCollectedHeater(r)
+      ? `<button class="walk-ok" style="background:var(--conf-bg);color:var(--conf);border-color:var(--conf)" onclick="walkAdvance('${code}')">⏭ التالي (تم استلام السخان)</button>`
+      : `<button class="walk-ok" onclick="walkStamp('ok')">✓ سليمة (نظافة/سخان)</button>`;
+
   return floorHeader + `
   <section class="card" style="display:flex;flex-direction:column;gap:9px;border-color:var(--line-strong)">
     <div class="row between" style="align-items:flex-start">
@@ -1129,7 +1254,7 @@ function renderWalk() {
         <div class="sub">${esc(fl.name)} • ${doneN}/${fl.count}</div>
         <div class="walk-num">${code}</div>
       </div>
-      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;max-width:60%">
+      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;max-width:62%">
         <div class="row" style="gap:4px">
           <button class="btn-ghost ${state.pinRoom ? "pin-on" : ""}" onclick="togglePin()">${state.pinRoom ? "📌 مثبّتة" : "📌 ثبّت"}</button>
           <button class="btn-ghost" onclick="toggleMap()">${state.showMap ? "✖ الخريطة" : "🗺️ الخريطة"}</button>
@@ -1138,17 +1263,15 @@ function renderWalk() {
       </div>
     </div>
 
-    ${supIssue
-      ? `<button class="walk-ok" style="background:var(--surface-3);color:var(--ink);border-color:var(--line)" onclick="walkAdvance('${code}')">⏭ التالي</button>`
-      : `<button class="walk-ok" onclick="walkStamp('ok')">✓ سليمة (نظافة/سخان)</button>`}
+    ${mainBtn}
 
     <div class="walk-grid">
-      <button class="${r.clean && !isUnreturnedHeater(r) ? "on-clean" : ""}" onclick="walkStamp('clean')">🗑️ نظافة</button>
-      <button class="${isUnreturnedHeater(r) && !r.clean ? "on-heater" : ""}" onclick="walkStamp('heater')">🔥 سخان</button>
-      <button class="${r.clean && isUnreturnedHeater(r) ? "on-both" : ""}" onclick="walkStamp('both')">⚠️ سخان+نظافة</button>
-      <button class="${r.basket ? "on-basket" : ""}" onclick="walkStamp('basket')">📥 بالسبت</button>
+      <button class="${r.clean && !isPendingHeater(r) ? "on-clean" : ""}" onclick="walkStamp('clean')">🗑️ نظافة</button>
+      <button class="${isPendingHeater(r) && !r.clean ? "on-heater" : ""}" onclick="walkStamp('heater_pending')">⏳ بانتظار التسليم</button>
+      <button class="${r.heaterStatus === "confiscated" ? "on-conf" : ""}" onclick="walkStamp('heater_confiscated')">✅ تم المصادرة</button>
+      <button class="${r.clean && isPendingHeater(r) ? "on-both" : ""}" onclick="walkStamp('both')">⚠️ سخان+نظافة</button>
+      <button class="${r.heaterStatus === "basket" ? "on-basket" : ""}" onclick="walkStamp('heater_basket')">📥 بالسبت</button>
       <button class="${r.locked ? "on-locked" : ""}" onclick="walkStamp('locked')">🔒 مقفلة</button>
-      <button onclick="walkSkip()">⏭ تخطي</button>
     </div>
 
     <div class="worker-zone">
@@ -1171,9 +1294,10 @@ function renderWalk() {
     </div>
     ${r.notes.length ? `<div style="display:flex;flex-direction:column;gap:4px">${r.notes.map(n => `<div class="note-row"><span class="pill ${n.target === "worker" ? "p-pest" : "p-clean"}">${n.target === "worker" ? "عامل" : "مشرف"}</span><span class="nt">${esc(n.text)}</span><button class="btn-ghost" onclick="delNote('${code}',${n.id})">✖</button></div>`).join("")}</div>` : ""}
 
-    <div class="row between">
+    <div class="nav-bottom">
       <button class="btn-ghost" onclick="walkPrev()">⬅ السابقة</button>
-      <button class="btn-ghost" onclick="setView('wa')">📲 التقارير والتطور ←</button>
+      <button class="btn-ghost" onclick="walkSkip()">⏭ تخطي</button>
+      <button class="btn-ghost" onclick="setView('wa')">📲 التقارير ←</button>
     </div>
   </section>` + mapHtml;
 }
@@ -1185,7 +1309,6 @@ function renderReports() {
     ? `https://wa.me/${CFG.waPhone}?text=${encodeURIComponent(txt)}`
     : `https://wa.me/?text=${encodeURIComponent(txt)}`;
 
-  // إعداد بيانات التطور (تُعرض فقط من تاريخ المشرف: نظافة وسخانات)
   const histChron = state.history.slice().reverse();
   const safetyPts = histChron.map(h => h.safetyPct).filter(v => v !== null);
   if (s.safetyPct !== null) safetyPts.push(s.safetyPct);
@@ -1194,19 +1317,47 @@ function renderReports() {
   if (state.history.length > 0) {
     const prev = state.history[0];
     const pClean = prev.cleanOnly + prev.both;
-    const pHeat = prev.heaterOnly + prev.both;
+    const pPend = prev.heaterPending + prev.both;
+    const pColl = (prev.confiscated || 0) + (prev.baskets || 0);
     const bits = [];
     if (s.safetyPct !== null && prev.safetyPct !== null) {
       bits.push(`الالتزام <b>${deltaTxt(s.safetyPct, prev.safetyPct, "%")}</b>`);
     }
     bits.push(`النظافة <b>${deltaTxt(s.allCleanRooms, pClean)}</b>`);
-    bits.push(`السخانات <b>${deltaTxt(s.allActiveHeaters, pHeat)}</b>`);
+    bits.push(`انتظار <b>${deltaTxt(s.allPendingHeaters, pPend)}</b>`);
+    bits.push(`مصادرة/سبت <b>${deltaTxt(s.collectedHeaters, pColl)}</b>`);
     trendSummary = `مقارنة بالجولة ${prev.round} (${prev.date}): ${bits.join(" • ")}`;
   } else {
     trendSummary = `بعد إرسال تقارير هذه الجولة، اضغط <b>«حفظ الجولة في التطور»</b> بالأسفل لتبدأ مقارنة تطور النظافة والسخانات.`;
   }
 
-  return `
+  const allPendingCodes = s.heaterPendingOnly.concat(s.both).sort((a, b) => Number(a) - Number(b));
+  const pendingPanelHtml = allPendingCodes.length ? `
+  <section class="card" style="display:flex;flex-direction:column;gap:7px;border-color:var(--heater)">
+    <div class="row between">
+      <span class="title">⏳ سخانات بانتظار التسليم (${allPendingCodes.length})</span>
+      <span class="sub">حدّث فور انتهاء الطبخ</span>
+    </div>
+    ${allPendingCodes.map(c => {
+      const r = state.rooms[c];
+      const f = FLOOR_BY_CODE[c];
+      const timeTag = r.pendingAt ? ` • منذ ${fmtGregTime(r.pendingAt)}` : "";
+      const cleanTag = r.clean ? ` <span class="pill p-clean">مع نظافة</span>` : "";
+      return `
+      <div class="pend-row">
+        <div class="row" style="gap:5px">
+          <button class="btn-ghost" style="font-size:13px;font-weight:900;color:var(--ink)" onclick="jumpToRoom('${c}')">${c}</button>
+          <span class="sub">${f.short}${timeTag}</span>${cleanTag}
+        </div>
+        <div class="pend-acts">
+          <button class="on-conf" onclick="resolveHeater('${c}','confiscated')">✅ تم المصادرة</button>
+          <button class="on-basket" onclick="resolveHeater('${c}','basket')">📥 بالسبت</button>
+        </div>
+      </div>`;
+    }).join("")}
+  </section>` : "";
+
+  return pendingPanelHtml + `
   <section class="card" style="display:flex;flex-direction:column;gap:8px">
     <div class="row between">
       <span class="title">🧹 إحصائية المشرف (نظافة وسخانات فقط)</span>
@@ -1215,16 +1366,16 @@ function renderReports() {
     <div class="kpi-grid">
       <div class="kpi"><div class="lbl">المُزار</div><div class="val">${s.supVisited}/${TOTAL_ROOMS}</div><div class="mini">${s.supCoveragePct}% • مقفلة ${s.locked}</div></div>
       <div class="kpi"><div class="lbl">الالتزام</div><div class="val" style="color:var(--ok)">${s.safetyPct === null ? "—" : s.safetyPct + "%"}</div><div class="mini">${s.safeCount}/${s.safetyDenom} غير مقفلة</div></div>
-      <div class="kpi"><div class="lbl">نظافة / سخان / مشترك</div><div class="val" style="color:var(--clean);font-size:15px">${s.cleanOnly.length} / ${s.heaterOnly.length} / ${s.both.length}</div><div class="mini">المجموع ${s.supIssuesTotal}</div></div>
-      <div class="kpi"><div class="lbl">سخانات بالسبت</div><div class="val" style="color:var(--ok)">${s.baskets.length}</div><div class="mini">${s.basketRate !== null ? `نسبة تسليم ${s.basketRate}%` : "لا سخانات"}</div></div>
+      <div class="kpi"><div class="lbl">نظافة | انتظار | مشترك</div><div class="val" style="color:var(--clean);font-size:14px">${s.cleanOnly.length} | ${s.heaterPendingOnly.length} | ${s.both.length}</div><div class="mini">مفتوح ${s.supIssuesTotal}</div></div>
+      <div class="kpi"><div class="lbl">مصادرة | سبت</div><div class="val" style="color:var(--conf);font-size:14px">${s.confiscated.length} | ${s.baskets.length}</div><div class="mini">${s.collectionPct !== null ? `تحصيل ${s.collectionPct}%` : "لا سخانات"}</div></div>
     </div>
 
     <div class="table-wrap"><table>
-      <thead><tr><th>الدور</th><th>مُزار</th><th>مقفل</th><th>🗑️ نظافة</th><th>🔥 سخان</th><th>⚠️ مشترك</th><th>📥 سبت</th></tr></thead>
+      <thead><tr><th>الدور</th><th>مُزار</th><th>مقفل</th><th>🗑️ نظافة</th><th>⏳ انتظار</th><th>⚠️ مشترك</th><th>✅ مصادرة</th><th>📥 سبت</th></tr></thead>
       <tbody>
         ${FLOORS.map(f => {
           const b = s.byFloor[f.code];
-          return `<tr><td><b>${f.name} (${f.short})</b></td><td>${b.supVisited}/${f.count}</td><td>${b.locked}</td><td style="color:${b.cleanOnly.length ? "var(--clean)" : ""}">${b.cleanOnly.length}</td><td style="color:${b.heaterOnly.length ? "var(--heater)" : ""}">${b.heaterOnly.length}</td><td style="color:${b.both.length ? "var(--both)" : ""}"><b>${b.both.length}</b></td><td>${b.baskets.length}</td></tr>`;
+          return `<tr><td><b>${f.name} (${f.short})</b></td><td>${b.supVisited}/${f.count}</td><td>${b.locked}</td><td style="color:${b.cleanOnly.length ? "var(--clean)" : ""}">${b.cleanOnly.length}</td><td style="color:${b.heaterPendingOnly.length ? "var(--heater)" : ""}">${b.heaterPendingOnly.length}</td><td style="color:${b.both.length ? "var(--both)" : ""}"><b>${b.both.length}</b></td><td style="color:${b.confiscated.length ? "var(--conf)" : ""}">${b.confiscated.length}</td><td>${b.baskets.length}</td></tr>`;
         }).join("")}
       </tbody>
     </table></div>
@@ -1261,9 +1412,9 @@ function renderReports() {
     ${safetyPts.length >= 2 ? sparkSvg(safetyPts) : ""}
     ${state.history.length ? `
     <div class="table-wrap"><table>
-      <thead><tr><th>الجولة</th><th>التاريخ</th><th>مُزار</th><th>الالتزام</th><th>نظافة</th><th>سخان</th><th>مشترك</th><th>سبت</th></tr></thead>
+      <thead><tr><th>الجولة</th><th>التاريخ</th><th>مُزار</th><th>الالتزام</th><th>نظافة</th><th>انتظار</th><th>مشترك</th><th>مصادرة</th><th>سبت</th></tr></thead>
       <tbody>
-        ${state.history.slice(0, 10).map(h => `<tr><td>ج${h.round}</td><td>${esc(h.date)}</td><td>${h.supVisited}/${TOTAL_ROOMS}</td><td>${h.safetyPct === null ? "—" : h.safetyPct + "%"}</td><td>${h.cleanOnly}</td><td>${h.heaterOnly}</td><td>${h.both}</td><td>${h.baskets}</td></tr>`).join("")}
+        ${state.history.slice(0, 10).map(h => `<tr><td>ج${h.round}</td><td>${esc(h.date)}</td><td>${h.supVisited}/${TOTAL_ROOMS}</td><td>${h.safetyPct === null ? "—" : h.safetyPct + "%"}</td><td>${h.cleanOnly}</td><td>${h.heaterPending}</td><td>${h.both}</td><td>${h.confiscated || 0}</td><td>${h.baskets}</td></tr>`).join("")}
       </tbody>
     </table></div>` : ""}
     <button class="btn-save" style="width:100%" onclick="openSaveNewRoundModal()">💾 حفظ الجولة ${state.roundNum} في التطور وبدء جولة جديدة</button>
@@ -1273,7 +1424,7 @@ function renderReports() {
     <details>
       <summary>⚙️ النسخ الاحتياطي والإعدادات (${storageKB} KB محفوظة على الجوال)</summary>
       <div style="display:flex;flex-direction:column;gap:8px;margin-top:9px">
-        <label class="sub"><input type="checkbox" ${state.justiceShield ? "checked" : ""} onchange="setShield(this.checked)" /> 🛡️ درع العدالة (يمنع تسجيل سخان على غرفة فيها طلب مبيد مفتوح)</label>
+        <label class="sub"><input type="checkbox" ${state.justiceShield ? "checked" : ""} onchange="setShield(this.checked)" /> 🛡️ درع العدالة (يمنع تسجيل «بانتظار التسليم» على غرفة فيها طلب مبيد مفتوح)</label>
         <div class="grid-3">
           <button class="btn-save" onclick="copyBackup()">📋 نسخ احتياطية</button>
           <button onclick="exportJson()">⬇️ ملف JSON</button>
@@ -1322,6 +1473,7 @@ window.setFloor = fc => {
   buzz(6); save(); render();
 };
 window.pickRoom = c => { if (VALID_CODES.has(c)) { state.selRoom = c; state.floor = FLOOR_BY_CODE[c].code; walkReview = true; buzz(6); save(); render(); } };
+window.jumpToRoom = c => { if (VALID_CODES.has(c)) { state.selRoom = c; state.floor = FLOOR_BY_CODE[c].code; state.view = "walk"; walkReview = true; buzz(6); save(); render(); } };
 window.toggleMap = () => { state.showMap = !state.showMap; save(); render(); };
 window.togglePin = () => { state.pinRoom = !state.pinRoom; save(); notify(state.pinRoom ? "📌 مثبّتة لإضافة أكثر من علامة" : "الانتقال التلقائي مفعّل"); render(); };
 window.toggleTheme = () => { state.theme = state.theme === "dark" ? "light" : "dark"; document.documentElement.setAttribute("data-theme", state.theme); save(); render(); };
@@ -1329,6 +1481,7 @@ window.setShield = v => { state.justiceShield = Boolean(v); save(); render(); };
 window.setNoteTarget = t => { state.noteTarget = t === "worker" ? "worker" : "sup"; save(); render(); };
 window.walkStamp = walkStamp; window.walkSkip = walkSkip; window.walkPrev = walkPrev;
 window.walkAdvance = walkAdvance; window.walkNextFloor = walkNextFloor;
+window.resolveHeater = resolveHeater;
 window.revisitLocked = () => {
   const fl = FLOORS.find(f => f.code === state.floor);
   const c = floorCodes(fl).find(x => state.rooms[x].locked);
