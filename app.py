@@ -1,16 +1,9 @@
 """
-سكن جامعة 3 — نسخة النظافة والسخانات + انتظار المراجعة + كود التسليم للواتساب (v24)
-محلي 100% (بدون سحابة • بدون تسجيل دخول)
+سكن جامعة 3 | یونیورسٹی ہاسٹل 3
+نسخة مترجمة بالكامل (عربي + أوردو في كل الواجهة والتقارير بلا استثناء) — v24
+محلي 100% (بدون سحابة • بدون تسجيل دخول | مکمل لوکل — بغیر کلاؤڈ)
 7 أدوار × 19 غرفة = 133 غرفة (101–119 إلى 701–719)
 (ملاحظة: إذا أردت د5 = 10 غرف فقط 701–710 غيّر "count": 19 في سطر د5 إلى 10 و assert إلى 124)
-
-المزايا:
-• تقرير المشرف: نظافة (+ ملاحظات وموعد المراجعة) وسخانات (بانتظار التسليم / تم المصادرة / بالسبت) وطلبات التحويل عند وجودها فقط
-• تقرير العامل: مبيد (أردو بدون كلمة بق) وصيانة عامة (أردو) فقط
-• انتظار المراجعة: المبيد كل 3 أيام، والنظافة كل 5 أو 6 أيام
-• خانة نادرة مطوية: تم إرسال طلب تحويل (داخلي / خارجي)
-• بطاقة تسليم الشفت + كود تسليم مضغوط (SJ3...END) لنقل الحالة بين الجوالين عبر واتساب
-• حفظ محلي لمتابعة التطور (حتى 120 جولة) + نسخ احتياطي JSON
 
 التشغيل:
     streamlit run sakan_rounds_v24_clean.py
@@ -27,13 +20,13 @@ import streamlit.components.v1 as components
 
 # مصدر الحقيقة الواحد للسكن: 7 أدوار × 19 غرفة = 133 غرفة
 FLOORS_DEF = (
-    {"code": "7", "short": "د5", "name": "الدور الخامس", "urdu": "پانچویں منزل (700)", "start": 701, "count": 19},
-    {"code": "6", "short": "د4", "name": "الدور الرابع", "urdu": "چوتھی منزل (600)",   "start": 601, "count": 19},
-    {"code": "5", "short": "د3", "name": "الدور الثالث", "urdu": "تیسری منزل (500)",   "start": 501, "count": 19},
-    {"code": "4", "short": "د2", "name": "الدور الثاني", "urdu": "دوسری منزل (400)",   "start": 401, "count": 19},
-    {"code": "3", "short": "د1", "name": "الدور الأول",  "urdu": "پہلی منزل (300)",    "start": 301, "count": 19},
-    {"code": "2", "short": "M",  "name": "الدور M",      "urdu": "ایم فلور (200)",     "start": 201, "count": 19},
-    {"code": "1", "short": "M2", "name": "الدور M2",     "urdu": "ایم ٹو فلور (100)",  "start": 101, "count": 19},
+    {"code": "7", "short": "د5", "shortUr": "م5",   "name": "الدور الخامس", "urdu": "پانچویں منزل (700)", "start": 701, "count": 19},
+    {"code": "6", "short": "د4", "shortUr": "م4",   "name": "الدور الرابع", "urdu": "چوتھی منزل (600)",   "start": 601, "count": 19},
+    {"code": "5", "short": "د3", "shortUr": "م3",   "name": "الدور الثالث", "urdu": "تیسری منزل (500)",   "start": 501, "count": 19},
+    {"code": "4", "short": "د2", "shortUr": "م2",   "name": "الدور الثاني", "urdu": "دوسری منزل (400)",   "start": 401, "count": 19},
+    {"code": "3", "short": "د1", "shortUr": "م1",   "name": "الدور الأول",  "urdu": "پہلی منزل (300)",    "start": 301, "count": 19},
+    {"code": "2", "short": "M",  "shortUr": "ایم",  "name": "الدور M",      "urdu": "ایم فلور (200)",     "start": 201, "count": 19},
+    {"code": "1", "short": "M2", "shortUr": "ایم2", "name": "الدور M2",     "urdu": "ایم ٹو فلور (100)",  "start": 101, "count": 19},
 )
 assert sum(f["count"] for f in FLOORS_DEF) == 133
 
@@ -47,7 +40,7 @@ def _wa_phone() -> str:
 
 
 st.set_page_config(
-    page_title="سكن جامعة 3",
+    page_title="سكن جامعة 3 | یونیورسٹی ہاسٹل 3",
     page_icon="🧹",
     layout="wide",
     initial_sidebar_state="collapsed",
@@ -75,7 +68,7 @@ HTML_APP = r"""<!DOCTYPE html>
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>سكن جامعة 3</title>
+<title>سكن جامعة 3 | یونیورسٹی ہاسٹل 3</title>
 <style>
   :root {
     --bg: #070c16;
@@ -145,9 +138,22 @@ HTML_APP = r"""<!DOCTYPE html>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body {
     margin: 0; padding: 0 0 28px 0;
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Arabic", "Segoe UI", "Tahoma", "Cairo", sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Arabic", "Noto Naskh Arabic", "Noto Sans Arabic", "Geeza Pro", "Segoe UI", Tahoma, "Cairo", sans-serif;
     background: var(--bg); color: var(--ink);
-    line-height: 1.45; overflow-x: hidden;
+    line-height: 1.48; overflow-x: hidden;
+  }
+  .ur {
+    display: block;
+    font-size: 0.78em;
+    font-weight: 700;
+    opacity: 0.92;
+    line-height: 1.28;
+    margin-top: 1px;
+  }
+  .ur-i {
+    font-size: 0.88em;
+    opacity: 0.92;
+    font-weight: 700;
   }
   .top-nav {
     position: sticky; top: 0; z-index: 40;
@@ -161,15 +167,18 @@ HTML_APP = r"""<!DOCTYPE html>
   .handoff-card { border: 1.5px solid var(--fault); }
   .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .between { justify-content: space-between; }
-  .title { font-size: 15px; font-weight: 900; margin: 0; }
-  .sub { font-size: 11px; color: var(--muted); font-weight: 700; }
+  .title { font-size: 14.5px; font-weight: 900; margin: 0; line-height: 1.35; }
+  .sub { font-size: 11px; color: var(--muted); font-weight: 700; line-height: 1.45; }
 
   button, a.btn-link {
     font-family: inherit; cursor: pointer; color: var(--ink);
     background: var(--surface-2); border: 1.5px solid var(--line);
-    border-radius: 12px; padding: 9px 10px; font-size: 13px; font-weight: 800;
-    text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    border-radius: 12px; padding: 8px 9px; font-size: 12.5px; font-weight: 800;
+    text-decoration: none; display: inline-flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 1px;
+    text-align: center; line-height: 1.25; overflow-wrap: break-word;
   }
+  button.inl, a.btn-link.inl { flex-direction: row; gap: 4px; }
   button:active, a.btn-link:active { transform: scale(0.96); }
   button:disabled { opacity: 0.4; cursor: not-allowed; }
   .btn-ok { background: var(--ok); color: #022c22; border-color: var(--ok); font-weight: 900; }
@@ -177,14 +186,15 @@ HTML_APP = r"""<!DOCTYPE html>
   .btn-fault { background: var(--fault); color: #082f49; border-color: var(--fault); font-weight: 900; }
   .btn-urg { background: var(--urg-bg); color: var(--urg); border-color: var(--urg); }
   .btn-save { background: var(--fault-bg); color: var(--fault); border-color: var(--fault); font-weight: 900; }
-  .btn-ghost { background: transparent; border-color: var(--line); color: var(--muted); padding: 5px 9px; font-size: 11px; }
-  .tab-btn { min-height: 44px; font-size: 13.5px; font-weight: 900; border-radius: 12px; background: var(--surface-2); color: var(--muted); }
+  .btn-ghost { background: transparent; border-color: var(--line); color: var(--muted); padding: 4px 8px; font-size: 11px; }
+  .tab-btn { min-height: 48px; font-size: 13px; font-weight: 900; border-radius: 12px; background: var(--surface-2); color: var(--muted); }
   .tab-btn.active { background: var(--ok); color: #022c22; border-color: var(--ok); }
 
   .pill {
     display: inline-flex; align-items: center; gap: 3px;
-    border-radius: 999px; padding: 2px 7px; font-size: 10.5px; font-weight: 800;
+    border-radius: 999px; padding: 2px 7px; font-size: 10px; font-weight: 800;
     border: 1px solid var(--line); background: var(--surface-2); color: var(--muted);
+    line-height: 1.3;
   }
   .p-ok { color: var(--ok); border-color: var(--ok); background: var(--ok-bg); }
   .p-clean { color: var(--clean); border-color: var(--clean); background: var(--clean-bg); }
@@ -198,47 +208,52 @@ HTML_APP = r"""<!DOCTYPE html>
   .p-urg { color: var(--urg); border-color: var(--urg); background: var(--urg-bg); }
 
   .floor-bar { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); gap: 3px; }
-  .floor-btn { padding: 6px 1px; flex-direction: column; gap: 1px; font-size: 11px; border-radius: 10px; }
+  .floor-btn { padding: 5px 1px; gap: 0; font-size: 11px; border-radius: 10px; }
   .floor-btn.active { border: 2px solid var(--ok); background: var(--ok-bg); color: var(--ink); }
-  .floor-btn .cnt { font-size: 8.5px; color: var(--muted); font-weight: 700; }
+  .floor-btn .ur { font-size: 8.5px; margin-top: 0; }
+  .floor-btn .cnt { font-size: 8.5px; color: var(--muted); font-weight: 700; margin-top: 1px; }
   .floor-btn .ind { font-size: 8.5px; font-weight: 900; color: var(--heater); line-height: 1; }
   .progress { height: 7px; border-radius: 999px; background: var(--surface-3); overflow: hidden; margin-top: 6px; }
   .progress > span { display: block; height: 100%; background: var(--ok); transition: width 180ms ease; }
 
-  .walk-num { font-size: 66px; font-weight: 900; line-height: 1; letter-spacing: 1px; }
-  .walk-ok { width: 100%; min-height: 76px; font-size: 21px; border-radius: 18px; background: var(--ok); color: #022c22; border: 2px solid var(--ok); font-weight: 900; }
+  .walk-num { font-size: 62px; font-weight: 900; line-height: 1; letter-spacing: 1px; }
+  .walk-ok { width: 100%; min-height: 76px; font-size: 19px; border-radius: 18px; background: var(--ok); color: #022c22; border: 2px solid var(--ok); font-weight: 900; }
+  .walk-ok .ur { font-size: 13.5px; }
   .walk-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
-  .walk-grid button { min-height: 58px; font-size: 12px; border-radius: 13px; padding: 6px 3px; }
+  .walk-grid button { min-height: 64px; font-size: 11.5px; border-radius: 13px; padding: 6px 3px; }
   .worker-zone {
     border: 1px dashed var(--line-strong); border-radius: 13px; padding: 7px;
     display: flex; flex-direction: column; gap: 5px; background: var(--surface-2);
   }
   .worker-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .worker-grid button { min-height: 50px; font-size: 13px; border-radius: 12px; }
+  .worker-grid button { min-height: 56px; font-size: 12px; border-radius: 12px; padding: 6px 4px; }
 
   .transfer-box {
-    border: 1px dashed var(--line); border-radius: 11px; padding: 5px 8px;
+    border: 1px dashed var(--line); border-radius: 11px; padding: 6px 8px;
     background: var(--surface-2);
   }
   .transfer-box[open] { border-color: var(--trans); background: var(--trans-bg); padding-bottom: 8px; }
   .transfer-box summary {
     font-size: 11.5px; color: var(--muted); font-weight: 800;
-    cursor: pointer; list-style-position: inside; padding: 2px 0;
+    cursor: pointer; list-style-position: inside; padding: 2px 0; line-height: 1.45;
   }
   .transfer-box[open] summary { color: var(--trans); }
   .transfer-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
-  .transfer-grid button { min-height: 40px; font-size: 12px; border-radius: 10px; padding: 5px 6px; }
+  .transfer-grid button { min-height: 46px; font-size: 12px; border-radius: 10px; padding: 5px 6px; }
 
   .clean-chips-box {
     background: var(--clean-bg); border: 1px dashed var(--clean); border-radius: 12px;
-    padding: 7px 8px; display: flex; flex-direction: column; gap: 5px;
+    padding: 7px 8px; display: flex; flex-direction: column; gap: 6px;
   }
   .chips-wrap { display: flex; flex-wrap: wrap; gap: 5px; }
   .chip-btn {
-    padding: 5px 9px; font-size: 11.5px; border-radius: 999px;
+    padding: 5px 9px; font-size: 11px; border-radius: 14px;
     background: var(--surface); border: 1px solid var(--line); color: var(--ink);
   }
+  .chip-btn .ur { font-size: 9.5px; }
   .chip-btn.on { background: var(--clean); color: #1c1917; border-color: var(--clean); font-weight: 900; }
+
+  .note-box { display: flex; flex-direction: column; gap: 6px; }
 
   .on-ok { background: var(--ok-bg); border: 2px solid var(--ok); color: var(--ok); }
   .on-locked { background: var(--locked-bg); border: 2px dashed var(--locked); color: var(--ok); }
@@ -253,7 +268,7 @@ HTML_APP = r"""<!DOCTYPE html>
   .pin-on { background: var(--clean-bg); border-color: var(--clean); color: var(--clean); }
 
   .dots { display: flex; gap: 5px; justify-content: center; align-items: center; flex-wrap: wrap; }
-  .dot { min-width: 38px; height: 28px; border-radius: 9px; font-size: 11px; font-weight: 900; display: inline-flex; align-items: center; justify-content: center; border: 1.5px solid var(--line); background: var(--surface-2); padding: 0 4px; }
+  .dot { min-width: 38px; height: 28px; border-radius: 9px; font-size: 11px; font-weight: 900; display: inline-flex; align-items: center; justify-content: center; border: 1.5px solid var(--line); background: var(--surface-2); padding: 0 4px; flex-direction: row; }
   .dot.cur { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink) inset; }
   .dot.d-ok { background: var(--ok-bg); border-color: var(--ok); }
   .dot.d-bad { background: var(--heater-bg); border-color: var(--heater); }
@@ -261,7 +276,7 @@ HTML_APP = r"""<!DOCTYPE html>
   .dot.d-lock { background: var(--locked-bg); border-style: dashed; border-color: var(--locked); }
 
   .room-grid { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 5px; }
-  .rm { min-height: 48px; padding: 5px 2px; border-radius: 11px; flex-direction: column; gap: 1px; font-size: 13px; font-weight: 900; }
+  .rm { min-height: 48px; padding: 5px 2px; border-radius: 11px; gap: 1px; font-size: 13px; font-weight: 900; }
   .rm .tag { font-size: 8.5px; font-weight: 800; line-height: 1; }
   .rm.st-ok { background: var(--ok-bg); border-color: var(--ok); }
   .rm.st-locked { background: var(--locked-bg); border-color: var(--locked); border-style: dashed; }
@@ -279,22 +294,23 @@ HTML_APP = r"""<!DOCTYPE html>
   .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 999px; margin-left: 3px; vertical-align: middle; }
 
   .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 6px; }
-  @media (max-width: 500px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+  @media (max-width: 520px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } }
   .kpi { background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 8px 6px; text-align: center; }
-  .kpi .lbl { font-size: 10px; color: var(--muted); font-weight: 700; }
-  .kpi .val { font-size: 16px; font-weight: 900; line-height: 1.25; }
-  .kpi .mini { font-size: 9.5px; color: var(--muted); font-weight: 700; }
+  .kpi .lbl { font-size: 10px; color: var(--muted); font-weight: 700; line-height: 1.3; }
+  .kpi .val { font-size: 15.5px; font-weight: 900; line-height: 1.25; margin-top: 2px; }
+  .kpi .mini { font-size: 9.5px; color: var(--muted); font-weight: 700; line-height: 1.3; margin-top: 2px; }
 
   .mode-bar { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; }
-  .mode-bar button { min-height: 44px; font-size: 12px; padding: 6px 6px; }
+  .mode-bar button { min-height: 50px; font-size: 12px; padding: 6px 6px; }
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
-  .nav-bottom { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: 6px; }
-  .nav-bottom button { padding: 7px 6px; font-size: 12px; }
+  .nav-bottom { display: grid; grid-template-columns: 1fr 1fr 1.25fr; gap: 6px; }
+  .nav-bottom button { padding: 7px 6px; font-size: 11.5px; min-height: 46px; }
   .table-wrap { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; font-size: 10.5px; min-width: 460px; }
+  table { width: 100%; border-collapse: collapse; font-size: 10.5px; min-width: 490px; }
   th, td { border: 1px solid var(--line); padding: 6px 4px; text-align: center; }
-  th { background: var(--surface-2); font-weight: 900; }
+  th { background: var(--surface-2); font-weight: 900; line-height: 1.25; }
+  th .ur { font-size: 9px; font-weight: 700; color: var(--muted); }
   td:first-child, th:first-child { text-align: right; }
 
   .pend-row {
@@ -305,13 +321,13 @@ HTML_APP = r"""<!DOCTYPE html>
   .pend-row.due { border-color: var(--urg); background: var(--urg-bg); }
   .pend-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
   .pend-acts { display: flex; gap: 5px; flex-wrap: wrap; }
-  .pend-acts button { padding: 6px 9px; font-size: 11.5px; border-radius: 10px; flex: 1; min-width: 96px; }
-  .rev-sub { font-size: 12px; font-weight: 900; margin-top: 2px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .pend-acts button { padding: 6px 9px; font-size: 11.5px; border-radius: 10px; flex: 1; min-width: 110px; min-height: 46px; }
+  .rev-sub { font-size: 12px; font-weight: 900; margin-top: 2px; display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
   .inline-note summary { font-size: 11px; color: var(--muted); font-weight: 800; cursor: pointer; padding: 2px 0; }
   .inline-note .note-add-row { display: flex; gap: 5px; margin-top: 5px; align-items: center; }
 
   input[type="text"], textarea {
-    width: 100%; font-family: inherit; font-size: 13.5px; font-weight: 700;
+    width: 100%; font-family: inherit; font-size: 13px; font-weight: 700;
     background: var(--surface-2); color: var(--ink);
     border: 1.5px solid var(--line); border-radius: 11px; padding: 8px 10px;
   }
@@ -319,27 +335,28 @@ HTML_APP = r"""<!DOCTYPE html>
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 11.5px; direction: ltr; text-align: left;
   }
-  input[type="checkbox"] { accent-color: var(--ok); width: 16px; height: 16px; vertical-align: middle; }
+  input[type="checkbox"] { accent-color: var(--ok); width: 16px; height: 16px; vertical-align: middle; flex-shrink: 0; }
   pre.wa {
     margin: 0; background: var(--bg); border: 1px solid var(--line);
     border-radius: 12px; padding: 12px; font-family: inherit; font-size: 12.5px;
-    white-space: pre-wrap; line-height: 1.72; max-height: 360px; overflow-y: auto;
+    white-space: pre-wrap; line-height: 1.75; max-height: 380px; overflow-y: auto;
   }
   .note-row { display: flex; align-items: center; gap: 6px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 5px 8px; font-size: 12px; font-weight: 700; }
   .note-row .nt { flex: 1; }
-  .seg { display: inline-flex; gap: 3px; flex-shrink: 0; }
-  .seg button { padding: 5px 6px; font-size: 10.5px; border-radius: 9px; }
+  .seg { display: inline-flex; gap: 4px; flex-shrink: 0; }
+  .seg-full { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; }
+  .seg button { padding: 5px 7px; font-size: 11px; border-radius: 9px; min-height: 40px; }
   .seg button.active { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); }
   .seg button.active-c { background: var(--clean-bg); border-color: var(--clean); color: var(--clean); }
   .seg button.active-w { background: var(--pest-bg); border-color: var(--pest); color: var(--pest); }
 
   .handoff-warn {
     background: var(--heater-bg); border: 1px dashed var(--heater); color: var(--ink);
-    border-radius: 10px; padding: 6px 9px; font-size: 11px; font-weight: 800; line-height: 1.5;
+    border-radius: 10px; padding: 6px 9px; font-size: 11px; font-weight: 800; line-height: 1.55;
   }
   .warn-banner {
     background: var(--urg-bg); border: 1.5px solid var(--urg); color: var(--urg);
-    border-radius: 11px; padding: 8px 10px; font-size: 11.5px; font-weight: 800; text-align: center;
+    border-radius: 11px; padding: 8px 10px; font-size: 11.5px; font-weight: 800; text-align: center; line-height: 1.5;
   }
   .due-banner {
     width: 100%; background: var(--urg-bg); border: 1.5px solid var(--urg); color: var(--urg);
@@ -347,15 +364,15 @@ HTML_APP = r"""<!DOCTYPE html>
   }
   .trend-box {
     background: var(--surface-2); border: 1px solid var(--line);
-    border-radius: 12px; padding: 9px 11px; font-size: 12px; font-weight: 700; line-height: 1.7;
+    border-radius: 12px; padding: 9px 11px; font-size: 12px; font-weight: 700; line-height: 1.75;
   }
   .sep-line { height: 1px; background: var(--line); margin: 2px 0; }
   .toast-bar {
     position: fixed; top: 104px; left: 50%; transform: translateX(-50%); z-index: 70;
-    max-width: 92vw; min-width: 220px; background: var(--surface-2);
+    max-width: 92vw; min-width: 240px; background: var(--surface-2);
     border: 1.5px solid var(--ok); border-radius: 13px; padding: 8px 12px;
     font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    box-shadow: 0 8px 24px rgba(0,0,0,.4);
+    box-shadow: 0 8px 24px rgba(0,0,0,.4); line-height: 1.4;
   }
   .toast-bar.warn { border-color: var(--heater); }
   .overlay {
@@ -363,16 +380,16 @@ HTML_APP = r"""<!DOCTYPE html>
     display: flex; align-items: center; justify-content: center; padding: 14px;
   }
   .modal {
-    width: 100%; max-width: 400px; background: var(--surface);
+    width: 100%; max-width: 420px; background: var(--surface);
     border: 1.5px solid var(--line-strong); border-radius: 16px; padding: 15px;
     display: flex; flex-direction: column; gap: 10px;
   }
-  .modal-body { font-size: 12px; color: var(--ink); font-weight: 700; line-height: 1.65; white-space: pre-line; }
-  details summary { cursor: pointer; font-size: 13px; font-weight: 900; }
+  .modal-body { font-size: 12px; color: var(--ink); font-weight: 700; line-height: 1.7; white-space: pre-line; }
+  details summary { cursor: pointer; font-size: 13px; font-weight: 900; line-height: 1.45; }
   .hidden { display: none !important; }
   .worker-strip {
     background: var(--surface-2); border: 1px dashed var(--line); border-radius: 11px;
-    padding: 7px 10px; font-size: 11.5px; font-weight: 800; display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    padding: 7px 10px; font-size: 11px; font-weight: 800; display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap;
   }
 </style>
 </head>
@@ -400,18 +417,35 @@ const STORE_KEY = "sakan_u3_clean_v24";
 const MAX_HISTORY = 120;
 const HEATER_STATES = ["none", "pending", "confiscated", "basket"];
 const TRANSFER_STATES = ["none", "internal", "external"];
-const TRANSFER_LABELS = { internal: "تحويل داخلي", external: "تحويل خارجي" };
+const TRANSFER_LABELS = {
+  internal: "تحويل داخلي | اندرونی تبادلہ",
+  external: "تحويل خارجي | بیرونی تبادلہ"
+};
+const ACT_LABELS = {
+  ok: "سليمة / ٹھیک",
+  locked: "مقفلة / بند کمرہ",
+  clean: "نظافة / صفائی",
+  heater_pending: "بانتظار التسليم / حوالے کا انتظار",
+  heater_confiscated: "تم المصادرة / ضبط ہو گیا",
+  heater_basket: "بالسبت / ٹوکری میں",
+  both: "سخان+نظافة / ہیٹر + صفائی",
+  pest: "مبيد / اسپرے",
+  fault: "صيانة عامة / عام خرابی"
+};
 const PEST_REVIEW_DAYS = 3;
 const DAY_MS = 86400000;
 const CLEAN_PRESETS = [
-  "أكل / بقايا",
-  "نفايات / زبالة",
-  "ترتيب / فرش",
-  "ملابس متناثرة",
-  "رائحة / تهوية",
-  "حمام / أرضية",
-  "أغراض / كراتين"
+  { ar: "أكل / بقايا", ur: "کھانا / بچا ہوا کھانا" },
+  { ar: "نفايات / زبالة", ur: "کچرا / کوڑا" },
+  { ar: "ترتيب / فرش", ur: "ترتیب / بستر" },
+  { ar: "ملابس متناثرة", ur: "بکھرے کپڑے" },
+  { ar: "رائحة / تهوية", ur: "بدبو / ہوا کا گزر" },
+  { ar: "حمام / أرضية", ur: "غسل خانہ / فرش" },
+  { ar: "أغراض / كراتين", ur: "سامان / ڈبے" }
 ];
+const CLEAN_PRESET_MAP = Object.fromEntries(CLEAN_PRESETS.map(p => [p.ar, p.ur]));
+const fmtCleanNote = txt => CLEAN_PRESET_MAP[txt] ? `${txt} (${CLEAN_PRESET_MAP[txt]})` : txt;
+const bi = (ar, ur) => `${ar}<span class="ur">${ur}</span>`;
 
 // =============================================================================
 // 1. نموذج البيانات والحفظ المحلي الآمن (مع ترقية تلقائية لبيانات v24 السابقة)
@@ -428,7 +462,7 @@ function blankRoom(code, floor) {
     heaterStatus: "none", // none | pending | confiscated | basket
     pendingAt: null,
     resolvedAt: null,
-    transfer: "none",     // none | internal | external (خانة نادرة مستقلة لا تؤثر على نسب النظافة)
+    transfer: "none",     // none | internal | external
     transferAt: null,
     pest: false,
     pestAt: null,
@@ -643,11 +677,9 @@ function dueDateShort(fromTs, cycleDays) {
   return fmtShortDate((fromTs || Date.now()) + cycleDays * DAY_MS);
 }
 
-function dayWord(n) {
-  if (n === 1) return "يوم واحد";
-  if (n === 2) return "يومين";
-  if (n >= 3 && n <= 10) return `${n} أيام`;
-  return `${n} يوم`;
+function dayWordBi(n) {
+  const ar = n === 1 ? "يوم واحد" : n === 2 ? "يومين" : (n >= 3 && n <= 10) ? `${n} أيام` : `${n} يوم`;
+  return `${ar} (${n} دن)`;
 }
 
 function compressRanges(codes) {
@@ -690,7 +722,7 @@ function doUndo() {
   state.cleanReviewDays = prev.snap.cleanReviewDays || 5;
   walkReview = true;
   save();
-  notify(`↩️ تراجعت عن: ${prev.label}`);
+  notify(`↩️ تم التراجع عن: ${prev.label} | واپسی ہو گئی`);
   render();
 }
 
@@ -698,9 +730,9 @@ function notify(msg, kind = "ok", withUndo = false) {
   const root = document.getElementById("toast-root");
   if (!root) return;
   clearTimeout(toastTimer);
-  root.innerHTML = `<div class="toast-bar ${kind === "warn" ? "warn" : ""}"><span>${esc(msg)}</span>${withUndo ? `<button id="undo-t" class="btn-ghost" style="color:var(--ok);border-color:var(--ok)">↩️ تراجع</button>` : ""}</div>`;
+  root.innerHTML = `<div class="toast-bar ${kind === "warn" ? "warn" : ""}"><span>${esc(msg)}</span>${withUndo ? `<button id="undo-t" class="btn-ghost" style="color:var(--ok);border-color:var(--ok)">${bi("↩️ تراجع", "واپسی")}</button>` : ""}</div>`;
   if (withUndo) document.getElementById("undo-t").onclick = doUndo;
-  toastTimer = setTimeout(() => { if (root) root.innerHTML = ""; }, 2800);
+  toastTimer = setTimeout(() => { if (root) root.innerHTML = ""; }, 3000);
 }
 
 // =============================================================================
@@ -836,18 +868,18 @@ function applyAction(code, act, opts = {}) {
   if ((act === "heater_pending" && r.heaterStatus !== "pending") || (act === "both" && !(r.clean && r.heaterStatus === "pending"))) {
     if (state.justiceShield && r.pest) {
       buzz(25);
-      notify(`🛡️ غرفة ${code} بها طلب مبيد مفتوح — درع العدالة منع تسجيل بانتظار التسليم`, "warn");
+      notify(`🛡️ غرفة ${code} بها طلب مبيد مفتوح — درع العدالة منع «بانتظار التسليم» | کمرہ ${code} میں اسپرے کھلا ہے، انصاف شیلڈ نے انتظار روکا`, "warn");
       return false;
     }
   }
   if (act === "ok" && !r.okClear && hasSupIssue(r)) {
     buzz(20);
-    notify(`⚠️ غرفة ${code} عليها نظافة أو سخان بانتظار التسليم — أغلقها أولاً`, "warn");
+    notify(`⚠️ غرفة ${code} عليها نظافة أو سخان — أغلقها أولاً | کمرہ ${code} پر صفائی یا ہیٹر باقی ہے، پہلے بند کریں`, "warn");
     return false;
   }
 
   const now = Date.now();
-  pushUndo(`${code} (${act})`);
+  pushUndo(`${code} (${ACT_LABELS[act] || act})`);
   buzz(10);
 
   if (act === "ok") {
@@ -918,27 +950,27 @@ function setTransfer(code, type) {
   const r = state.rooms[code];
   if (!r || !TRANSFER_STATES.includes(type)) return;
   const nextVal = (type === "none" || r.transfer === type) ? "none" : type;
-  pushUndo(`تحويل ${code}`);
+  pushUndo(`تحويل / تبادلہ ${code}`);
   buzz(10);
   r.transfer = nextVal;
   r.transferAt = nextVal !== "none" ? Date.now() : null;
   save();
-  if (nextVal === "none") notify(`أُلغي طلب التحويل لغرفة ${code}`, "ok", true);
-  else notify(`⇄ غرفة ${code}: تم إرسال طلب ${TRANSFER_LABELS[nextVal]}`, "ok", true);
+  if (nextVal === "none") notify(`أُلغي طلب التحويل لغرفة ${code} | کمرہ ${code} کے تبادلے کی درخواست ختم کر دی گئی`, "ok", true);
+  else notify(`⇄ غرفة ${code}: ${TRANSFER_LABELS[nextVal]}`, "ok", true);
   render();
 }
 
 function toggleCleanChip(code, idx) {
-  const label = CLEAN_PRESETS[idx];
+  const preset = CLEAN_PRESETS[idx];
   const r = state.rooms[code];
-  if (!r || !label) return;
-  pushUndo(`ملاحظة نظافة ${code}`);
+  if (!r || !preset) return;
+  pushUndo(`ملاحظة نظافة / صفائی نوٹ ${code}`);
   buzz(10);
-  const existing = r.notes.findIndex(n => n.target === "clean" && n.text === label);
+  const existing = r.notes.findIndex(n => n.target === "clean" && n.text === preset.ar);
   if (existing >= 0) {
     r.notes.splice(existing, 1);
   } else {
-    r.notes.push({ id: noteSeq++, text: label, target: "clean" });
+    r.notes.push({ id: noteSeq++, text: preset.ar, target: "clean" });
     r.clean = true;
     r.cleanAt = r.cleanAt || Date.now();
     r.cleanChecks = r.cleanChecks || 1;
@@ -952,14 +984,20 @@ function toggleCleanChip(code, idx) {
 function resolveHeater(code, newStatus) {
   const r = state.rooms[code];
   if (!r || !["confiscated", "basket"].includes(newStatus)) return;
-  pushUndo(`${code} (${newStatus === "confiscated" ? "تم المصادرة" : "بالسبت"})`);
+  pushUndo(`${code} (${newStatus === "confiscated" ? ACT_LABELS.heater_confiscated : ACT_LABELS.heater_basket})`);
   buzz(12);
   r.heaterStatus = newStatus;
   r.resolvedAt = Date.now();
   r.okClear = false;
   r.locked = false;
   save();
-  notify(newStatus === "confiscated" ? `✅ غرفة ${code}: تم المصادرة` : `📥 غرفة ${code}: بالسبت`, "ok", true);
+  notify(
+    newStatus === "confiscated"
+      ? `✅ غرفة ${code}: تم المصادرة | کمرہ ${code}: ہیٹر ضبط ہو گیا`
+      : `📥 غرفة ${code}: بالسبت | کمرہ ${code}: ہیٹر ٹوکری میں`,
+    "ok",
+    true
+  );
   render();
 }
 
@@ -967,7 +1005,7 @@ function resolveCleanReview(code, action) {
   const r = state.rooms[code];
   if (!r || !r.clean) return;
   const now = Date.now();
-  pushUndo(`مراجعة نظافة ${code}`);
+  pushUndo(`مراجعة نظافة / صفائی چیک ${code}`);
   buzz(12);
   if (action === "done") {
     r.clean = false;
@@ -976,12 +1014,12 @@ function resolveCleanReview(code, action) {
     r.cleanCarried = false;
     r.notes = r.notes.filter(n => n.target !== "clean");
     if (r.heaterStatus === "none" && !r.locked) r.okClear = true;
-    notify(`✅ غرفة ${code}: ضبطت النظافة وأُغلقت الملاحظات`, "ok", true);
+    notify(`✅ غرفة ${code}: ضبطت النظافة | کمرہ ${code}: صفائی ٹھیک ہو گئی`, "ok", true);
   } else {
     r.cleanAt = now;
     r.cleanChecks = (r.cleanChecks || 1) + 1;
     r.cleanCarried = false;
-    notify(`🔁 غرفة ${code}: أُجّلت ${state.cleanReviewDays} أيام (مرّة ${r.cleanChecks})`, "warn", true);
+    notify(`🔁 غرفة ${code}: أُجّلت ${state.cleanReviewDays} أيام (مرّة ${r.cleanChecks}) | ${state.cleanReviewDays} دن آگے بڑھائی گئی (بار ${r.cleanChecks})`, "warn", true);
   }
   save(); render();
 }
@@ -990,19 +1028,19 @@ function resolvePestReview(code, action) {
   const r = state.rooms[code];
   if (!r || !r.pest) return;
   const now = Date.now();
-  pushUndo(`مراجعة مبيد ${code}`);
+  pushUndo(`مراجعة مبيد / اسپرے چیک ${code}`);
   buzz(12);
   if (action === "done") {
     r.pest = false;
     r.pestAt = null;
     r.pestChecks = 0;
     r.pestCarried = false;
-    notify(`✅ غرفة ${code}: تم إغلاق متابعة المبيد`, "ok", true);
+    notify(`✅ غرفة ${code}: أُغلقت متابعة المبيد | کمرہ ${code}: اسپرے فالو اپ مکمل`, "ok", true);
   } else {
     r.pestAt = now;
     r.pestChecks = (r.pestChecks || 1) + 1;
     r.pestCarried = false;
-    notify(`🔁 غرفة ${code}: أُجّلت متابعة المبيد 3 أيام (مرّة ${r.pestChecks})`, "warn", true);
+    notify(`🔁 غرفة ${code}: أُجّلت 3 أيام (مرّة ${r.pestChecks}) | 3 دن آگے بڑھائی گئی (بار ${r.pestChecks})`, "warn", true);
   }
   save(); render();
 }
@@ -1010,11 +1048,17 @@ function resolvePestReview(code, action) {
 function addReviewNote(code, target) {
   const el = document.getElementById(`rev-note-${target}-${code}`);
   if (!el || !el.value.trim()) return;
-  pushUndo(`ملاحظة ${code}`);
+  pushUndo(`ملاحظة / نوٹ ${code}`);
   state.rooms[code].notes.push({ id: noteSeq++, text: el.value.trim().slice(0, 140), target });
   el.value = "";
   save();
-  notify(target === "clean" ? `📝 أُضيفت ملاحظة نظافة (${code})` : `📝 أُضيفت ملاحظة للعامل (${code})`, "ok", true);
+  notify(
+    target === "clean"
+      ? `📝 أُضيفت ملاحظة نظافة (${code}) | صفائی نوٹ محفوظ ہوا`
+      : `📝 أُضيفت ملاحظة للعامل (${code}) | ورکر نوٹ محفوظ ہوا`,
+    "ok",
+    true
+  );
   render();
 }
 
@@ -1050,13 +1094,13 @@ function walkStamp(act) {
 
   if (act === "clean" && r.clean && r.cleanCarried) {
     r.cleanCarried = false; save(); buzz(8);
-    if (stayHere) { notify(`تم تأكيد نظافة ${code} (مثبّتة)`, "ok", true); render(); }
+    if (stayHere) { notify(`تم تأكيد نظافة ${code} (مثبّتة) | صفائی کی تصدیق ہو گئی`, "ok", true); render(); }
     else walkAdvance(code);
     return;
   }
   if (act === "pest" && r.pest && r.pestCarried) {
     r.pestCarried = false; save(); buzz(8);
-    if (stayHere) { notify(`تم تأكيد متابعة مبيد ${code} (مثبّتة)`, "ok", true); render(); }
+    if (stayHere) { notify(`تم تأكيد متابعة مبيد ${code} (مثبّتة) | اسپرے کی تصدیق ہو گئی`, "ok", true); render(); }
     else walkAdvance(code);
     return;
   }
@@ -1078,7 +1122,7 @@ function walkStamp(act) {
     buzz(8);
   }
   if (stayHere) {
-    notify(`تم التحديث على ${code} (مثبّتة)`, "ok", true);
+    notify(`تم التحديث على ${code} (مثبّتة) | کمرہ ${code} اپ ڈیٹ ہو گیا`, "ok", true);
     render();
   } else {
     walkAdvance(code);
@@ -1107,21 +1151,21 @@ function walkNextFloor() {
 }
 
 // =============================================================================
-// 4. التقارير المعزولة تماماً + بطاقة تسليم الشفت بين المشرفين
+// 4. التقارير المعزولة تماماً (كل الأسطر ثنائية اللغة: عربي | اردو بلا استثناء)
 // =============================================================================
 function deltaTxt(cur, prev, unit = "") {
   const d = Math.round((cur - prev) * 10) / 10;
-  if (d === 0) return "ثابت";
+  if (d === 0) return "ثابت / برقرار";
   return `${d > 0 ? "+" : ""}${d}${unit}`;
 }
 
 function cleanRoomTag(code, s) {
   const r = state.rooms[code];
-  const ns = s.cleanNotesByRoom[code] || [];
+  const ns = (s.cleanNotesByRoom[code] || []).map(fmtCleanNote);
   const parts = [];
   if (ns.length) parts.push(ns.join("، "));
-  if ((r.cleanChecks || 1) > 1) parts.push(`مرّة ${r.cleanChecks}`);
-  if (r.clean) parts.push(`مراجعة ${dueDateShort(r.cleanAt, state.cleanReviewDays)}`);
+  if ((r.cleanChecks || 1) > 1) parts.push(`مرّة/بار ${r.cleanChecks}`);
+  if (r.clean) parts.push(`مراجعة/چیک ${dueDateShort(r.cleanAt, state.cleanReviewDays)}`);
   return parts.length ? `${code} (${parts.join(" • ")})` : code;
 }
 
@@ -1135,86 +1179,92 @@ function buildReport(mode) {
     const remTotal = TOTAL_ROOMS - s.anyVisited;
     const allPend = s.heaterPendingOnly.concat(s.both).sort((a, b) => Number(a) - Number(b));
     const lines = [
-      `*تسليم شفت — سكن جامعة 3 (جولة ${state.roundNum})*`,
+      `*تسليم شفت | شفٹ حوالگی — سكن جامعة 3 | یونیورسٹی ہاسٹل 3 (ج/راؤنڈ ${state.roundNum})*`,
       `${stamp}`,
-      `(خاص بين المشرفين — لا يُرسل لقروب المدير)`,
+      `(خاص بين المشرفين — لا يُرسل لقروب المدير | صرف سپروائزرز کے لیے — منیجر گروپ میں نہ بھیجیں)`,
       "────────────────────"
     ];
 
     const remFloors = FLOORS.filter(f => s.byFloor[f.code].unvisited.length > 0)
-      .map(f => `${f.short} (${s.byFloor[f.code].unvisited.length})`);
+      .map(f => `${f.short}/${f.shortUr} (${s.byFloor[f.code].unvisited.length})`);
     if (remTotal > 0) {
-      lines.push(`*1) المتبقي للفحص (${remTotal} غرفة):*`);
+      lines.push(`*1) المتبقي للفحص | باقی چیکنگ (${remTotal}):*`);
       lines.push(`▸ ${remFloors.join(" • ")}`);
     } else {
-      lines.push(`*1) الفحص:* مكتمل (${TOTAL_ROOMS}/${TOTAL_ROOMS}) ✓`);
+      lines.push(`*1) الفحص | چیکنگ:* مكتمل / مکمل (${TOTAL_ROOMS}/${TOTAL_ROOMS}) ✓`);
     }
 
-    lines.push("", `*2) السخانات:*`);
-    if (allPend.length) lines.push(`▸ بانتظار التسليم (${allPend.length}): ${compressRanges(allPend)}`);
-    if (s.confiscated.length) lines.push(`▸ تم المصادرة (${s.confiscated.length}): ${compressRanges(s.confiscated)}`);
-    if (s.baskets.length) lines.push(`▸ بالسبت (${s.baskets.length}): ${compressRanges(s.baskets)}`);
-    if (!allPend.length && !s.confiscated.length && !s.baskets.length) lines.push("▸ لا توجد سخانات مسجّلة.");
+    lines.push("", `*2) السخانات | ہیٹر:*`);
+    if (allPend.length) lines.push(`▸ بانتظار التسليم | حوالے کا انتظار (${allPend.length}): ${compressRanges(allPend)}`);
+    if (s.confiscated.length) lines.push(`▸ تم المصادرة | ضبط ہو گیا (${s.confiscated.length}): ${compressRanges(s.confiscated)}`);
+    if (s.baskets.length) lines.push(`▸ بالسبت | ٹوکری میں (${s.baskets.length}): ${compressRanges(s.baskets)}`);
+    if (!allPend.length && !s.confiscated.length && !s.baskets.length) {
+      lines.push("▸ لا توجد سخانات مسجّلة | کوئی ہیٹر درج نہیں۔");
+    }
 
     if (s.cleanReviews.length) {
-      lines.push("", `*3) مراجعات النظافة — كل ${state.cleanReviewDays} أيام (${s.cleanReviews.length}):*`);
+      lines.push("", `*3) مراجعات النظافة | صفائی چیکنگ — كل/ہر ${state.cleanReviewDays} أيام/دن (${s.cleanReviews.length}):*`);
       s.cleanReviews.forEach(item => {
-        const stTxt = item.due ? "مستحقة الآن" : `موعد ${item.dueStr}`;
-        const nTxt = item.notes.length ? ` — ${item.notes.map(n => n.text).join("، ")}` : "";
+        const stTxt = item.due ? "مستحقة الآن / آج وقت" : `موعد/تاریخ ${item.dueStr}`;
+        const nTxt = item.notes.length ? ` — ${item.notes.map(n => fmtCleanNote(n.text)).join("، ")}` : "";
         lines.push(`▸ ${item.code} (${stTxt})${nTxt}`);
       });
     }
 
     if (s.lockedList.length || s.supNotes.length || s.transfersTotal > 0) {
-      lines.push("", "*4) مقفلة وملاحظات وتحويلات:*");
-      if (s.lockedList.length) lines.push(`▸ مقفلة (${s.locked}): ${compressRanges(s.lockedList)}`);
-      if (s.transfersInternal.length) lines.push(`▸ تم إرسال طلب تحويل داخلي (${s.transfersInternal.length}): ${compressRanges(s.transfersInternal)}`);
-      if (s.transfersExternal.length) lines.push(`▸ تم إرسال طلب تحويل خارجي (${s.transfersExternal.length}): ${compressRanges(s.transfersExternal)}`);
+      lines.push("", "*4) مقفلة وملاحظات وتحويلات | بند کمرے، نوٹس اور تبادلے:*");
+      if (s.lockedList.length) lines.push(`▸ مقفلة | بند (${s.locked}): ${compressRanges(s.lockedList)}`);
+      if (s.transfersInternal.length) lines.push(`▸ طلب تحويل داخلي | اندرونی تبادلہ (${s.transfersInternal.length}): ${compressRanges(s.transfersInternal)}`);
+      if (s.transfersExternal.length) lines.push(`▸ طلب تحويل خارجي | بیرونی تبادلہ (${s.transfersExternal.length}): ${compressRanges(s.transfersExternal)}`);
       s.supNotes.forEach(n => lines.push(`▸ ${n.code}: ${n.text}`));
     }
 
     if (s.pestReviews.length || s.faults.length || s.workerNotes.length) {
-      lines.push("", "*5) متابعة العامل (سري بين المشرفين فقط):*");
+      lines.push("", "*5) متابعة العامل | ورکر فالو اپ (سري بين المشرفين فقط | صرف سپروائزرز کے لیے):*");
       if (s.pestReviews.length) {
-        const pList = s.pestReviews.map(x => `${x.code} (${x.due ? "الآن" : x.dueStr})`).join("، ");
-        lines.push(`▸ مبيد كل 3 أيام (${s.pestReviews.length}): ${pList}`);
+        const pList = s.pestReviews.map(x => `${x.code} (${x.due ? "الآن/آج" : x.dueStr})`).join("، ");
+        lines.push(`▸ مبيد كل 3 أيام | اسپرے ہر 3 دن (${s.pestReviews.length}): ${pList}`);
       }
-      if (s.faults.length) lines.push(`▸ صيانة عامة (${s.faults.length}): ${compressRanges(s.faults)}`);
-      s.workerNotes.forEach(n => lines.push(`▸ ملاحظة عامل (${n.code}): ${n.text}`));
+      if (s.faults.length) lines.push(`▸ صيانة عامة | عام خرابی (${s.faults.length}): ${compressRanges(s.faults)}`);
+      s.workerNotes.forEach(n => lines.push(`▸ ملاحظة عامل | ورکر نوٹ (${n.code}): ${n.text}`));
     }
 
-    lines.push("────────────────────", "لإكمال الجولة بنفس التواريخ على جوالك: انسخ كود التسليم (SJ3...END) المرفق والصقه داخل التطبيق في قسم «استلام كود التسليم».");
+    lines.push(
+      "────────────────────",
+      "لإكمال الجولة بنفس التواريخ على جوالك: انسخ كود التسليم (SJ3...END) والصقه في قسم «استلام كود التسليم».",
+      "اپنے موبائل پر انہی تاریخوں کے ساتھ جاری رکھنے کے لیے: حوالگی کوڈ (SJ3...END) کاپی کر کے ایپ میں «کوڈ لوڈ کریں» میں پیسٹ کریں۔"
+    );
     return lines.join("\n");
   }
 
-  // 2. تقرير العامل فقط (مبيد + صيانة عامة بالأوردو — بدون نظافة أو سخانات أو تحويلات أو أسماء أو كلمة بق)
+  // 2. تقرير العامل فقط (مبيد + صيانة عامة بالأوردو والعربي — بدون نظافة أو سخانات أو تحويلات أو أسماء أو كلمة بق)
   if (mode === "worker") {
     const lines = [
-      "السلام عليكم",
+      "السلام عليكم | السلام علیکم",
       "*سكن جامعة 3 | یونیورسٹی ہاسٹل 3*",
       stamp,
-      `مبيد / سپرے: *${s.pests.length}* | صيانة عامة / خرابی: *${s.faults.length}*`,
+      `مبيد / کیڑے مار دوا: *${s.pests.length}* | صيانة عامة / عام خرابی: *${s.faults.length}*`,
       "────────────────────"
     ];
     if (s.pests.length) {
-      lines.push("*مبيد (کیڑے مار دوا / سپرے — متابعة كل 3 أيام):*");
+      lines.push("*مبيد (متابعة كل 3 أيام) | کیڑے مار دوا / سپرے (ہر 3 دن بعد چیک):*");
       s.pests.forEach(c => {
         const r = state.rooms[c];
         const due = dueDateShort(r.pestAt, PEST_REVIEW_DAYS);
         const rep = (r.pestChecks || 1) > 1 ? ` [×${r.pestChecks}]` : "";
-        lines.push(`▸ کمرہ *${c}* (${FLOOR_BY_CODE[c].urdu})${rep} : کیڑے مار دوا / سپرے | مراجعة ${due} — [✓ / ✕]`);
+        lines.push(`▸ غرفة/کمرہ *${c}* (${FLOOR_BY_CODE[c].urdu})${rep} : کیڑے مار دوا / سپرے | مراجعة/چیک ${due} — [✓ / ✕]`);
       });
     }
     if (s.faults.length) {
       if (s.pests.length) lines.push("");
-      lines.push("*صيانة عامة (خرابی — چیک کرنا ہے):*");
+      lines.push("*صيانة عامة | خرابی — چیک کر کے بتائیں:*");
       s.faults.forEach(c => {
-        lines.push(`▸ کمرہ *${c}* (${FLOOR_BY_CODE[c].urdu}) : خرابی چیک کر کے بتائیں — [✓ / ✕]`);
+        lines.push(`▸ غرفة/کمرہ *${c}* (${FLOOR_BY_CODE[c].urdu}) : خرابی چیک کر کے بتائیں — [✓ / ✕]`);
       });
     }
     if (s.workerNotes.length) {
-      lines.push("", "*ملاحظات للعامل / نوٹ:*");
-      s.workerNotes.forEach(n => lines.push(`▸ کمرہ ${n.code}: ${n.text}`));
+      lines.push("", "*ملاحظات للعامل | ورکر کے لیے نوٹ:*");
+      s.workerNotes.forEach(n => lines.push(`▸ غرفة/کمرہ ${n.code}: ${n.text}`));
     }
     if (!s.pests.length && !s.faults.length && !s.workerNotes.length) {
       lines.push("لا توجد طلبات مبيد أو صيانة عامة حالياً.");
@@ -1222,55 +1272,55 @@ function buildReport(mode) {
     } else {
       lines.push(
         "",
-        "براہ کرم کمرہ چیک کر کے بتائیں کام کی ضرورت ہے یا مکمل ہو گیا: کمرہ نمبر + ✓ / ✕",
-        "فضلاً افحص الغرفة وحدد المطلوب عند الزيارة، ورد برقم الغرفة + ✓ / ✕"
+        "فضلاً افحص الغرفة وحدد المطلوب عند الزيارة، ورد برقم الغرفة + ✓ / ✕",
+        "براہ کرم کمرہ چیک کر کے بتائیں کام کی ضرورت ہے یا مکمل ہو گیا: کمرہ نمبر + ✓ / ✕"
       );
     }
     return lines.join("\n");
   }
 
-  // 3. تقرير السخانات فقط (بانتظار التسليم | تم المصادرة | بالسبت)
+  // 3. تقرير السخانات فقط (بانتظار التسليم | تم المصادرة | بالسبت — عربي + أوردو)
   if (mode === "heaters") {
     const allPend = s.heaterPendingOnly.concat(s.both);
     const lines = [
-      `*السخانات والمتابعة — سكن جامعة 3 (جولة ${state.roundNum})*`,
+      `*السخانات والمتابعة | ہیٹر فالو اپ — سكن جامعة 3 | یونیورسٹی ہاسٹل 3 (ج/راؤنڈ ${state.roundNum})*`,
       stamp,
-      `• بانتظار التسليم: *${allPend.length}*`,
-      `• تم المصادرة: *${s.confiscated.length}* | بالسبت: *${s.baskets.length}*${s.collectionPct !== null ? ` (تحصيل ${s.collectionPct}%)` : ""}`,
-      `• مقفلة: ${s.locked} | لم تُفحص: ${s.supUnvisited.length}`,
+      `• بانتظار التسليم | حوالے کا انتظار: *${allPend.length}*`,
+      `• تم المصادرة | ضبط ہو گیا: *${s.confiscated.length}* | بالسبت | ٹوکری میں: *${s.baskets.length}*${s.collectionPct !== null ? ` (تحصيل/وصولی ${s.collectionPct}%)` : ""}`,
+      `• مقفلة | بند: ${s.locked} | لم تُفحص | باقی: ${s.supUnvisited.length}`,
       "────────────────────"
     ];
     FLOORS.forEach(f => {
       const bf = s.byFloor[f.code];
       const fPend = bf.heaterPendingOnly.concat(bf.both);
-      if (fPend.length) lines.push(`▸ ${f.short} — بانتظار التسليم (${fPend.length}): ${compressRanges(fPend)}`);
-      if (bf.confiscated.length) lines.push(`▸ ${f.short} — تم المصادرة (${bf.confiscated.length}): ${compressRanges(bf.confiscated)}`);
-      if (bf.baskets.length) lines.push(`▸ ${f.short} — بالسبت (${bf.baskets.length}): ${compressRanges(bf.baskets)}`);
+      if (fPend.length) lines.push(`▸ ${f.short}/${f.shortUr} — بانتظار التسليم | انتظار (${fPend.length}): ${compressRanges(fPend)}`);
+      if (bf.confiscated.length) lines.push(`▸ ${f.short}/${f.shortUr} — تم المصادرة | ضبط (${bf.confiscated.length}): ${compressRanges(bf.confiscated)}`);
+      if (bf.baskets.length) lines.push(`▸ ${f.short}/${f.shortUr} — بالسبت | ٹوکری (${bf.baskets.length}): ${compressRanges(bf.baskets)}`);
     });
-    if (s.lockedList.length) lines.push(`• مقفلة (${s.locked}): ${compressRanges(s.lockedList)}`);
+    if (s.lockedList.length) lines.push(`• مقفلة | بند (${s.locked}): ${compressRanges(s.lockedList)}`);
     if (!allPend.length && !s.confiscated.length && !s.baskets.length && !s.lockedList.length) {
-      lines.push("لا توجد سخانات أو غرف مقفلة حالياً.");
+      lines.push("لا توجد سخانات أو غرف مقفلة حالياً | ابھی کوئی ہیٹر یا بند کمرہ درج نہیں ہے۔");
     }
     return lines.join("\n");
   }
 
-  // 4. التقرير العام للمشرف/المدير (نظافة + سخانات + تحويلات عند وجودها فقط — صفر مبيد وصفر صيانة!)
+  // 4. التقرير العام للمشرف/المدير (عربي + أوردو — صفر مبيد وصفر صيانة!)
   const lines = [
-    "السلام عليكم",
-    `*تقرير النظافة والسخانات — سكن جامعة 3 (جولة ${state.roundNum})*`,
+    "السلام عليكم | السلام علیکم",
+    `*تقرير النظافة والسخانات | صفائی اور ہیٹر رپورٹ — سكن جامعة 3 | یونیورسٹی ہاسٹل 3 (ج/راؤنڈ ${state.roundNum})*`,
     stamp,
     "────────────────────",
-    `• التغطية: *${s.supVisited}/${TOTAL_ROOMS}* (${s.supCoveragePct}%) | لم تُفحص: ${s.supUnvisited.length}`,
-    `• مقفلة: ${s.locked} | الالتزام والسلامة: *${s.safetyPct === null ? "—" : s.safetyPct + "%"}* (${s.safeCount}/${s.safetyDenom})`,
-    `• الملاحظات المفتوحة للمتابعة: *${s.supIssuesTotal}*`,
-    `  - نظافة فقط (كل ${state.cleanReviewDays} أيام): *${s.cleanOnly.length}*`,
-    `  - سخان بانتظار التسليم: *${s.heaterPendingOnly.length}*`,
-    `  - بانتظار التسليم + نظافة: *${s.both.length}*`,
-    `• السخانات المنتهية (مصادرة + سبت): *${s.collectedHeaters}*${s.collectionPct !== null ? ` (تحصيل ${s.collectionPct}% من ${s.totalHeatersSeen})` : ""}`,
-    `  - تم المصادرة: *${s.confiscated.length}* | بالسبت: *${s.baskets.length}*`
+    `• التغطية | کوریج: *${s.supVisited}/${TOTAL_ROOMS}* (${s.supCoveragePct}%) | لم تُفحص | باقی: ${s.supUnvisited.length}`,
+    `• مقفلة | بند: ${s.locked} | الالتزام والسلامة | درستگی: *${s.safetyPct === null ? "—" : s.safetyPct + "%"}* (${s.safeCount}/${s.safetyDenom})`,
+    `• الملاحظات المفتوحة | کھلے نوٹس: *${s.supIssuesTotal}*`,
+    `  - نظافة فقط | صرف صفائی (كل/ہر ${state.cleanReviewDays} أيام/دن): *${s.cleanOnly.length}*`,
+    `  - سخان بانتظار التسليم | ہیٹر انتظار: *${s.heaterPendingOnly.length}*`,
+    `  - انتظار + نظافة | انتظار + صفائی: *${s.both.length}*`,
+    `• السخانات المنتهية | مکمل ہیٹر (ضبط + ٹوکری): *${s.collectedHeaters}*${s.collectionPct !== null ? ` (تحصيل/وصولی ${s.collectionPct}% من/میں سے ${s.totalHeatersSeen})` : ""}`,
+    `  - تم المصادرة | ضبط ہو گیا: *${s.confiscated.length}* | بالسبت | ٹوکری میں: *${s.baskets.length}*`
   ];
   if (s.transfersTotal > 0) {
-    lines.push(`• طلبات تحويل مرسلة: *${s.transfersTotal}* (داخلي: ${s.transfersInternal.length} | خارجي: ${s.transfersExternal.length})`);
+    lines.push(`• طلبات تحويل مرسلة | تبادلے کی درخواستیں: *${s.transfersTotal}* (داخلي/اندرونی: ${s.transfersInternal.length} | خارجي/بیرونی: ${s.transfersExternal.length})`);
   }
 
   if (state.history.length > 0) {
@@ -1279,42 +1329,42 @@ function buildReport(mode) {
     const pPend = prev.heaterPending + prev.both;
     const pColl = (prev.confiscated || 0) + (prev.baskets || 0);
     const parts = [];
-    if (s.safetyPct !== null && prev.safetyPct !== null) parts.push(`الالتزام ${deltaTxt(s.safetyPct, prev.safetyPct, "%")}`);
-    parts.push(`النظافة ${deltaTxt(s.allCleanRooms, pClean)}`);
-    parts.push(`انتظار ${deltaTxt(s.allPendingHeaters, pPend)}`);
-    parts.push(`المصادرة والسبت ${deltaTxt(s.collectedHeaters, pColl)}`);
-    lines.push(`• التطور عن جولة ${prev.round}: ${parts.join(" | ")}`);
+    if (s.safetyPct !== null && prev.safetyPct !== null) parts.push(`الالتزام/درستگی ${deltaTxt(s.safetyPct, prev.safetyPct, "%")}`);
+    parts.push(`النظافة/صفائی ${deltaTxt(s.allCleanRooms, pClean)}`);
+    parts.push(`انتظار/انتظار ${deltaTxt(s.allPendingHeaters, pPend)}`);
+    parts.push(`مصادرة وسبت/ضبط و ٹوکری ${deltaTxt(s.collectedHeaters, pColl)}`);
+    lines.push(`• التطور عن جولة | راؤنڈ ${prev.round} سے موازنہ: ${parts.join(" | ")}`);
   }
 
   lines.push("────────────────────");
   FLOORS.forEach(f => {
     const b = s.byFloor[f.code];
     const left = f.count - b.supVisited;
-    const statusTxt = b.supVisited === 0 ? "لم يُفحص بعد" : left === 0 ? "مكتمل" : `باقي ${left}`;
-    lines.push(`*${f.short}* ${textBar(b.supVisited, f.count)} ${b.supVisited}/${f.count} — ${statusTxt}`);
-    if (b.cleanOnly.length) lines.push(`  ▸ نظافة (${b.cleanOnly.length}): ${b.cleanOnly.map(c => cleanRoomTag(c, s)).join(" | ")}`);
-    if (b.heaterPendingOnly.length) lines.push(`  ▸ سخان انتظار (${b.heaterPendingOnly.length}): ${compressRanges(b.heaterPendingOnly)}`);
-    if (b.both.length) lines.push(`  ▸ انتظار + نظافة (${b.both.length}): ${b.both.map(c => cleanRoomTag(c, s)).join(" | ")}`);
-    if (b.confiscated.length) lines.push(`  ▸ تم المصادرة (${b.confiscated.length}): ${compressRanges(b.confiscated)}`);
-    if (b.baskets.length) lines.push(`  ▸ بالسبت (${b.baskets.length}): ${compressRanges(b.baskets)}`);
+    const statusTxt = b.supVisited === 0 ? "لم يُفحص بعد / ابھی چیک نہیں ہوا" : left === 0 ? "مكتمل / مکمل" : `باقي / باقی ${left}`;
+    lines.push(`*${f.short}/${f.shortUr}* ${textBar(b.supVisited, f.count)} ${b.supVisited}/${f.count} — ${statusTxt}`);
+    if (b.cleanOnly.length) lines.push(`  ▸ نظافة | صفائی (${b.cleanOnly.length}): ${b.cleanOnly.map(c => cleanRoomTag(c, s)).join(" | ")}`);
+    if (b.heaterPendingOnly.length) lines.push(`  ▸ سخان انتظار | ہیٹر انتظار (${b.heaterPendingOnly.length}): ${compressRanges(b.heaterPendingOnly)}`);
+    if (b.both.length) lines.push(`  ▸ انتظار + نظافة | انتظار + صفائی (${b.both.length}): ${b.both.map(c => cleanRoomTag(c, s)).join(" | ")}`);
+    if (b.confiscated.length) lines.push(`  ▸ تم المصادرة | ضبط ہو گیا (${b.confiscated.length}): ${compressRanges(b.confiscated)}`);
+    if (b.baskets.length) lines.push(`  ▸ بالسبت | ٹوکری میں (${b.baskets.length}): ${compressRanges(b.baskets)}`);
   });
 
   const orphanCleanCodes = Object.keys(s.cleanNotesByRoom).filter(c => !state.rooms[c].clean);
   if (orphanCleanCodes.length) {
-    lines.push("", `*ملاحظات نظافة إضافية (${orphanCleanCodes.length}):*`);
-    orphanCleanCodes.forEach(c => lines.push(`  ▸ ${c}: ${s.cleanNotesByRoom[c].join("، ")}`));
+    lines.push("", `*ملاحظات نظافة إضافية | اضافی صفائی نوٹس (${orphanCleanCodes.length}):*`);
+    orphanCleanCodes.forEach(c => lines.push(`  ▸ ${c}: ${s.cleanNotesByRoom[c].map(fmtCleanNote).join("، ")}`));
   }
   if (s.transfersTotal > 0) {
-    lines.push("", `*تم إرسال طلب تحويل (${s.transfersTotal}):*`);
-    if (s.transfersInternal.length) lines.push(`  ▸ داخلي (${s.transfersInternal.length}): ${compressRanges(s.transfersInternal)}`);
-    if (s.transfersExternal.length) lines.push(`  ▸ خارجي (${s.transfersExternal.length}): ${compressRanges(s.transfersExternal)}`);
+    lines.push("", `*تم إرسال طلب تحويل | تبادلے کی درخواستیں (${s.transfersTotal}):*`);
+    if (s.transfersInternal.length) lines.push(`  ▸ داخلي | اندرونی (${s.transfersInternal.length}): ${compressRanges(s.transfersInternal)}`);
+    if (s.transfersExternal.length) lines.push(`  ▸ خارجي | بیرونی (${s.transfersExternal.length}): ${compressRanges(s.transfersExternal)}`);
   }
   if (s.supNotes.length) {
-    lines.push("", `*ملاحظات عامة (${s.supNotes.length}):*`);
+    lines.push("", `*ملاحظات عامة | عام نوٹس (${s.supNotes.length}):*`);
     s.supNotes.forEach(n => lines.push(`  ▸ ${n.code}: ${n.text}`));
   }
   if (s.lockedList.length) {
-    lines.push("", `*مقفلة (${s.locked}):* ${compressRanges(s.lockedList)}`);
+    lines.push("", `*مقفلة | بند کمرے (${s.locked}):* ${compressRanges(s.lockedList)}`);
   }
   return lines.join("\n");
 }
@@ -1333,14 +1383,14 @@ function fallbackCopy(txt) {
 }
 
 function copyText(txt, okMsg) {
-  const done = ok => notify(ok ? okMsg : "اضغط مطولاً على النص للنسخ", ok ? "ok" : "warn");
+  const done = ok => notify(ok ? okMsg : "اضغط مطولاً على النص للنسخ | کاپی کرنے کے لیے ٹیکسٹ کو دبا کر رکھیں", ok ? "ok" : "warn");
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(txt).then(() => done(true)).catch(() => done(fallbackCopy(txt)));
   } else done(fallbackCopy(txt));
 }
 
 // =============================================================================
-// 5. محرك كود التسليم المضغوط للواتساب (SJ3...END — بدون سحابة وبحماية checksum)
+// 5. محرك كود التسليم المضغوط للواتساب (SJ3...END)
 // =============================================================================
 function fnvHash(s) {
   let h = 2166136261;
@@ -1441,15 +1491,17 @@ async function unpackData(rawTxt) {
   const cleaned = String(rawTxt || "").replace(/[\s\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, "");
   const m = /SJ3([ZJ])\.([0-9a-z]+)\.([A-Za-z0-9+/=]+)\.END/.exec(cleaned);
   if (!m) {
-    throw new Error(/SJ3[ZJ]\./.test(cleaned) ? "الكود ناقص: انسخ الرسالة كاملة حتى كلمة END" : "لا يوجد كود تسليم صالح (SJ3...END) في هذا النص");
+    throw new Error(/SJ3[ZJ]\./.test(cleaned)
+      ? "الكود ناقص: انسخ الرسالة كاملة حتى END | کوڈ ادھورا ہے: END تک مکمل کاپی کریں"
+      : "لا يوجد كود تسليم صالح (SJ3...END) | اس ٹیکسٹ میں درست حوالگی کوڈ نہیں ملا");
   }
   if (fnvHash(m[3]) !== m[2]) {
-    throw new Error("الكود تغيّر أو قُطع أثناء النسخ — أعد نسخه من الرسالة الأصلية");
+    throw new Error("الكود تغيّر أو قُطع أثناء النسخ | کاپی کرتے وقت کوڈ خراب یا کٹ گیا");
   }
   let bytes = b64Decode(m[3]);
   if (m[1] === "Z") {
     if (typeof DecompressionStream === "undefined") {
-      throw new Error("المتصفح لا يدعم فك الضغط — حدّث iOS إلى 16.4 أو أحدث أو استخدم ملف JSON");
+      throw new Error("المتصفح لا يدعم فك الضغط — استخدم ملف JSON | براؤزر ان زپ سپورٹ نہیں کرتا، JSON فائل استعمال کریں");
     }
     bytes = await pipeBytes(bytes, new DecompressionStream("deflate-raw"));
   }
@@ -1461,7 +1513,7 @@ async function buildHandoffMessage() {
   const now = Date.now();
   const compact = compactStateForCode(state);
   const code = await packData(compact);
-  const header = `كود تسليم سكن جامعة 3 (ج${state.roundNum}) | ${fmtGregDate(now)} ${fmtGregTime(now)} | ${s.supVisited}/${TOTAL_ROOMS}`;
+  const header = `كود تسليم | حوالگی کوڈ — سكن جامعة 3 | یونیورسٹی ہاسٹل 3 (ج/راؤنڈ ${state.roundNum}) | ${fmtGregDate(now)} ${fmtGregTime(now)} | ${s.supVisited}/${TOTAL_ROOMS}`;
   return { code, msg: `${header}\n${code}`, chars: code.length };
 }
 
@@ -1474,9 +1526,9 @@ async function refreshHandoffPreview() {
 
     const metaEl = document.getElementById("handoff-meta");
     if (metaEl) {
-      const bkStr = state.lastBackupAt ? `آخر نسخ: ${fmtShortDate(state.lastBackupAt)} ${fmtGregTime(state.lastBackupAt)} • ` : "";
-      const warnLen = payload.msg.length > 6000 ? " (رسالة طويلة — يفضّل النسخ)" : "";
-      metaEl.textContent = `${bkStr}حجم الكود: ${payload.chars} حرف${warnLen}`;
+      const bkStr = state.lastBackupAt ? `آخر نسخ / آخری کاپی: ${fmtShortDate(state.lastBackupAt)} ${fmtGregTime(state.lastBackupAt)} • ` : "";
+      const warnLen = payload.msg.length > 6000 ? " (رسالة طويلة — يفضّل النسخ | لمبا میسج، کاپی بہتر)" : "";
+      metaEl.textContent = `${bkStr}حجم الكود / کوڈ سائز: ${payload.chars} حرف${warnLen}`;
     }
     const outEl = document.getElementById("handoff-out");
     if (outEl) outEl.value = payload.msg;
@@ -1488,7 +1540,7 @@ async function refreshHandoffPreview() {
     }
   } catch (e) {
     const metaEl = document.getElementById("handoff-meta");
-    if (metaEl) metaEl.textContent = "تعذّر تجهيز الكود — استخدم تصدير ملف JSON.";
+    if (metaEl) metaEl.textContent = "تعذّر تجهيز الكود — استخدم ملف JSON | کوڈ تیار نہیں ہو سکا، JSON فائل استعمال کریں۔";
   }
 }
 
@@ -1499,7 +1551,7 @@ async function copyHandoffCode() {
       payload = await buildHandoffMessage();
       cachedHandoff = payload;
     } catch (e) {
-      notify("تعذّر توليد كود التسليم", "warn");
+      notify("تعذّر توليد كود التسليم | حوالگی کوڈ نہیں بن سکا", "warn");
       return;
     }
   }
@@ -1510,9 +1562,9 @@ async function copyHandoffCode() {
       save(false);
       const metaEl = document.getElementById("handoff-meta");
       if (metaEl) {
-        metaEl.textContent = `آخر نسخ: ${fmtShortDate(state.lastBackupAt)} ${fmtGregTime(state.lastBackupAt)} • حجم الكود: ${payload.chars} حرف`;
+        metaEl.textContent = `آخر نسخ / آخری کاپی: ${fmtShortDate(state.lastBackupAt)} ${fmtGregTime(state.lastBackupAt)} • حجم الكود / کوڈ سائز: ${payload.chars} حرف`;
       }
-      notify(`📋 نُسخ كود التسليم (${payload.chars} حرف) — الصقه في الخاص للمشرف التالي`);
+      notify(`📋 نُسخ كود التسليم (${payload.chars} حرف) | حوالگی کوڈ کاپی ہو گیا — پرائیویٹ چیٹ میں بھیجیں`);
     } else {
       showHandoffBox = true;
       if (outEl) {
@@ -1521,7 +1573,7 @@ async function copyHandoffCode() {
         outEl.focus();
         outEl.select();
       }
-      notify("اضغط مطوّلاً على المربع وانسخ الكود يدوياً", "warn");
+      notify("انسخ الكود يدوياً من المربع | باکس سے دستی کاپی کریں", "warn");
     }
   };
   if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -1548,13 +1600,13 @@ async function restoreHandoffFromInput() {
   const el = document.getElementById("handoff-in");
   const raw = el ? el.value.trim() : "";
   if (!raw) {
-    notify("الصق رسالة كود التسليم أولاً", "warn");
+    notify("الصق رسالة كود التسليم أولاً | پہلے حوالگی کوڈ پیسٹ کریں", "warn");
     return;
   }
   try {
     const parsed = raw.startsWith("{") ? safeParse(raw) : await unpackData(raw);
     if (!parsed || typeof parsed !== "object" || !parsed.rooms || typeof parsed.rooms !== "object") {
-      throw new Error("محتوى الكود لا يحتوي على بيانات الغرف");
+      throw new Error("محتوى الكود لا يحتوي على بيانات الغرف | کوڈ میں کمروں کا ڈیٹا نہیں ملا");
     }
     const incoming = normalizeState(parsed);
     incoming.theme = state.theme;
@@ -1565,17 +1617,18 @@ async function restoreHandoffFromInput() {
 
     const curS = computeStats(state);
     const incS = computeStats(incoming);
-    const expStamp = parsed.exportedAt ? `${fmtGregDate(parsed.exportedAt)} — ${fmtGregTime(parsed.exportedAt)}` : "غير محدد";
-    const trTxt = incS.transfersTotal > 0 ? ` | تحويلات: ${incS.transfersTotal}` : "";
+    const expStamp = parsed.exportedAt ? `${fmtGregDate(parsed.exportedAt)} — ${fmtGregTime(parsed.exportedAt)}` : "غير محدد / نامعلوم";
+    const trTxt = incS.transfersTotal > 0 ? ` | تحويلات/تبادلے: ${incS.transfersTotal}` : "";
 
     activeModal = {
-      title: "تأكيد استلام كود التسليم؟",
+      title: "تأكيد استلام كود التسليم؟ | کیا حوالگی کوڈ لوڈ کریں؟",
       body:
-        `تاريخ الكود: ${expStamp}\n` +
-        `• على جهازك الآن: ج${state.roundNum} (${curS.supVisited}/${TOTAL_ROOMS} مُزار | ${state.history.length} جولة محفوظة)\n` +
-        `• في الكود المستلم: ج${incoming.roundNum} (${incS.supVisited}/${TOTAL_ROOMS} مُزار | انتظار تسليم: ${incS.allPendingHeaters} | نظافة: ${incS.cleanReviews.length} | مبيد: ${incS.pestReviews.length}${trTxt} | ${incoming.history.length} جولة محفوظة)\n\n` +
-        `سيستبدل هذا الاستلام البيانات الموجودة على جهازك الحالي.`,
+        `تاريخ الكود / کوڈ کی تاریخ: ${expStamp}\n` +
+        `• على جهازك الآن / آپ کے موبائل پر: ج/راؤنڈ ${state.roundNum} (${curS.supVisited}/${TOTAL_ROOMS} | محفوظ: ${state.history.length})\n` +
+        `• في الكود / کوڈ میں: ج/راؤنڈ ${incoming.roundNum} (${incS.supVisited}/${TOTAL_ROOMS} | انتظار: ${incS.allPendingHeaters} | نظافة/صفائی: ${incS.cleanReviews.length} | مبيد/اسپرے: ${incS.pestReviews.length}${trTxt} | محفوظ: ${incoming.history.length})\n\n` +
+        `سيستبدل هذا الاستلام البيانات الموجودة على جهازك.\nیہ لوڈ کرنے سے موجودہ ڈیٹا تبدیل ہو جائے گا۔`,
       okLabel: "⬆️ تأكيد الاستلام",
+      okLabelUr: "تصدیق کر کے لوڈ کریں",
       okClass: "btn-ok",
       cb: () => {
         state = incoming;
@@ -1584,14 +1637,14 @@ async function restoreHandoffFromInput() {
         walkReview = false;
         undoStack = [];
         save();
-        if (storageError) notify("حُمِّل الكود في الشاشة لكن تعذّر حفظه في ذاكرة المتصفح", "warn");
-        else notify(`✅ تم استلام الجولة ${state.roundNum} بكل تواريخها`);
+        if (storageError) notify("حُمِّل الكود في الشاشة لكن تعذّر حفظه | اسکرین پر لوڈ ہوا مگر میموری میں محفوظ نہیں ہو سکا", "warn");
+        else notify(`✅ تم استلام الجولة ${state.roundNum} | راؤنڈ ${state.roundNum} لوڈ ہو گیا`);
         render();
       }
     };
     renderModal();
   } catch (e) {
-    notify(e && e.message ? e.message : "تعذّرت قراءة الكود", "warn");
+    notify(e && e.message ? e.message : "تعذّرت قراءة الكود | کوڈ پڑھا نہیں جا سکا", "warn");
   }
 }
 
@@ -1603,17 +1656,20 @@ function sparkSvg(points) {
   const w = 260, h = 48, step = w / (points.length - 1);
   const coords = points.map((v, i) => [i * step, h - 6 - (Math.max(0, Math.min(100, v)) / 100) * (h - 14)]);
   const last = coords[coords.length - 1];
-  return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" style="direction:ltr" role="img" aria-label="تطور نسبة الالتزام"><polyline points="${coords.map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ")}" fill="none" stroke="var(--ok)" stroke-width="2.5" stroke-linejoin="round"/><circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="4" fill="var(--ok)"/></svg>`;
+  return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" style="direction:ltr" role="img" aria-label="تطور نسبة الالتزام / درستگی کی پیش رفت"><polyline points="${coords.map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ")}" fill="none" stroke="var(--ok)" stroke-width="2.5" stroke-linejoin="round"/><circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="4" fill="var(--ok)"/></svg>`;
 }
 
 function openSaveNewRoundModal() {
   const s = computeStats();
-  const trNote = s.transfersTotal > 0 ? `، وطلبات التحويل ${s.transfersTotal}` : "";
+  const trNote = s.transfersTotal > 0 ? `، وتحويلات/تبادلے ${s.transfersTotal}` : "";
   activeModal = {
-    title: `حفظ الجولة ${state.roundNum} وبدء جولة ${state.roundNum + 1}؟`,
-    body: `تأكد من إرسال تقارير واتساب أولاً. سيُحفظ ملخص النظافة والسخانات (${s.supVisited}/${TOTAL_ROOMS} • نظافة: ${s.allCleanRooms} • انتظار: ${s.allPendingHeaters} • مصادرة: ${s.confiscated.length} • سبت: ${s.baskets.length}) في سجل التطور.`,
-    extraHtml: `<label class="sub" style="display:flex;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="carry-reviews" checked /> ترحيل متابعات «انتظار المراجعة» (المبيد ${s.pestReviews.length} كل 3 أيام، النظافة ${s.cleanReviews.length} كل ${state.cleanReviewDays} أيام${trNote})</label>`,
+    title: `حفظ الجولة ${state.roundNum} وبدء ${state.roundNum + 1}؟ | راؤنڈ ${state.roundNum} محفوظ کر کے نیا شروع کریں؟`,
+    body:
+      `تأكد من إرسال تقارير واتساب أولاً. سيُحفظ الملخص (${s.supVisited}/${TOTAL_ROOMS} • نظافة/صفائی: ${s.allCleanRooms} • انتظار: ${s.allPendingHeaters} • مصادرة/ضبط: ${s.confiscated.length} • سبت/ٹوکری: ${s.baskets.length}).\n` +
+      `پہلے واٹس ایپ رپورٹس بھیج دیں، پھر خلاصہ محفوظ ہو کر نیا راؤنڈ شروع ہوگا۔`,
+    extraHtml: `<label class="sub" style="display:flex;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="carry-reviews" checked /> <span>ترحيل متابعات «انتظار المراجعة» (المبيد ${s.pestReviews.length} كل 3 أيام، النظافة ${s.cleanReviews.length} كل ${state.cleanReviewDays} أيام${trNote})<span class="ur">چیکنگ فالو اپ اگلے راؤنڈ میں منتقل کریں (اسپرے ${s.pestReviews.length}، صفائی ${s.cleanReviews.length})</span></span></label>`,
     okLabel: "💾 حفظ وبدء الجديدة",
+    okLabelUr: "محفوظ کریں اور نیا راؤنڈ",
     okClass: "btn-ok",
     cb: (carryFlag) => {
       const st = computeStats();
@@ -1663,7 +1719,7 @@ function openSaveNewRoundModal() {
 
       walkSkipped.clear(); walkReview = false; undoStack = [];
       save();
-      notify(`✅ حُفظت الجولة وبدأت الجولة ${state.roundNum}${carryFlag ? " مع ترحيل المراجعات" : ""}`);
+      notify(`✅ بدأت الجولة ${state.roundNum} | راؤنڈ ${state.roundNum} شروع ہو گیا${carryFlag ? " (مع ترحيل المراجعات / فالو اپ منتقل)" : ""}`);
       render();
     }
   };
@@ -1672,9 +1728,12 @@ function openSaveNewRoundModal() {
 
 function openResetAllModal() {
   activeModal = {
-    title: "مسح كل البيانات وسجل التطور؟",
-    body: "سيحذف كل الجولات المحفوظة محلياً وحالة الغرف الحالية من هذا المتصفح. يفضّل نسخ كود التسليم أو تصدير JSON قبل المسح.",
+    title: "مسح كل البيانات؟ | سب ڈیٹا صاف کریں؟",
+    body:
+      "سيحذف كل الجولات المحفوظة محلياً وحالة الغرف الحالية من هذا المتصفح. يفضّل حفظ كود التسليم أو JSON أولاً.\n" +
+      "اس سے تمام محفوظ راؤنڈز اور کمروں کا ڈیٹا مٹ جائے گا۔ پہلے بیک اپ رکھ لیں۔",
     okLabel: "🗑️ نعم، امسح الكل",
+    okLabelUr: "جی ہاں، سب مٹا دیں",
     okClass: "btn-urg",
     cb: () => {
       const theme = state.theme;
@@ -1683,7 +1742,7 @@ function openResetAllModal() {
       noteSeq = 101;
       walkSkipped.clear(); walkReview = false; undoStack = [];
       save();
-      notify("🔄 تم المسح الكامل");
+      notify("🔄 تم المسح الكامل | سب کچھ صاف ہو گیا");
       render();
     }
   };
@@ -1692,7 +1751,7 @@ function openResetAllModal() {
 
 function copyBackup() {
   state.lastBackupAt = Date.now(); save(false);
-  copyText(JSON.stringify(state), "📋 نُسخت النسخة الاحتياطية JSON — الصقها في ملاحظاتك أو واتساب لنفسك");
+  copyText(JSON.stringify(state), "📋 نُسخ JSON | JSON کاپی ہو گیا — محفوظ جگہ پیسٹ کریں");
 }
 
 function exportJson() {
@@ -1702,14 +1761,15 @@ function exportJson() {
   a.download = `sakan-u3-clean-r${state.roundNum}.json`;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1500);
-  notify("⬇️ حُفظ ملف JSON");
+  notify("⬇️ حُفظ ملف JSON | JSON فائل محفوظ ہو گئی");
 }
 
 function askImport(parsed, label) {
   activeModal = {
-    title: "استيراد نسخة احتياطية؟",
-    body: `سيتم استبدال البيانات الحالية على هذا الجهاز بـ (${label}).`,
+    title: "استيراد نسخة احتياطية؟ | بیک اپ واپس لوڈ کریں؟",
+    body: `سيتم استبدال البيانات الحالية على هذا الجهاز بـ (${label}).\nموجودہ ڈیٹا اس فائل سے تبدیل ہو جائے گا۔`,
     okLabel: "⬆️ استيراد",
+    okLabelUr: "لوڈ کریں",
     okClass: "btn-ok",
     cb: () => {
       state = normalizeState(parsed);
@@ -1717,7 +1777,7 @@ function askImport(parsed, label) {
       document.documentElement.setAttribute("data-theme", state.theme);
       walkSkipped.clear(); walkReview = false; undoStack = [];
       save();
-      notify("✅ تم الاستيراد بنجاح");
+      notify("✅ تم الاستيراد بنجاح | بیک اپ کامیابی سے لوڈ ہو گیا");
       render();
     }
   };
@@ -1729,14 +1789,14 @@ document.getElementById("json-in").addEventListener("change", (ev) => {
   const rd = new FileReader();
   rd.onload = () => {
     try { askImport(safeParse(String(rd.result)), file.name); }
-    catch (e) { notify("⛔ ملف غير صالح", "warn"); }
+    catch (e) { notify("⛔ ملف غير صالح | یہ درست فائل نہیں ہے", "warn"); }
   };
   rd.readAsText(file);
   ev.target.value = "";
 });
 
 // =============================================================================
-// 7. الواجهة (شاشتان: الجولة • التقارير والمراجعة والتسليم)
+// 7. الواجهة (عربي + أوردو في كل عنصر مرئي بلا استثناء)
 // =============================================================================
 function renderTop() {
   const s = computeStats();
@@ -1744,22 +1804,22 @@ function renderTop() {
   document.getElementById("top-inner").innerHTML = `
     <div class="row between">
       <div class="row" style="gap:4px">
-        <span class="title">سكن جامعة 3</span>
-        <span class="pill p-ok">ج${state.roundNum}</span>
+        <span class="title">سكن جامعة 3<span class="ur">یونیورسٹی ہاسٹل 3</span></span>
+        <span class="pill p-ok">ج/ر${state.roundNum}</span>
         <span class="pill">${s.supVisited}/${TOTAL_ROOMS}</span>
         ${s.allCleanRooms ? `<span class="pill p-clean">🗑️${s.allCleanRooms}</span>` : ""}
         ${s.allPendingHeaters ? `<span class="pill p-heater">⏳${s.allPendingHeaters}</span>` : ""}
         ${s.dueTotal ? `<span class="pill p-urg">🔔${s.dueTotal}</span>` : ""}
       </div>
       <div class="row" style="gap:4px">
-        <button class="btn-ghost" onclick="toggleTheme()" title="ليلي/نهاري">${state.theme === "dark" ? "☀️" : "🌙"}</button>
-        <button class="btn-ghost" onclick="doUndo()" ${undoStack.length ? "" : "disabled"}>↩️ ${undoStack.length || ""}</button>
+        <button class="btn-ghost" onclick="toggleTheme()" title="ليلي / نهاري | دن / رات">${state.theme === "dark" ? bi("☀️ نهاري", "دن") : bi("🌙 ليلي", "رات")}</button>
+        <button class="btn-ghost" onclick="doUndo()" ${undoStack.length ? "" : "disabled"}>${bi(`↩️ تراجع ${undoStack.length || ""}`, "واپسی")}</button>
       </div>
     </div>
-    ${storageError ? `<div class="warn-banner">⚠️ تعذّر الحفظ المحلي على المتصفح — انسخ كود التسليم للواتساب قبل إغلاق الصفحة</div>` : ""}
+    ${storageError ? `<div class="warn-banner">⚠️ تعذّر الحفظ المحلي على المتصفح — انسخ كود التسليم قبل إغلاق الصفحة<span class="ur">براؤزر میں محفوظ نہیں ہو سکا — بند کرنے سے پہلے حوالگی کوڈ کاپی کریں</span></div>` : ""}
     <div class="nav-tabs">
-      <button class="tab-btn ${state.view === "walk" ? "active" : ""}" onclick="setView('walk')">🚶 الجولة</button>
-      <button class="tab-btn ${state.view === "wa" ? "active" : ""}" onclick="setView('wa')">📲 التقارير والتسليم${tab2Count ? ` (${tab2Count})` : ""}</button>
+      <button class="tab-btn ${state.view === "walk" ? "active" : ""}" onclick="setView('walk')">${bi("🚶 الجولة", "راؤنڈ")}</button>
+      <button class="tab-btn ${state.view === "wa" ? "active" : ""}" onclick="setView('wa')">${bi(`📲 التقارير والتسليم${tab2Count ? ` (${tab2Count})` : ""}`, "رپورٹس اور حوالگی")}</button>
     </div>
   `;
 }
@@ -1776,7 +1836,10 @@ function renderWalk() {
   const bf = s.byFloor[fl.code];
 
   const dueBanner = s.dueTotal > 0
-    ? `<button class="due-banner" onclick="setView('wa')">🔔 حان موعد المراجعة اليوم: ${s.duePestCount ? `مبيد (${s.duePestCount})` : ""}${s.duePestCount && s.dueCleanCount ? " • " : ""}${s.dueCleanCount ? `نظافة (${s.dueCleanCount})` : ""} — اضغط للفتح</button>`
+    ? `<button class="due-banner" onclick="setView('wa')">${bi(
+        `🔔 حان موعد المراجعة اليوم: ${s.duePestCount ? `مبيد (${s.duePestCount})` : ""}${s.duePestCount && s.dueCleanCount ? " • " : ""}${s.dueCleanCount ? `نظافة (${s.dueCleanCount})` : ""}`,
+        `آج چیک کرنے کا وقت: ${s.duePestCount ? `اسپرے (${s.duePestCount})` : ""}${s.duePestCount && s.dueCleanCount ? " • " : ""}${s.dueCleanCount ? `صفائی (${s.dueCleanCount})` : ""} — کھولنے کے لیے دبائیں`
+      )}</button>`
     : "";
 
   const floorHeader = `
@@ -1784,7 +1847,7 @@ function renderWalk() {
     <div class="floor-bar">
       ${FLOORS.map(f => {
         const b = s.byFloor[f.code];
-        return `<button class="floor-btn ${f.code === state.floor ? "active" : ""}" onclick="setFloor('${f.code}')">${f.short}<span class="cnt">${b.anyVisited}/${f.count}</span>${b.supIssueTotal ? `<span class="ind">●${b.supIssueTotal}</span>` : ""}</button>`;
+        return `<button class="floor-btn ${f.code === state.floor ? "active" : ""}" onclick="setFloor('${f.code}')">${f.short}<span class="ur">${f.shortUr}</span><span class="cnt">${b.anyVisited}/${f.count}</span>${b.supIssueTotal ? `<span class="ind">●${b.supIssueTotal}</span>` : ""}</button>`;
       }).join("")}
     </div>
     <div class="progress"><span style="width:${Math.round((doneN / fl.count) * 100)}%"></span></div>
@@ -1823,14 +1886,14 @@ function renderWalk() {
         }).join("")}
       </div>
       <div class="legend">
-        <span><i style="background:var(--ok)"></i>سليمة</span>
-        <span><i style="background:var(--clean)"></i>نظافة</span>
-        <span><i style="background:var(--heater)"></i>انتظار</span>
-        <span><i style="background:var(--conf)"></i>مصادرة</span>
-        <span><i style="background:var(--basket)"></i>سبت</span>
-        <span><i style="background:var(--pest)"></i>مبيد</span>
-        <span><i style="background:var(--fault)"></i>صيانة</span>
-        <span><i style="background:var(--trans)"></i>تحويل</span>
+        <span><i style="background:var(--ok)"></i>سليمة/ٹھیک</span>
+        <span><i style="background:var(--clean)"></i>نظافة/صفائی</span>
+        <span><i style="background:var(--heater)"></i>انتظار/انتظار</span>
+        <span><i style="background:var(--conf)"></i>مصادرة/ضبط</span>
+        <span><i style="background:var(--basket)"></i>سبت/ٹوکری</span>
+        <span><i style="background:var(--pest)"></i>مبيد/اسپرے</span>
+        <span><i style="background:var(--fault)"></i>صيانة/خرابی</span>
+        <span><i style="background:var(--trans)"></i>تحويل/تبادلہ</span>
       </div>
     </section>`;
   }
@@ -1840,18 +1903,18 @@ function renderWalk() {
     const nextFl = findNextUnvisitedFloor();
     return dueBanner + floorHeader + `
     <section class="card" style="display:flex;flex-direction:column;gap:9px;border-color:var(--ok)">
-      <div class="title" style="font-size:18px">✅ اكتمل ${esc(fl.name)}</div>
+      <div class="title" style="font-size:17px">✅ اكتمل ${esc(fl.name)}<span class="ur">${esc(fl.urdu)} مکمل ہو گیا</span></div>
       <div class="row">
-        <span class="pill p-clean">🗑️ نظافة ${bf.cleanOnly.length + bf.both.length}</span>
+        <span class="pill p-clean">🗑️ نظافة/صفائی ${bf.cleanOnly.length + bf.both.length}</span>
         <span class="pill p-heater">⏳ انتظار ${bf.heaterPendingOnly.length + bf.both.length}</span>
-        <span class="pill p-conf">✅ مصادرة ${bf.confiscated.length}</span>
-        <span class="pill p-basket">📥 سبت ${bf.baskets.length}</span>
-        <span class="pill">🔒 مقفلة ${lockedHere.length}</span>
+        <span class="pill p-conf">✅ مصادرة/ضبط ${bf.confiscated.length}</span>
+        <span class="pill p-basket">📥 سبت/ٹوکری ${bf.baskets.length}</span>
+        <span class="pill">🔒 مقفلة/بند ${lockedHere.length}</span>
       </div>
-      <button class="walk-ok" onclick="walkNextFloor()">${nextFl ? `${esc(nextFl.name)} التالي ▶` : "📲 شوف التقارير والتسليم"}</button>
+      <button class="walk-ok" onclick="walkNextFloor()">${nextFl ? bi(`${esc(nextFl.name)} التالي ▶`, `اگلی منزل: ${esc(nextFl.urdu)}`) : bi("📲 التقارير والتسليم", "رپورٹس اور حوالگی دیکھیں")}</button>
       <div class="grid-2">
-        <button onclick="toggleMap()">${state.showMap ? "إخفاء الخريطة" : "🗺️ عرض الخريطة"}</button>
-        ${lockedHere.length ? `<button onclick="revisitLocked()">🔒 ارجع للمقفلة (${lockedHere.length})</button>` : `<button onclick="walkPrev()">⬅ راجع غرفة</button>`}
+        <button onclick="toggleMap()">${state.showMap ? bi("إخفاء الخريطة", "نقشہ چھپائیں") : bi("🗺️ عرض الخريطة", "نقشہ دکھائیں")}</button>
+        ${lockedHere.length ? `<button onclick="revisitLocked()">${bi(`🔒 المقفلة (${lockedHere.length})`, "بند کمروں پر جائیں")}</button>` : `<button onclick="walkPrev()">${bi("⬅ راجع غرفة", "پچھلا کمرہ")}</button>`}
       </div>
     </section>` + mapHtml;
   }
@@ -1859,25 +1922,25 @@ function renderWalk() {
   const code = state.selRoom, r = state.rooms[code];
   const supIssue = hasSupIssue(r);
   const chips = [];
-  if (r.clean && isPendingHeater(r)) chips.push(`<span class="pill p-both">⚠️ انتظار + نظافة</span>`);
+  if (r.clean && isPendingHeater(r)) chips.push(`<span class="pill p-both">⚠️ انتظار + نظافة | صفائی</span>`);
   else {
     if (r.clean) {
       const cPassed = daysElapsed(r.cleanAt);
       const cDue = cPassed >= state.cleanReviewDays;
-      chips.push(`<span class="pill ${cDue ? "p-urg" : "p-clean"}">🗑️ نظافة${cDue ? " • حان الموعد" : ` • مراجعة ${dueDateShort(r.cleanAt, state.cleanReviewDays)}`}</span>`);
+      chips.push(`<span class="pill ${cDue ? "p-urg" : "p-clean"}">🗑️ نظافة/صفائی${cDue ? " • حان الموعد/آج" : ` • چیک ${dueDateShort(r.cleanAt, state.cleanReviewDays)}`}</span>`);
     }
-    if (isPendingHeater(r)) chips.push(`<span class="pill p-heater">⏳ بانتظار التسليم</span>`);
+    if (isPendingHeater(r)) chips.push(`<span class="pill p-heater">⏳ انتظار | حوالے کا انتظار</span>`);
   }
-  if (r.heaterStatus === "confiscated") chips.push(`<span class="pill p-conf">✅ تم المصادرة</span>`);
-  if (r.heaterStatus === "basket") chips.push(`<span class="pill p-basket">📥 بالسبت</span>`);
-  if (r.locked) chips.push(`<span class="pill">🔒 مقفلة</span>`);
-  if (r.okClear && !supIssue) chips.push(`<span class="pill p-ok">✓ سليمة</span>`);
+  if (r.heaterStatus === "confiscated") chips.push(`<span class="pill p-conf">✅ مصادرة | ضبط</span>`);
+  if (r.heaterStatus === "basket") chips.push(`<span class="pill p-basket">📥 سبت | ٹوکری</span>`);
+  if (r.locked) chips.push(`<span class="pill">🔒 مقفلة | بند</span>`);
+  if (r.okClear && !supIssue) chips.push(`<span class="pill p-ok">✓ سليمة | ٹھیک</span>`);
   if (r.pest) {
     const pPassed = daysElapsed(r.pestAt);
     const pDue = pPassed >= PEST_REVIEW_DAYS;
-    chips.push(`<span class="pill ${pDue ? "p-urg" : "p-pest"}">🪲 مبيد${pDue ? " • مراجعة الآن" : ` • مراجعة ${dueDateShort(r.pestAt, PEST_REVIEW_DAYS)}`}</span>`);
+    chips.push(`<span class="pill ${pDue ? "p-urg" : "p-pest"}">🪲 مبيد/اسپرے${pDue ? " • الآن/آج" : ` • چیک ${dueDateShort(r.pestAt, PEST_REVIEW_DAYS)}`}</span>`);
   }
-  if (r.fault) chips.push(`<span class="pill p-fault">🔧 صيانة (عامل)</span>`);
+  if (r.fault) chips.push(`<span class="pill p-fault">🔧 صيانة/خرابی</span>`);
   if (r.transfer && r.transfer !== "none") {
     chips.push(`<span class="pill p-trans">⇄ ${TRANSFER_LABELS[r.transfer]}</span>`);
   }
@@ -1890,46 +1953,51 @@ function renderWalk() {
   }).join("");
 
   const mainBtn = supIssue
-    ? `<button class="walk-ok" style="background:var(--surface-3);color:var(--ink);border-color:var(--line)" onclick="walkAdvance('${code}')">⏭ التالي</button>`
+    ? `<button class="walk-ok" style="background:var(--surface-3);color:var(--ink);border-color:var(--line)" onclick="walkAdvance('${code}')">${bi("⏭ التالي", "اگلا کمرہ")}</button>`
     : isCollectedHeater(r)
-      ? `<button class="walk-ok" style="background:var(--conf-bg);color:var(--conf);border-color:var(--conf)" onclick="walkAdvance('${code}')">⏭ التالي (تم استلام السخان)</button>`
-      : `<button class="walk-ok" onclick="walkStamp('ok')">✓ سليمة (نظافة/سخان)</button>`;
+      ? `<button class="walk-ok" style="background:var(--conf-bg);color:var(--conf);border-color:var(--conf)" onclick="walkAdvance('${code}')">${bi("⏭ التالي (تم استلام السخان)", "اگلا کمرہ (ہیٹر موصول)")}</button>`
+      : `<button class="walk-ok" onclick="walkStamp('ok')">${bi("✓ سليمة (نظافة/سخان)", "ٹھیک ہے (صفائی اور ہیٹر)")}</button>`;
 
   const cleanNoteSet = new Set(cleanNotesOf(r).map(n => n.text));
   const cleanChipsHtml = (r.clean || state.noteTarget === "clean") ? `
     <div class="clean-chips-box">
       <div class="row between">
-        <span class="sub" style="color:var(--clean)">🗑️ ملاحظات نظافة سريعة (تظهر للمشرف فقط):</span>
-        <span class="sub">مراجعة كل ${state.cleanReviewDays} أيام</span>
+        <span class="sub" style="color:var(--clean)">🗑️ ملاحظات نظافة سريعة (للمشرف فقط)<span class="ur">صفائی کے تیز نوٹس (صرف سپروائزر کے لیے)</span></span>
+        <span class="sub">مراجعة كل ${state.cleanReviewDays} أيام<span class="ur">ہر ${state.cleanReviewDays} دن بعد چیک</span></span>
       </div>
       <div class="chips-wrap">
-        ${CLEAN_PRESETS.map((lbl, i) => `<button class="chip-btn ${cleanNoteSet.has(lbl) ? "on" : ""}" onclick="toggleCleanChip('${code}',${i})">${esc(lbl)}</button>`).join("")}
+        ${CLEAN_PRESETS.map((p, i) => `<button class="chip-btn ${cleanNoteSet.has(p.ar) ? "on" : ""}" onclick="toggleCleanChip('${code}',${i})">${bi(esc(p.ar), esc(p.ur))}</button>`).join("")}
       </div>
     </div>` : "";
 
-  const notePh = state.noteTarget === "clean" ? `ملاحظة نظافة لغرفة ${code}...` : state.noteTarget === "worker" ? `ملاحظة للعامل (${code})...` : `ملاحظة للمشرف (${code})...`;
+  const notePh = state.noteTarget === "clean"
+    ? `ملاحظة نظافة (${code}) | صفائی نوٹ...`
+    : state.noteTarget === "worker"
+      ? `ملاحظة للعامل (${code}) | ورکر نوٹ...`
+      : `ملاحظة للمشرف (${code}) | سپروائزر نوٹ...`;
+
   const hasTr = r.transfer && r.transfer !== "none";
   const transferBoxHtml = `
     <details class="transfer-box" ${hasTr ? "open" : ""}>
-      <summary>⇄ تم إرسال طلب تحويل (داخلي / خارجي)${hasTr ? ` — ${TRANSFER_LABELS[r.transfer]}` : " — نادر"}</summary>
+      <summary>⇄ تم إرسال طلب تحويل (داخلي / خارجي)${hasTr ? ` — ${TRANSFER_LABELS[r.transfer]}` : " — نادر"}<span class="ur">تبادلے کی درخواست بھیجی گئی (اندرونی / بیرونی)${hasTr ? "" : " — کم استعمال"}</span></summary>
       <div class="transfer-grid">
-        <button class="${r.transfer === "internal" ? "on-trans" : ""}" onclick="setTransfer('${code}','internal')">⇄ تحويل داخلي</button>
-        <button class="${r.transfer === "external" ? "on-trans" : ""}" onclick="setTransfer('${code}','external')">⇄ تحويل خارجي</button>
+        <button class="${r.transfer === "internal" ? "on-trans" : ""}" onclick="setTransfer('${code}','internal')">${bi("⇄ تحويل داخلي", "اندرونی تبادلہ")}</button>
+        <button class="${r.transfer === "external" ? "on-trans" : ""}" onclick="setTransfer('${code}','external')">${bi("⇄ تحويل خارجي", "بیرونی تبادلہ")}</button>
       </div>
-      ${hasTr ? `<div class="row between" style="margin-top:6px"><span class="sub">${r.transferAt ? `سُجّل: ${fmtShortDate(r.transferAt)} ${fmtGregTime(r.transferAt)}` : "تم إرسال الطلب"}</span><button class="btn-ghost" onclick="setTransfer('${code}','none')">✕ إلغاء</button></div>` : ""}
+      ${hasTr ? `<div class="row between" style="margin-top:6px"><span class="sub">${r.transferAt ? `سُجّل / درج: ${fmtShortDate(r.transferAt)} ${fmtGregTime(r.transferAt)}` : "تم إرسال الطلب / درخواست بھیج دی گئی"}</span><button class="btn-ghost" onclick="setTransfer('${code}','none')">${bi("✕ إلغاء", "ختم کریں")}</button></div>` : ""}
     </details>`;
 
   return dueBanner + floorHeader + `
   <section class="card" style="display:flex;flex-direction:column;gap:9px;border-color:var(--line-strong)">
     <div class="row between" style="align-items:flex-start">
       <div>
-        <div class="sub">${esc(fl.name)} • ${doneN}/${fl.count}</div>
+        <div class="sub">${esc(fl.name)} • ${doneN}/${fl.count}<span class="ur">${esc(fl.urdu)}</span></div>
         <div class="walk-num">${code}</div>
       </div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;max-width:62%">
         <div class="row" style="gap:4px">
-          <button class="btn-ghost ${state.pinRoom ? "pin-on" : ""}" onclick="togglePin()">${state.pinRoom ? "📌 مثبّتة" : "📌 ثبّت"}</button>
-          <button class="btn-ghost" onclick="toggleMap()">${state.showMap ? "✖ الخريطة" : "🗺️ الخريطة"}</button>
+          <button class="btn-ghost ${state.pinRoom ? "pin-on" : ""}" onclick="togglePin()">${state.pinRoom ? bi("📌 مثبّتة", "پن شدہ") : bi("📌 ثبّت", "پن کریں")}</button>
+          <button class="btn-ghost" onclick="toggleMap()">${state.showMap ? bi("✖ الخريطة", "نقشہ بند") : bi("🗺️ الخريطة", "نقشہ")}</button>
         </div>
         <div class="row" style="justify-content:flex-end;gap:3px">${chips.join("")}</div>
       </div>
@@ -1938,19 +2006,19 @@ function renderWalk() {
     ${mainBtn}
 
     <div class="walk-grid">
-      <button class="${r.clean && !isPendingHeater(r) ? "on-clean" : ""}" onclick="walkStamp('clean')">🗑️ نظافة</button>
-      <button class="${isPendingHeater(r) && !r.clean ? "on-heater" : ""}" onclick="walkStamp('heater_pending')">⏳ بانتظار التسليم</button>
-      <button class="${r.heaterStatus === "confiscated" ? "on-conf" : ""}" onclick="walkStamp('heater_confiscated')">✅ تم المصادرة</button>
-      <button class="${r.clean && isPendingHeater(r) ? "on-both" : ""}" onclick="walkStamp('both')">⚠️ سخان+نظافة</button>
-      <button class="${r.heaterStatus === "basket" ? "on-basket" : ""}" onclick="walkStamp('heater_basket')">📥 بالسبت</button>
-      <button class="${r.locked ? "on-locked" : ""}" onclick="walkStamp('locked')">🔒 مقفلة</button>
+      <button class="${r.clean && !isPendingHeater(r) ? "on-clean" : ""}" onclick="walkStamp('clean')">${bi("🗑️ نظافة", "صفائی")}</button>
+      <button class="${isPendingHeater(r) && !r.clean ? "on-heater" : ""}" onclick="walkStamp('heater_pending')">${bi("⏳ بانتظار التسليم", "حوالے کا انتظار")}</button>
+      <button class="${r.heaterStatus === "confiscated" ? "on-conf" : ""}" onclick="walkStamp('heater_confiscated')">${bi("✅ تم المصادرة", "ضبط ہو گیا")}</button>
+      <button class="${r.clean && isPendingHeater(r) ? "on-both" : ""}" onclick="walkStamp('both')">${bi("⚠️ سخان+نظافة", "ہیٹر + صفائی")}</button>
+      <button class="${r.heaterStatus === "basket" ? "on-basket" : ""}" onclick="walkStamp('heater_basket')">${bi("📥 بالسبت", "ٹوکری میں")}</button>
+      <button class="${r.locked ? "on-locked" : ""}" onclick="walkStamp('locked')">${bi("🔒 مقفلة", "بند کمرہ")}</button>
     </div>
 
     <div class="worker-zone">
-      <span class="sub">👷 للعامل فقط (المبيد مراجعته كل 3 أيام — لا يظهر للمشرف):</span>
+      <span class="sub">👷 للعامل فقط (المبيد مراجعته كل 3 أيام — لا يظهر للمشرف)<span class="ur">صرف ورکر کے لیے (اسپرے ہر 3 دن بعد چیک — سپروائزر کو نظر نہیں آتا)</span></span>
       <div class="worker-grid">
-        <button class="${r.pest ? "on-pest" : ""}" onclick="walkStamp('pest')">🪲 بق ← مبيد (3 أيام)</button>
-        <button class="${r.fault ? "on-fault" : ""}" onclick="walkStamp('fault')">🔧 صيانة عامة (أردو)</button>
+        <button class="${r.pest ? "on-pest" : ""}" onclick="walkStamp('pest')">${bi("🪲 بق ← مبيد (3 أيام)", "کیڑے مار دوا (3 دن)")}</button>
+        <button class="${r.fault ? "on-fault" : ""}" onclick="walkStamp('fault')">${bi("🔧 صيانة عامة", "عام خرابی چیک")}</button>
       </div>
     </div>
 
@@ -1958,27 +2026,31 @@ function renderWalk() {
 
     <div class="dots">${strip}</div>
 
-    <div class="row" style="flex-wrap:nowrap">
-      <input id="note-in" type="text" maxlength="140" placeholder="${notePh}" onkeydown="if(event.key==='Enter') addNote('${code}')" />
-      <div class="seg">
-        <button class="${state.noteTarget === "clean" ? "active-c" : ""}" onclick="setNoteTarget('clean')">نظافة</button>
-        <button class="${state.noteTarget === "sup" ? "active" : ""}" onclick="setNoteTarget('sup')">مشرف</button>
-        <button class="${state.noteTarget === "worker" ? "active-w" : ""}" onclick="setNoteTarget('worker')">عامل</button>
+    <div class="note-box">
+      <div class="seg seg-full">
+        <button class="${state.noteTarget === "clean" ? "active-c" : ""}" onclick="setNoteTarget('clean')">${bi("نظافة", "صفائی")}</button>
+        <button class="${state.noteTarget === "sup" ? "active" : ""}" onclick="setNoteTarget('sup')">${bi("مشرف", "سپروائزر")}</button>
+        <button class="${state.noteTarget === "worker" ? "active-w" : ""}" onclick="setNoteTarget('worker')">${bi("عامل", "ورکر")}</button>
       </div>
-      <button class="btn-fault" style="flex-shrink:0;padding:8px 10px" onclick="addNote('${code}')">حفظ</button>
+      <div class="row" style="flex-wrap:nowrap">
+        <input id="note-in" type="text" maxlength="140" placeholder="${notePh}" onkeydown="if(event.key==='Enter') addNote('${code}')" />
+        <button class="btn-fault" style="flex-shrink:0;padding:7px 11px" onclick="addNote('${code}')">${bi("حفظ", "محفوظ")}</button>
+      </div>
     </div>
+
     ${r.notes.length ? `<div style="display:flex;flex-direction:column;gap:4px">${r.notes.map(n => {
       const pCls = n.target === "worker" ? "p-pest" : n.target === "clean" ? "p-clean" : "p-ok";
-      const pLbl = n.target === "worker" ? "عامل" : n.target === "clean" ? "نظافة" : "مشرف";
-      return `<div class="note-row"><span class="pill ${pCls}">${pLbl}</span><span class="nt">${esc(n.text)}</span><button class="btn-ghost" onclick="delNote('${code}',${n.id})">✖</button></div>`;
+      const pLbl = n.target === "worker" ? "عامل/ورکر" : n.target === "clean" ? "نظافة/صفائی" : "مشرف/سپروائزر";
+      const disp = n.target === "clean" ? fmtCleanNote(n.text) : n.text;
+      return `<div class="note-row"><span class="pill ${pCls}">${pLbl}</span><span class="nt">${esc(disp)}</span><button class="btn-ghost" onclick="delNote('${code}',${n.id})" aria-label="حذف / ہٹائیں">✖</button></div>`;
     }).join("")}</div>` : ""}
 
     ${transferBoxHtml}
 
     <div class="nav-bottom">
-      <button class="btn-ghost" onclick="walkPrev()">⬅ السابقة</button>
-      <button class="btn-ghost" onclick="walkSkip()">⏭ تخطي</button>
-      <button class="btn-ghost" onclick="setView('wa')">📲 التقارير ←</button>
+      <button class="btn-ghost" onclick="walkPrev()">${bi("⬅ السابقة", "پچھلا")}</button>
+      <button class="btn-ghost" onclick="walkSkip()">${bi("⏭ تخطي", "چھوڑیں")}</button>
+      <button class="btn-ghost" onclick="setView('wa')">${bi("📲 التقارير ←", "رپورٹس دیکھیں")}</button>
     </div>
   </section>` + mapHtml;
 }
@@ -2001,37 +2073,37 @@ function renderReports() {
     const pPend = prev.heaterPending + prev.both;
     const pColl = (prev.confiscated || 0) + (prev.baskets || 0);
     const bits = [];
-    if (s.safetyPct !== null && prev.safetyPct !== null) bits.push(`الالتزام <b>${deltaTxt(s.safetyPct, prev.safetyPct, "%")}</b>`);
-    bits.push(`النظافة <b>${deltaTxt(s.allCleanRooms, pClean)}</b>`);
+    if (s.safetyPct !== null && prev.safetyPct !== null) bits.push(`الالتزام/درستگی <b>${deltaTxt(s.safetyPct, prev.safetyPct, "%")}</b>`);
+    bits.push(`النظافة/صفائی <b>${deltaTxt(s.allCleanRooms, pClean)}</b>`);
     bits.push(`انتظار <b>${deltaTxt(s.allPendingHeaters, pPend)}</b>`);
-    bits.push(`مصادرة/سبت <b>${deltaTxt(s.collectedHeaters, pColl)}</b>`);
-    trendSummary = `مقارنة بالجولة ${prev.round} (${prev.date}): ${bits.join(" • ")}`;
+    bits.push(`مصادرة وسبت/ضبط و ٹوکری <b>${deltaTxt(s.collectedHeaters, pColl)}</b>`);
+    trendSummary = `مقارنة بالجولة ${prev.round} (${prev.date}) | راؤنڈ ${prev.round} سے موازنہ:<br>${bits.join(" • ")}`;
   } else {
-    trendSummary = `بعد إرسال تقارير هذه الجولة، اضغط <b>«حفظ الجولة في التطور»</b> بالأسفل لتبدأ مقارنة تطور النظافة والسخانات.`;
+    trendSummary = `بعد إرسال تقارير هذه الجولة، اضغط <b>«حفظ الجولة في التطور»</b> بالأسفل.<span class="ur">اس راؤنڈ کی رپورٹس بھیجنے کے بعد نیچے «محفوظ کریں اور نیا راؤنڈ» دبائیں۔</span>`;
   }
 
   const allPendingCodes = s.heaterPendingOnly.concat(s.both).sort((a, b) => Number(a) - Number(b));
   const pendingPanelHtml = allPendingCodes.length ? `
   <section class="card" style="display:flex;flex-direction:column;gap:7px;border-color:var(--heater)">
     <div class="row between">
-      <span class="title">⏳ سخانات بانتظار التسليم (${allPendingCodes.length})</span>
-      <span class="sub">حدّث فور انتهاء الطبخ</span>
+      <span class="title">⏳ سخانات بانتظار التسليم (${allPendingCodes.length})<span class="ur">حوالے کے منتظر ہیٹر</span></span>
+      <span class="sub">حدّث فور انتهاء الطبخ<span class="ur">کھانا پکنے کے بعد اپ ڈیٹ کریں</span></span>
     </div>
     ${allPendingCodes.map(c => {
       const r = state.rooms[c];
       const f = FLOOR_BY_CODE[c];
-      const timeTag = r.pendingAt ? ` • منذ ${fmtGregTime(r.pendingAt)}` : "";
-      const cleanTag = r.clean ? ` <span class="pill p-clean">مع نظافة</span>` : "";
+      const timeTag = r.pendingAt ? ` • منذ/سے ${fmtGregTime(r.pendingAt)}` : "";
+      const cleanTag = r.clean ? ` <span class="pill p-clean">مع نظافة/صفائی سمیت</span>` : "";
       return `
       <div class="pend-row">
         <div class="pend-top">
           <div class="row" style="gap:5px">
             <button class="btn-ghost" style="font-size:13px;font-weight:900;color:var(--ink)" onclick="jumpToRoom('${c}')">${c}</button>
-            <span class="sub">${f.short}${timeTag}</span>${cleanTag}
+            <span class="sub">${f.short}/${f.shortUr}${timeTag}</span>${cleanTag}
           </div>
           <div class="pend-acts" style="flex:0 0 auto">
-            <button class="on-conf" onclick="resolveHeater('${c}','confiscated')">✅ تم المصادرة</button>
-            <button class="on-basket" onclick="resolveHeater('${c}','basket')">📥 بالسبت</button>
+            <button class="on-conf" onclick="resolveHeater('${c}','confiscated')">${bi("✅ تم المصادرة", "ضبط ہو گیا")}</button>
+            <button class="on-basket" onclick="resolveHeater('${c}','basket')">${bi("📥 بالسبت", "ٹوکری میں")}</button>
           </div>
         </div>
       </div>`;
@@ -2042,8 +2114,8 @@ function renderReports() {
   const transfersPanelHtml = transferCodes.length ? `
   <section class="card" style="display:flex;flex-direction:column;gap:6px;border-color:var(--trans)">
     <div class="row between">
-      <span class="title" style="font-size:14px">⇄ طلبات تحويل مرسلة (${transferCodes.length})</span>
-      <span class="sub">داخلي: ${s.transfersInternal.length} • خارجي: ${s.transfersExternal.length}</span>
+      <span class="title" style="font-size:14px">⇄ طلبات تحويل مرسلة (${transferCodes.length})<span class="ur">تبادلے کی بھیجی گئی درخواستیں</span></span>
+      <span class="sub">داخلي/اندرونی: ${s.transfersInternal.length} • خارجي/بیرونی: ${s.transfersExternal.length}</span>
     </div>
     ${transferCodes.map(c => {
       const r = state.rooms[c];
@@ -2053,8 +2125,8 @@ function renderReports() {
       <div class="note-row">
         <button class="btn-ghost" style="font-size:12.5px;font-weight:900;color:var(--ink)" onclick="jumpToRoom('${c}')">${c}</button>
         <span class="pill p-trans">${lbl}</span>
-        <span class="nt sub">${FLOOR_BY_CODE[c].short}${tTag}</span>
-        <button class="btn-ghost" onclick="setTransfer('${c}','none')" title="إلغاء">✕</button>
+        <span class="nt sub">${FLOOR_BY_CODE[c].short}/${FLOOR_BY_CODE[c].shortUr}${tTag}</span>
+        <button class="btn-ghost" onclick="setTransfer('${c}','none')" title="إلغاء / ختم کریں">✕</button>
       </div>`;
     }).join("")}
   </section>` : "";
@@ -2063,44 +2135,44 @@ function renderReports() {
   const reviewStatusBadge = (item, cycleDays) => {
     if (item.due) {
       return item.passed > cycleDays
-        ? `<span class="pill p-urg">🔔 متأخر ${dayWord(item.passed - cycleDays)} (موعد ${item.dueStr})</span>`
-        : `<span class="pill p-urg">🔔 حان الموعد اليوم (${item.dueStr})</span>`;
+        ? `<span class="pill p-urg">🔔 متأخر/تاخیر ${dayWordBi(item.passed - cycleDays)} (${item.dueStr})</span>`
+        : `<span class="pill p-urg">🔔 حان الموعد اليوم | آج چیک (${item.dueStr})</span>`;
     }
-    return `<span class="pill">⏳ باقي ${dayWord(item.left)} (${item.dueStr})</span>`;
+    return `<span class="pill">⏳ باقي/باقی ${dayWordBi(item.left)} (${item.dueStr})</span>`;
   };
 
   const reviewPanelHtml = `
   <section class="card" style="display:flex;flex-direction:column;gap:8px;border-color:${s.dueTotal ? "var(--urg)" : "var(--line-strong)"}">
     <div class="row between">
-      <span class="title">📅 انتظار المراجعة (${totalReviews}${s.dueTotal ? ` • مستحق ${s.dueTotal}` : ""})</span>
-      <div class="seg" aria-label="دورة مراجعة النظافة">
-        <button class="${state.cleanReviewDays === 5 ? "active-c" : ""}" onclick="setCleanCycle(5)">نظافة 5 أيام</button>
-        <button class="${state.cleanReviewDays === 6 ? "active-c" : ""}" onclick="setCleanCycle(6)">نظافة 6 أيام</button>
+      <span class="title">📅 انتظار المراجعة (${totalReviews}${s.dueTotal ? ` • مستحق ${s.dueTotal}` : ""})<span class="ur">چیکنگ کا انتظار${s.dueTotal ? ` • آج واجب ${s.dueTotal}` : ""}</span></span>
+      <div class="seg" aria-label="دورة مراجعة النظافة / صفائی چیک کا دورانیہ">
+        <button class="${state.cleanReviewDays === 5 ? "active-c" : ""}" onclick="setCleanCycle(5)">${bi("نظافة 5 أيام", "صفائی 5 دن")}</button>
+        <button class="${state.cleanReviewDays === 6 ? "active-c" : ""}" onclick="setCleanCycle(6)">${bi("نظافة 6 أيام", "صفائی 6 دن")}</button>
       </div>
     </div>
 
-    ${!totalReviews ? `<div class="sub">لا توجد غرف في انتظار المراجعة حالياً (تظهر هنا تلقائياً عند تسجيل «مبيد» أو «نظافة»).</div>` : ""}
+    ${!totalReviews ? `<div class="sub">لا توجد غرف في انتظار المراجعة حالياً.<span class="ur">ابھی کوئی کمرہ چیکنگ کے انتظار میں نہیں ہے۔</span></div>` : ""}
 
     ${s.pestReviews.length ? `
       <div class="rev-sub">
-        <span style="color:var(--pest)">🪲 متابعة المبيد — كل 3 أيام (${s.pestReviews.length})</span>
-        ${s.duePestCount ? `<span class="pill p-urg">مستحق ${s.duePestCount}</span>` : ""}
+        <span style="color:var(--pest)">🪲 متابعة المبيد — كل 3 أيام (${s.pestReviews.length})<span class="ur">اسپرے فالو اپ — ہر 3 دن بعد</span></span>
+        ${s.duePestCount ? `<span class="pill p-urg">مستحق/واجب ${s.duePestCount}</span>` : ""}
       </div>
       ${s.pestReviews.map(item => `
         <div class="pend-row ${item.due ? "due" : ""}">
           <div class="pend-top">
             <div class="row" style="gap:4px">
               <button class="btn-ghost" style="font-size:13px;font-weight:900;color:var(--ink)" onclick="jumpToRoom('${item.code}')">${item.code}</button>
-              <span class="sub">${FLOOR_BY_CODE[item.code].short}</span>
-              ${item.checks > 1 ? `<span class="pill p-pest">مرّة ${item.checks}</span>` : ""}
-              ${item.carried ? `<span class="pill">مرحّلة</span>` : ""}
+              <span class="sub">${FLOOR_BY_CODE[item.code].short}/${FLOOR_BY_CODE[item.code].shortUr}</span>
+              ${item.checks > 1 ? `<span class="pill p-pest">مرّة/بار ${item.checks}</span>` : ""}
+              ${item.carried ? `<span class="pill">مرحّلة/منتقل</span>` : ""}
             </div>
             ${reviewStatusBadge(item, PEST_REVIEW_DAYS)}
           </div>
           ${item.notes.length ? `<div class="sub" style="color:var(--ink)">📝 ${esc(item.notes.map(n => n.text).join(" | "))}</div>` : ""}
           <div class="pend-acts">
-            <button class="on-ok" onclick="resolvePestReview('${item.code}','done')">✅ تم / خلصت</button>
-            <button class="on-pest" onclick="resolvePestReview('${item.code}','snooze')">🔁 لسه (+3 أيام)</button>
+            <button class="on-ok" onclick="resolvePestReview('${item.code}','done')">${bi("✅ تم / خلصت", "مکمل ہو گیا")}</button>
+            <button class="on-pest" onclick="resolvePestReview('${item.code}','snooze')">${bi("🔁 لسه (+3 أيام)", "باقی ہے (+3 دن)")}</button>
           </div>
         </div>
       `).join("")}
@@ -2108,32 +2180,32 @@ function renderReports() {
 
     ${s.cleanReviews.length ? `
       <div class="rev-sub" style="margin-top:4px">
-        <span style="color:var(--clean)">🗑️ متابعة النظافة — كل ${state.cleanReviewDays} أيام (${s.cleanReviews.length})</span>
-        ${s.dueCleanCount ? `<span class="pill p-urg">مستحق ${s.dueCleanCount}</span>` : ""}
+        <span style="color:var(--clean)">🗑️ متابعة النظافة — كل ${state.cleanReviewDays} أيام (${s.cleanReviews.length})<span class="ur">صفائی فالو اپ — ہر ${state.cleanReviewDays} دن بعد</span></span>
+        ${s.dueCleanCount ? `<span class="pill p-urg">مستحق/واجب ${s.dueCleanCount}</span>` : ""}
       </div>
       ${s.cleanReviews.map(item => `
         <div class="pend-row ${item.due ? "due" : ""}">
           <div class="pend-top">
             <div class="row" style="gap:4px">
               <button class="btn-ghost" style="font-size:13px;font-weight:900;color:var(--ink)" onclick="jumpToRoom('${item.code}')">${item.code}</button>
-              <span class="sub">${FLOOR_BY_CODE[item.code].short}</span>
-              ${item.checks > 1 ? `<span class="pill p-clean">مرّة ${item.checks}</span>` : ""}
-              ${item.carried ? `<span class="pill">مرحّلة</span>` : ""}
-              ${isPendingHeater(state.rooms[item.code]) ? `<span class="pill p-heater">مع سخان</span>` : ""}
+              <span class="sub">${FLOOR_BY_CODE[item.code].short}/${FLOOR_BY_CODE[item.code].shortUr}</span>
+              ${item.checks > 1 ? `<span class="pill p-clean">مرّة/بار ${item.checks}</span>` : ""}
+              ${item.carried ? `<span class="pill">مرحّلة/منتقل</span>` : ""}
+              ${isPendingHeater(state.rooms[item.code]) ? `<span class="pill p-heater">مع سخان/ہیٹر سمیت</span>` : ""}
             </div>
             ${reviewStatusBadge(item, state.cleanReviewDays)}
           </div>
-          ${item.notes.length ? `<div class="sub" style="color:var(--ink)">🗑️ ${esc(item.notes.map(n => n.text).join("، "))}</div>` : `<div class="sub">بدون ملاحظة نظافة بعد</div>`}
+          ${item.notes.length ? `<div class="sub" style="color:var(--ink)">🗑️ ${esc(item.notes.map(n => fmtCleanNote(n.text)).join("، "))}</div>` : `<div class="sub">بدون ملاحظة نظافة بعد | ابھی صفائی کا کوئی نوٹ نہیں</div>`}
           <details class="inline-note">
-            <summary>+ إضافة ملاحظة نظافة</summary>
+            <summary>+ إضافة ملاحظة نظافة | صفائی نوٹ شامل کریں</summary>
             <div class="note-add-row">
-              <input id="rev-note-clean-${item.code}" type="text" maxlength="140" placeholder="مثلاً: نفايات / رائحة..." onkeydown="if(event.key==='Enter') addReviewNote('${item.code}','clean')" />
-              <button class="btn-ok" style="flex-shrink:0;padding:7px 10px" onclick="addReviewNote('${item.code}','clean')">حفظ</button>
+              <input id="rev-note-clean-${item.code}" type="text" maxlength="140" placeholder="ملاحظة نظافة / صفائی نوٹ..." onkeydown="if(event.key==='Enter') addReviewNote('${item.code}','clean')" />
+              <button class="btn-ok" style="flex-shrink:0;padding:6px 10px" onclick="addReviewNote('${item.code}','clean')">${bi("حفظ", "محفوظ")}</button>
             </div>
           </details>
           <div class="pend-acts">
-            <button class="on-ok" onclick="resolveCleanReview('${item.code}','done')">✅ ضبطت</button>
-            <button class="on-clean" onclick="resolveCleanReview('${item.code}','snooze')">🔁 باقي (+${state.cleanReviewDays} أيام)</button>
+            <button class="on-ok" onclick="resolveCleanReview('${item.code}','done')">${bi("✅ ضبطت", "ٹھیک ہو گیا")}</button>
+            <button class="on-clean" onclick="resolveCleanReview('${item.code}','snooze')">${bi(`🔁 باقي (+${state.cleanReviewDays} أيام)`, `باقی ہے (+${state.cleanReviewDays} دن)`)}</button>
           </div>
         </div>
       `).join("")}
@@ -2141,73 +2213,82 @@ function renderReports() {
   </section>`;
 
   const bkMetaTxt = state.lastBackupAt
-    ? `آخر نسخ: ${fmtShortDate(state.lastBackupAt)} ${fmtGregTime(state.lastBackupAt)} • جارٍ تجهيز الكود...`
-    : "جارٍ تجهيز الكود المضغوط...";
+    ? `آخر نسخ / آخری کاپی: ${fmtShortDate(state.lastBackupAt)} ${fmtGregTime(state.lastBackupAt)} • جارٍ تجهيز الكود / کوڈ تیار ہو رہا ہے...`
+    : "جارٍ تجهيز الكود المضغوط / کوڈ تیار ہو رہا ہے...";
 
   const handoffCardHtml = `
   <section class="card handoff-card" style="display:flex;flex-direction:column;gap:8px">
     <div class="row between">
-      <span class="title">🤝 كود التسليم للواتساب (بدون سحابة)</span>
-      <span class="pill p-fault">SJ3 مضغوط</span>
+      <span class="title">🤝 كود التسليم للواتساب (بدون سحابة)<span class="ur">واٹس ایپ حوالگی کوڈ (بغیر کلاؤڈ)</span></span>
+      <span class="pill p-fault">SJ3 مضغوط/کمپریسڈ</span>
     </div>
-    <div class="handoff-warn">⚠️ للمشرف التالي أو لنفسك في الخاص فقط — الكود يحتوي على كل البيانات (بما فيها المبيد والصيانة). لا ترسله في قروب المدير.</div>
+    <div class="handoff-warn">⚠️ للمشرف التالي أو لنفسك في الخاص فقط — الكود يحوي كل البيانات (مع المبيد والصيانة). لا ترسله في قروب المدير.<span class="ur">صرف اگلے سپروائزر یا اپنے پرائیویٹ چیٹ کے لیے — کوڈ میں مکمل ڈیٹا ہے، منیجر گروپ میں نہ بھیجیں۔</span></div>
     <div class="sub" id="handoff-meta">${bkMetaTxt}</div>
     <div class="grid-2">
-      <button class="btn-fault" onclick="copyHandoffCode()">📋 نسخ كود التسليم</button>
-      <a id="wa-handoff-link" class="btn-link btn-wa hidden" href="https://wa.me/" target="_blank" rel="noopener noreferrer">📤 إرسال الكود بواتساب</a>
+      <button class="btn-fault" onclick="copyHandoffCode()">${bi("📋 نسخ كود التسليم", "حوالگی کوڈ کاپی کریں")}</button>
+      <a id="wa-handoff-link" class="btn-link btn-wa hidden" href="https://wa.me/" target="_blank" rel="noopener noreferrer">${bi("📤 إرسال الكود بواتساب", "کوڈ واٹس ایپ پر بھیجیں")}</a>
     </div>
-    <button class="btn-ghost" onclick="toggleHandoffPreview()">${showHandoffBox ? "إخفاء نص الكود" : "👁️ إظهار نص الكود للنسخ اليدوي"}</button>
-    <textarea id="handoff-out" class="code-box ${showHandoffBox ? "" : "hidden"}" rows="3" readonly aria-label="كود التسليم"></textarea>
+    <button class="btn-ghost" onclick="toggleHandoffPreview()">${showHandoffBox ? bi("إخفاء نص الكود", "کوڈ چھپائیں") : bi("👁️ إظهار نص الكود للنسخ اليدوي", "دستی کاپی کے لیے کوڈ دکھائیں")}</button>
+    <textarea id="handoff-out" class="code-box ${showHandoffBox ? "" : "hidden"}" rows="3" readonly aria-label="كود التسليم / حوالگی کوڈ"></textarea>
     <div class="sep-line"></div>
-    <span class="sub" style="color:var(--ink);font-weight:900">📥 استلام كود تسليم من مشرف آخر (أو استعادة نسختك):</span>
-    <textarea id="handoff-in" class="code-box" rows="2" placeholder="الصق رسالة الكود (SJ3...END) هنا..."></textarea>
-    <button class="btn-ok" onclick="restoreHandoffFromInput()">⬆️ استعادة / استلام الكود</button>
+    <span class="sub" style="color:var(--ink);font-weight:900">📥 استلام كود تسليم من مشرف آخر (أو استعادة نسختك)<span class="ur">دوسرے سپروائزر سے حوالگی کوڈ لوڈ کریں (یا اپنا بیک اپ بحال کریں)</span></span>
+    <textarea id="handoff-in" class="code-box" rows="2" placeholder="الصق رسالة الكود (SJ3...END) | کوڈ یہاں پیسٹ کریں..."></textarea>
+    <button class="btn-ok" onclick="restoreHandoffFromInput()">${bi("⬆️ استعادة / استلام الكود", "کوڈ لوڈ کریں")}</button>
   </section>`;
 
   return reviewPanelHtml + pendingPanelHtml + transfersPanelHtml + `
   <section class="card" style="display:flex;flex-direction:column;gap:8px">
     <div class="row between">
-      <span class="title">🧹 إحصائية المشرف (نظافة وسخانات فقط)</span>
-      <span class="pill p-ok">جولة ${state.roundNum}</span>
+      <span class="title">🧹 إحصائية المشرف (نظافة وسخانات فقط)<span class="ur">سپروائزر کے اعداد و شمار (صرف صفائی اور ہیٹر)</span></span>
+      <span class="pill p-ok">ج/راؤنڈ ${state.roundNum}</span>
     </div>
     <div class="kpi-grid">
-      <div class="kpi"><div class="lbl">المُزار</div><div class="val">${s.supVisited}/${TOTAL_ROOMS}</div><div class="mini">${s.supCoveragePct}% • مقفلة ${s.locked}</div></div>
-      <div class="kpi"><div class="lbl">الالتزام</div><div class="val" style="color:var(--ok)">${s.safetyPct === null ? "—" : s.safetyPct + "%"}</div><div class="mini">${s.safeCount}/${s.safetyDenom} غير مقفلة</div></div>
-      <div class="kpi"><div class="lbl">نظافة | انتظار | مشترك</div><div class="val" style="color:var(--clean);font-size:14px">${s.cleanOnly.length} | ${s.heaterPendingOnly.length} | ${s.both.length}</div><div class="mini">مفتوح ${s.supIssuesTotal}</div></div>
-      <div class="kpi"><div class="lbl">مصادرة | سبت</div><div class="val" style="color:var(--conf);font-size:14px">${s.confiscated.length} | ${s.baskets.length}</div><div class="mini">${s.collectionPct !== null ? `تحصيل ${s.collectionPct}%` : "لا سخانات"}</div></div>
+      <div class="kpi"><div class="lbl">${bi("المُزار", "چیک شدہ")}</div><div class="val">${s.supVisited}/${TOTAL_ROOMS}</div><div class="mini">${s.supCoveragePct}% • مقفلة/بند ${s.locked}</div></div>
+      <div class="kpi"><div class="lbl">${bi("الالتزام", "درستگی")}</div><div class="val" style="color:var(--ok)">${s.safetyPct === null ? "—" : s.safetyPct + "%"}</div><div class="mini">${s.safeCount}/${s.safetyDenom} غير مقفلة/کھلے</div></div>
+      <div class="kpi"><div class="lbl">${bi("نظافة | انتظار | مشترك", "صفائی | انتظار | دونوں")}</div><div class="val" style="color:var(--clean);font-size:14px">${s.cleanOnly.length} | ${s.heaterPendingOnly.length} | ${s.both.length}</div><div class="mini">مفتوح/کھلے ${s.supIssuesTotal}</div></div>
+      <div class="kpi"><div class="lbl">${bi("مصادرة | سبت", "ضبط | ٹوکری")}</div><div class="val" style="color:var(--conf);font-size:14px">${s.confiscated.length} | ${s.baskets.length}</div><div class="mini">${s.collectionPct !== null ? `تحصيل/وصولی ${s.collectionPct}%` : "لا سخانات / ہیٹر نہیں"}</div></div>
     </div>
 
     <div class="table-wrap"><table>
-      <thead><tr><th>الدور</th><th>مُزار</th><th>مقفل</th><th>🗑️ نظافة</th><th>⏳ انتظار</th><th>⚠️ مشترك</th><th>✅ مصادرة</th><th>📥 سبت</th></tr></thead>
+      <thead><tr>
+        <th>${bi("الدور", "منزل")}</th>
+        <th>${bi("مُزار", "چیک شدہ")}</th>
+        <th>${bi("مقفل", "بند")}</th>
+        <th>${bi("نظافة", "صفائی")}</th>
+        <th>${bi("انتظار", "انتظار")}</th>
+        <th>${bi("مشترك", "دونوں")}</th>
+        <th>${bi("مصادرة", "ضبط")}</th>
+        <th>${bi("سبت", "ٹوکری")}</th>
+      </tr></thead>
       <tbody>
         ${FLOORS.map(f => {
           const b = s.byFloor[f.code];
-          return `<tr><td><b>${f.name} (${f.short})</b></td><td>${b.supVisited}/${f.count}</td><td>${b.locked}</td><td style="color:${b.cleanOnly.length ? "var(--clean)" : ""}">${b.cleanOnly.length}</td><td style="color:${b.heaterPendingOnly.length ? "var(--heater)" : ""}">${b.heaterPendingOnly.length}</td><td style="color:${b.both.length ? "var(--both)" : ""}"><b>${b.both.length}</b></td><td style="color:${b.confiscated.length ? "var(--conf)" : ""}">${b.confiscated.length}</td><td>${b.baskets.length}</td></tr>`;
+          return `<tr><td><b>${f.name} (${f.short})</b><span class="ur">${f.urdu}</span></td><td>${b.supVisited}/${f.count}</td><td>${b.locked}</td><td style="color:${b.cleanOnly.length ? "var(--clean)" : ""}">${b.cleanOnly.length}</td><td style="color:${b.heaterPendingOnly.length ? "var(--heater)" : ""}">${b.heaterPendingOnly.length}</td><td style="color:${b.both.length ? "var(--both)" : ""}"><b>${b.both.length}</b></td><td style="color:${b.confiscated.length ? "var(--conf)" : ""}">${b.confiscated.length}</td><td>${b.baskets.length}</td></tr>`;
         }).join("")}
       </tbody>
     </table></div>
 
     <div class="worker-strip">
-      <span>👷 للعامل فقط (منفصل تماماً عن المشرف):</span>
+      <span>👷 للعامل فقط (منفصل تماماً عن المشرف)<span class="ur">صرف ورکر کے لیے (سپروائزر سے مکمل الگ)</span></span>
       <span class="row" style="gap:4px">
-        <span class="pill p-pest">🪲 مبيد ${s.pests.length}</span>
-        <span class="pill p-fault">🔧 صيانة ${s.faults.length}</span>
+        <span class="pill p-pest">🪲 مبيد/اسپرے ${s.pests.length}</span>
+        <span class="pill p-fault">🔧 صيانة/خرابی ${s.faults.length}</span>
       </span>
     </div>
   </section>
 
   <section class="card" style="display:flex;flex-direction:column;gap:8px">
-    <span class="title">📲 إرسال التقارير (كل تقرير معزول)</span>
+    <span class="title">📲 إرسال التقارير (كل تقرير معزول)<span class="ur">واٹس ایپ رپورٹس بھیجیں (ہر رپورٹ الگ)</span></span>
     <div class="mode-bar">
-      <button class="${state.waMode === "sup" ? "on-ok" : ""}" onclick="setWaMode('sup')">📊 المشرف / المدير</button>
-      <button class="${state.waMode === "worker" ? "on-pest" : ""}" onclick="setWaMode('worker')">👷 العامل (أردو)</button>
-      <button class="${state.waMode === "heaters" ? "on-heater" : ""}" onclick="setWaMode('heaters')">🔥 السخانات فقط</button>
-      <button class="${state.waMode === "handoff" ? "on-fault" : ""}" onclick="setWaMode('handoff')">🤝 تسليم الشفت</button>
+      <button class="${state.waMode === "sup" ? "on-ok" : ""}" onclick="setWaMode('sup')">${bi("📊 المشرف / المدير", "سپروائزر / منیجر")}</button>
+      <button class="${state.waMode === "worker" ? "on-pest" : ""}" onclick="setWaMode('worker')">${bi("👷 العامل (أردو)", "ورکر (اردو)")}</button>
+      <button class="${state.waMode === "heaters" ? "on-heater" : ""}" onclick="setWaMode('heaters')">${bi("🔥 السخانات فقط", "صرف ہیٹر")}</button>
+      <button class="${state.waMode === "handoff" ? "on-fault" : ""}" onclick="setWaMode('handoff')">${bi("🤝 تسليم الشفت", "شفٹ حوالگی")}</button>
     </div>
     <pre id="wa-box" class="wa">${esc(txt)}</pre>
     <div class="grid-2">
-      <button class="btn-ok" onclick="copyReport()">📋 نسخ الرسالة</button>
-      <a class="btn-link btn-wa" href="${waHref}" target="_blank" rel="noopener noreferrer">📤 فتح واتساب مباشرة</a>
+      <button class="btn-ok" onclick="copyReport()">${bi("📋 نسخ الرسالة", "میسج کاپی کریں")}</button>
+      <a class="btn-link btn-wa" href="${waHref}" target="_blank" rel="noopener noreferrer">${bi("📤 فتح واتساب مباشرة", "واٹس ایپ کھولیں")}</a>
     </div>
   </section>
 
@@ -2215,37 +2296,47 @@ function renderReports() {
 
   <section class="card" style="display:flex;flex-direction:column;gap:8px">
     <div class="row between">
-      <span class="title">📈 تطور النظافة والسخانات</span>
-      <span class="pill">${state.history.length} جولة محفوظة</span>
+      <span class="title">📈 تطور النظافة والسخانات<span class="ur">صفائی اور ہیٹر کی پیش رفت</span></span>
+      <span class="pill">${state.history.length} جولة/راؤنڈ</span>
     </div>
     <div class="trend-box">${trendSummary}</div>
     ${safetyPts.length >= 2 ? sparkSvg(safetyPts) : ""}
     ${state.history.length ? `
     <div class="table-wrap"><table>
-      <thead><tr><th>الجولة</th><th>التاريخ</th><th>مُزار</th><th>الالتزام</th><th>نظافة</th><th>انتظار</th><th>مشترك</th><th>مصادرة</th><th>سبت</th></tr></thead>
+      <thead><tr>
+        <th>${bi("الجولة", "راؤنڈ")}</th>
+        <th>${bi("التاريخ", "تاریخ")}</th>
+        <th>${bi("مُزار", "چیک شدہ")}</th>
+        <th>${bi("الالتزام", "درستگی")}</th>
+        <th>${bi("نظافة", "صفائی")}</th>
+        <th>${bi("انتظار", "انتظار")}</th>
+        <th>${bi("مشترك", "دونوں")}</th>
+        <th>${bi("مصادرة", "ضبط")}</th>
+        <th>${bi("سبت", "ٹوکری")}</th>
+      </tr></thead>
       <tbody>
         ${state.history.slice(0, 10).map(h => `<tr><td>ج${h.round}</td><td>${esc(h.date)}</td><td>${h.supVisited}/${TOTAL_ROOMS}</td><td>${h.safetyPct === null ? "—" : h.safetyPct + "%"}</td><td>${h.cleanOnly}</td><td>${h.heaterPending}</td><td>${h.both}</td><td>${h.confiscated || 0}</td><td>${h.baskets}</td></tr>`).join("")}
       </tbody>
     </table></div>` : ""}
-    <button class="btn-save" style="width:100%" onclick="openSaveNewRoundModal()">💾 حفظ الجولة ${state.roundNum} في التطور وبدء جولة جديدة</button>
+    <button class="btn-save" style="width:100%" onclick="openSaveNewRoundModal()">${bi(`💾 حفظ الجولة ${state.roundNum} وبدء جولة جديدة`, `راؤنڈ ${state.roundNum} محفوظ کریں اور نیا شروع کریں`)}</button>
   </section>
 
   <section class="card">
     <details>
-      <summary>⚙️ النسخ الاحتياطي JSON والإعدادات (${storageKB} KB محفوظة على الجوال)</summary>
+      <summary>⚙️ النسخ الاحتياطي JSON والإعدادات (${storageKB} KB)<span class="ur">بیک اپ اور سیٹنگز (${storageKB} KB محفوظ)</span></summary>
       <div style="display:flex;flex-direction:column;gap:8px;margin-top:9px">
-        <label class="sub"><input type="checkbox" ${state.justiceShield ? "checked" : ""} onchange="setShield(this.checked)" /> 🛡️ درع العدالة (يمنع تسجيل «بانتظار التسليم» على غرفة فيها طلب مبيد مفتوح)</label>
+        <label class="sub" style="display:flex;align-items:center;gap:6px"><input type="checkbox" ${state.justiceShield ? "checked" : ""} onchange="setShield(this.checked)" /> <span>🛡️ درع العدالة (يمنع تسجيل «بانتظار التسليم» على غرفة فيها طلب مبيد مفتوح)<span class="ur">انصاف شیلڈ (اسپرے والے کمرے پر ہیٹر انتظار نہیں لگاتا)</span></span></label>
         <div class="grid-3">
-          <button class="btn-save" onclick="copyBackup()">📋 نسخ JSON</button>
-          <button onclick="exportJson()">⬇️ ملف JSON</button>
-          <button class="btn-urg" onclick="openResetAllModal()">🗑️ مسح الكل</button>
+          <button class="btn-save" onclick="copyBackup()">${bi("📋 نسخ JSON", "JSON کاپی")}</button>
+          <button onclick="exportJson()">${bi("⬇️ ملف JSON", "JSON فائل")}</button>
+          <button class="btn-urg" onclick="openResetAllModal()">${bi("🗑️ مسح الكل", "سب صاف")}</button>
         </div>
-        <textarea id="json-paste" rows="2" placeholder="للاستعادة: الصق نص ملف JSON هنا"></textarea>
+        <textarea id="json-paste" rows="2" placeholder="الصق نص ملف JSON | JSON ٹیکسٹ یہاں پیسٹ کریں..."></textarea>
         <div class="grid-2">
-          <button onclick="importPasted()">⬆️ استيراد JSON</button>
-          <button onclick="document.getElementById('json-in').click()">⬆️ استيراد ملف</button>
+          <button onclick="importPasted()">${bi("⬆️ استيراد JSON", "JSON لوڈ")}</button>
+          <button onclick="document.getElementById('json-in').click()">${bi("⬆️ استيراد ملف", "فائل لوڈ")}</button>
         </div>
-        <div class="sub">${state.lastBackupAt ? "آخر نسخة: " + fmtGregDate(state.lastBackupAt) : "لم تُأخذ نسخة بعد."} • تذكير: Safari على الآيفون قد يمسح تخزين المتصفح إذا لم يُفتح الرابط لنحو أسبوع، فاحتفظ بكود التسليم في محادثة واتساب لنفسك.</div>
+        <div class="sub">${state.lastBackupAt ? `آخر نسخة / آخری بیک اپ: ${fmtGregDate(state.lastBackupAt)}` : "لم تُأخذ نسخة بعد / ابھی کوئی بیک اپ نہیں لیا گیا"} • Safari على الآيفون قد يمسح التخزين إذا لم يُفتح الرابط لنحو أسبوع، فاحتفظ بكود التسليم في واتساب.<span class="ur">آئی فون Safari تقریباً 7 دن نہ کھولنے پر ڈیٹا مٹا سکتا ہے، اس لیے حوالگی کوڈ واٹس ایپ پر محفوظ رکھیں۔</span></div>
       </div>
     </details>
   </section>
@@ -2255,14 +2346,15 @@ function renderReports() {
 function renderModal() {
   const root = document.getElementById("modal-root");
   if (!activeModal) { root.innerHTML = ""; return; }
+  const okTxt = activeModal.okLabelUr ? bi(esc(activeModal.okLabel), esc(activeModal.okLabelUr)) : esc(activeModal.okLabel);
   root.innerHTML = `<div class="overlay" onclick="if(event.target===this) closeModal()">
     <div class="modal">
       <div class="title">${esc(activeModal.title)}</div>
       <div class="modal-body">${esc(activeModal.body)}</div>
       ${activeModal.extraHtml || ""}
       <div class="grid-2">
-        <button class="${activeModal.okClass}" onclick="confirmModal()">${esc(activeModal.okLabel)}</button>
-        <button onclick="closeModal()">إلغاء</button>
+        <button class="${activeModal.okClass}" onclick="confirmModal()">${okTxt}</button>
+        <button onclick="closeModal()">${bi("إلغاء", "منسوخ")}</button>
       </div>
     </div>
   </div>`;
@@ -2287,10 +2379,10 @@ window.setFloor = fc => {
 window.pickRoom = c => { if (VALID_CODES.has(c)) { state.selRoom = c; state.floor = FLOOR_BY_CODE[c].code; walkReview = true; buzz(6); save(false); render(); } };
 window.jumpToRoom = c => { if (VALID_CODES.has(c)) { state.selRoom = c; state.floor = FLOOR_BY_CODE[c].code; state.view = "walk"; walkReview = true; buzz(6); save(false); render(); } };
 window.toggleMap = () => { state.showMap = !state.showMap; save(false); render(); };
-window.togglePin = () => { state.pinRoom = !state.pinRoom; save(false); notify(state.pinRoom ? "📌 مثبّتة لإضافة أكثر من علامة" : "الانتقال التلقائي مفعّل"); render(); };
+window.togglePin = () => { state.pinRoom = !state.pinRoom; save(false); notify(state.pinRoom ? "📌 مثبّتة لإضافة أكثر من علامة | کمرہ پن کر دیا گیا" : "الانتقال التلقائي مفعّل | خودکار اگلا کمرہ فعال"); render(); };
 window.toggleTheme = () => { state.theme = state.theme === "dark" ? "light" : "dark"; document.documentElement.setAttribute("data-theme", state.theme); save(false); render(); };
 window.setShield = v => { state.justiceShield = Boolean(v); save(); render(); };
-window.setCleanCycle = d => { state.cleanReviewDays = Number(d) === 6 ? 6 : 5; save(); notify(`تم ضبط مراجعة النظافة على كل ${state.cleanReviewDays} أيام`); render(); };
+window.setCleanCycle = d => { state.cleanReviewDays = Number(d) === 6 ? 6 : 5; save(); notify(`مراجعة النظافة كل ${state.cleanReviewDays} أيام | صفائی چیک ہر ${state.cleanReviewDays} دن بعد`); render(); };
 window.setNoteTarget = t => { state.noteTarget = ["clean", "sup", "worker"].includes(t) ? t : "clean"; save(false); render(); };
 window.setTransfer = setTransfer;
 window.toggleCleanChip = toggleCleanChip;
@@ -2307,22 +2399,22 @@ window.revisitLocked = () => {
 };
 window.doUndo = doUndo;
 window.setWaMode = m => { state.waMode = m; save(false); render(); };
-window.copyReport = () => copyText(buildReport(state.waMode), "📋 نُسخت الرسالة");
+window.copyReport = () => copyText(buildReport(state.waMode), "📋 نُسخت الرسالة | میسج کاپی ہو گیا");
 window.copyHandoffCode = copyHandoffCode;
 window.toggleHandoffPreview = toggleHandoffPreview;
 window.restoreHandoffFromInput = restoreHandoffFromInput;
 window.addNote = code => {
   const el = document.getElementById("note-in");
   if (!el || !el.value.trim()) return;
-  pushUndo(`ملاحظة ${code}`);
+  pushUndo(`ملاحظة / نوٹ ${code}`);
   state.rooms[code].notes.push({ id: noteSeq++, text: el.value.trim().slice(0, 140), target: state.noteTarget });
   el.value = ""; save();
-  const lbl = state.noteTarget === "worker" ? "للعامل" : state.noteTarget === "clean" ? "نظافة (للمشرف)" : "للمشرف";
-  notify(`📝 أُضيفت ملاحظة ${lbl} (${code})`, "ok", true);
+  const lbl = state.noteTarget === "worker" ? "للعامل | ورکر" : state.noteTarget === "clean" ? "نظافة | صفائی" : "للمشرف | سپروائزر";
+  notify(`📝 أُضيفت ملاحظة ${lbl} (${code}) | نوٹ محفوظ ہو گیا`, "ok", true);
   render();
 };
 window.delNote = (code, id) => {
-  pushUndo(`حذف ملاحظة ${code}`);
+  pushUndo(`حذف ملاحظة / نوٹ ختم ${code}`);
   state.rooms[code].notes = state.rooms[code].notes.filter(n => n.id !== id);
   save(); render();
 };
@@ -2342,9 +2434,9 @@ window.copyBackup = copyBackup;
 window.exportJson = exportJson;
 window.importPasted = () => {
   const el = document.getElementById("json-paste");
-  if (!el || !el.value.trim()) { notify("الصق نص ملف JSON أولاً", "warn"); return; }
-  try { askImport(safeParse(el.value.trim()), "النص الملصوق"); }
-  catch (e) { notify("⛔ نص غير صالح", "warn"); }
+  if (!el || !el.value.trim()) { notify("الصق نص ملف JSON أولاً | پہلے JSON ٹیکسٹ پیسٹ کریں", "warn"); return; }
+  try { askImport(safeParse(el.value.trim()), "النص الملصوق / پیسٹ کیا گیا ٹیکسٹ"); }
+  catch (e) { notify("⛔ نص غير صالح | درست JSON نہیں ہے", "warn"); }
 };
 
 render();
