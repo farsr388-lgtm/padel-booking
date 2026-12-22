@@ -1,10 +1,16 @@
 """
-سكن جامعة 3 — نسخة النظافة والسخانات + انتظار المراجعة (3 أيام بق / 5-6 أيام نظافة)
+سكن جامعة 3 — نسخة النظافة والسخانات + انتظار المراجعة + كود التسليم للواتساب (v24)
+محلي 100% (بدون سحابة • بدون تسجيل دخول)
 7 أدوار × 19 غرفة = 133 غرفة (101–119 إلى 701–719)
-• تقرير المشرف: نظافة (+ ملاحظات النظافة وموعد المراجعة) وسخانات (بانتظار التسليم / تم المصادرة / بالسبت) فقط
+(ملاحظة: إذا أردت د5 = 10 غرف فقط 701–710 غيّر "count": 19 في سطر د5 إلى 10 و assert إلى 124)
+
+المزايا:
+• تقرير المشرف: نظافة (+ ملاحظات وموعد المراجعة) وسخانات (بانتظار التسليم / تم المصادرة / بالسبت) وطلبات التحويل عند وجودها فقط
 • تقرير العامل: مبيد (أردو بدون كلمة بق) وصيانة عامة (أردو) فقط
-• انتظار المراجعة: متابعة البق/المبيد كل 3 أيام، ومتابعة النظافة كل 5 أو 6 أيام
-• حفظ محلي لمتابعة التطور على الجوال (سقف 120 جولة) + نسخ احتياطي
+• انتظار المراجعة: المبيد كل 3 أيام، والنظافة كل 5 أو 6 أيام
+• خانة نادرة مطوية: تم إرسال طلب تحويل (داخلي / خارجي)
+• بطاقة تسليم الشفت + كود تسليم مضغوط (SJ3...END) لنقل الحالة بين الجوالين عبر واتساب
+• حفظ محلي لمتابعة التطور (حتى 120 جولة) + نسخ احتياطي JSON
 
 التشغيل:
     streamlit run sakan_rounds_v24_clean.py
@@ -98,6 +104,8 @@ HTML_APP = r"""<!DOCTYPE html>
     --pest-bg: rgba(192, 132, 252, 0.18);
     --fault: #38bdf8;
     --fault-bg: rgba(56, 189, 248, 0.18);
+    --trans: #818cf8;
+    --trans-bg: rgba(129, 140, 248, 0.16);
     --urg: #fb7185;
     --urg-bg: rgba(251, 113, 133, 0.16);
     --radius: 15px;
@@ -129,6 +137,8 @@ HTML_APP = r"""<!DOCTYPE html>
     --pest-bg: rgba(168, 85, 247, 0.13);
     --fault: #0369a1;
     --fault-bg: rgba(14, 165, 233, 0.13);
+    --trans: #4338ca;
+    --trans-bg: rgba(79, 70, 229, 0.11);
     --urg: #be123c;
     --urg-bg: rgba(225, 29, 72, 0.12);
   }
@@ -148,6 +158,7 @@ HTML_APP = r"""<!DOCTYPE html>
   .nav-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .wrap { max-width: 680px; margin: 0 auto; padding: 9px; display: flex; flex-direction: column; gap: 9px; }
   .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 11px; }
+  .handoff-card { border: 1.5px solid var(--fault); }
   .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .between { justify-content: space-between; }
   .title { font-size: 15px; font-weight: 900; margin: 0; }
@@ -163,7 +174,7 @@ HTML_APP = r"""<!DOCTYPE html>
   button:disabled { opacity: 0.4; cursor: not-allowed; }
   .btn-ok { background: var(--ok); color: #022c22; border-color: var(--ok); font-weight: 900; }
   .btn-wa { background: #25D366; color: #022c22; border-color: #25D366; font-weight: 900; }
-  .btn-fault { background: var(--fault); color: #082f49; border-color: var(--fault); }
+  .btn-fault { background: var(--fault); color: #082f49; border-color: var(--fault); font-weight: 900; }
   .btn-urg { background: var(--urg-bg); color: var(--urg); border-color: var(--urg); }
   .btn-save { background: var(--fault-bg); color: var(--fault); border-color: var(--fault); font-weight: 900; }
   .btn-ghost { background: transparent; border-color: var(--line); color: var(--muted); padding: 5px 9px; font-size: 11px; }
@@ -183,6 +194,7 @@ HTML_APP = r"""<!DOCTYPE html>
   .p-both { color: var(--both); border-color: var(--both); background: var(--both-bg); }
   .p-pest { color: var(--pest); border-color: var(--pest); background: var(--pest-bg); }
   .p-fault { color: var(--fault); border-color: var(--fault); background: var(--fault-bg); }
+  .p-trans { color: var(--trans); border-color: var(--trans); background: var(--trans-bg); }
   .p-urg { color: var(--urg); border-color: var(--urg); background: var(--urg-bg); }
 
   .floor-bar { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); gap: 3px; }
@@ -204,6 +216,19 @@ HTML_APP = r"""<!DOCTYPE html>
   .worker-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .worker-grid button { min-height: 50px; font-size: 13px; border-radius: 12px; }
 
+  .transfer-box {
+    border: 1px dashed var(--line); border-radius: 11px; padding: 5px 8px;
+    background: var(--surface-2);
+  }
+  .transfer-box[open] { border-color: var(--trans); background: var(--trans-bg); padding-bottom: 8px; }
+  .transfer-box summary {
+    font-size: 11.5px; color: var(--muted); font-weight: 800;
+    cursor: pointer; list-style-position: inside; padding: 2px 0;
+  }
+  .transfer-box[open] summary { color: var(--trans); }
+  .transfer-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+  .transfer-grid button { min-height: 40px; font-size: 12px; border-radius: 10px; padding: 5px 6px; }
+
   .clean-chips-box {
     background: var(--clean-bg); border: 1px dashed var(--clean); border-radius: 12px;
     padding: 7px 8px; display: flex; flex-direction: column; gap: 5px;
@@ -224,6 +249,7 @@ HTML_APP = r"""<!DOCTYPE html>
   .on-basket { background: var(--basket-bg); border: 2px solid var(--basket); color: var(--basket); }
   .on-pest { background: var(--pest-bg); border: 2px solid var(--pest); color: var(--pest); }
   .on-fault { background: var(--fault-bg); border: 2px solid var(--fault); color: var(--fault); }
+  .on-trans { background: var(--trans-bg); border: 2px solid var(--trans); color: var(--trans); }
   .pin-on { background: var(--clean-bg); border-color: var(--clean); color: var(--clean); }
 
   .dots { display: flex; gap: 5px; justify-content: center; align-items: center; flex-wrap: wrap; }
@@ -246,6 +272,7 @@ HTML_APP = r"""<!DOCTYPE html>
   .rm.st-both { background: var(--both-bg); border-color: var(--both); border-width: 2px; }
   .rm.st-pest { background: var(--pest-bg); border-color: var(--pest); border-style: dashed; }
   .rm.st-fault { background: var(--fault-bg); border-color: var(--fault); border-style: dashed; }
+  .rm.st-trans { background: var(--trans-bg); border-color: var(--trans); border-style: dashed; }
   .rm.st-sel { box-shadow: 0 0 0 2.5px var(--ink); }
 
   .legend { display: flex; flex-wrap: wrap; gap: 7px; font-size: 10px; color: var(--muted); font-weight: 700; margin-top: 6px; justify-content: center; }
@@ -258,8 +285,8 @@ HTML_APP = r"""<!DOCTYPE html>
   .kpi .val { font-size: 16px; font-weight: 900; line-height: 1.25; }
   .kpi .mini { font-size: 9.5px; color: var(--muted); font-weight: 700; }
 
-  .mode-bar { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
-  .mode-bar button { min-height: 46px; font-size: 11.5px; padding: 6px 4px; }
+  .mode-bar { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; }
+  .mode-bar button { min-height: 44px; font-size: 12px; padding: 6px 6px; }
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
   .nav-bottom { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: 6px; }
@@ -288,6 +315,10 @@ HTML_APP = r"""<!DOCTYPE html>
     background: var(--surface-2); color: var(--ink);
     border: 1.5px solid var(--line); border-radius: 11px; padding: 8px 10px;
   }
+  textarea.code-box {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11.5px; direction: ltr; text-align: left;
+  }
   input[type="checkbox"] { accent-color: var(--ok); width: 16px; height: 16px; vertical-align: middle; }
   pre.wa {
     margin: 0; background: var(--bg); border: 1px solid var(--line);
@@ -302,6 +333,10 @@ HTML_APP = r"""<!DOCTYPE html>
   .seg button.active-c { background: var(--clean-bg); border-color: var(--clean); color: var(--clean); }
   .seg button.active-w { background: var(--pest-bg); border-color: var(--pest); color: var(--pest); }
 
+  .handoff-warn {
+    background: var(--heater-bg); border: 1px dashed var(--heater); color: var(--ink);
+    border-radius: 10px; padding: 6px 9px; font-size: 11px; font-weight: 800; line-height: 1.5;
+  }
   .warn-banner {
     background: var(--urg-bg); border: 1.5px solid var(--urg); color: var(--urg);
     border-radius: 11px; padding: 8px 10px; font-size: 11.5px; font-weight: 800; text-align: center;
@@ -314,6 +349,7 @@ HTML_APP = r"""<!DOCTYPE html>
     background: var(--surface-2); border: 1px solid var(--line);
     border-radius: 12px; padding: 9px 11px; font-size: 12px; font-weight: 700; line-height: 1.7;
   }
+  .sep-line { height: 1px; background: var(--line); margin: 2px 0; }
   .toast-bar {
     position: fixed; top: 104px; left: 50%; transform: translateX(-50%); z-index: 70;
     max-width: 92vw; min-width: 220px; background: var(--surface-2);
@@ -331,6 +367,7 @@ HTML_APP = r"""<!DOCTYPE html>
     border: 1.5px solid var(--line-strong); border-radius: 16px; padding: 15px;
     display: flex; flex-direction: column; gap: 10px;
   }
+  .modal-body { font-size: 12px; color: var(--ink); font-weight: 700; line-height: 1.65; white-space: pre-line; }
   details summary { cursor: pointer; font-size: 13px; font-weight: 900; }
   .hidden { display: none !important; }
   .worker-strip {
@@ -359,10 +396,12 @@ const FLOOR_BY_CODE = {};
 const floorCodes = fl => Array.from({ length: fl.count }, (_, i) => String(fl.start + i));
 FLOORS.forEach(f => floorCodes(f).forEach(c => { VALID_CODES.add(c); FLOOR_BY_CODE[c] = f; }));
 
-const STORE_KEY = "sakan_u3_clean_v24"; // يحافظ على البيانات المحفوظة ويرقّيها تلقائياً
+const STORE_KEY = "sakan_u3_clean_v24";
 const MAX_HISTORY = 120;
 const HEATER_STATES = ["none", "pending", "confiscated", "basket"];
-const PEST_REVIEW_DAYS = 3; // متابعة البق/المبيد كل 3 أيام
+const TRANSFER_STATES = ["none", "internal", "external"];
+const TRANSFER_LABELS = { internal: "تحويل داخلي", external: "تحويل خارجي" };
+const PEST_REVIEW_DAYS = 3;
 const DAY_MS = 86400000;
 const CLEAN_PRESETS = [
   "أكل / بقايا",
@@ -380,24 +419,23 @@ const CLEAN_PRESETS = [
 function blankRoom(code, floor) {
   return {
     code, floor,
-    // قسم المشرف (نظافة وسخانات فقط)
     okClear: false,
     locked: false,
     clean: false,
-    cleanAt: null,        // تاريخ تسجيل/آخر مراجعة للنظافة
-    cleanChecks: 0,       // رقم دورة المتابعة للنظافة (1، 2، 3...)
-    cleanCarried: false,  // مرحّلة من جولة سابقة (انتظار مراجعة)
+    cleanAt: null,
+    cleanChecks: 0,
+    cleanCarried: false,
     heaterStatus: "none", // none | pending | confiscated | basket
     pendingAt: null,
     resolvedAt: null,
-    // قسم العامل فقط (لا يُطبع أبداً في تقرير المشرف)
+    transfer: "none",     // none | internal | external (خانة نادرة مستقلة لا تؤثر على نسب النظافة)
+    transferAt: null,
     pest: false,
-    pestAt: null,         // تاريخ تسجيل/آخر مراجعة للبق/المبيد
-    pestChecks: 0,        // رقم دورة المتابعة للبق/المبيد (1، 2، 3...)
-    pestCarried: false,   // مرحّلة من جولة سابقة (انتظار مراجعة)
+    pestAt: null,
+    pestChecks: 0,
+    pestCarried: false,
     fault: false,
-    // الملاحظات: target = "clean" (ملاحظات النظافة -> المشرف) | "sup" (مشرف) | "worker" (عامل)
-    notes: []
+    notes: [] // { id, text, target: "clean" | "sup" | "worker" }
   };
 }
 
@@ -409,16 +447,16 @@ function defaultState() {
     theme: "dark",
     view: "walk",         // walk | wa
     roundNum: 1,
-    floor: "7",           // يبدأ من الدور الخامس (701–719)
+    floor: "7",
     selRoom: "701",
     showMap: false,
     pinRoom: false,
     justiceShield: true,
     cleanReviewDays: 5,   // 5 أو 6 أيام لمراجعة النظافة
     noteTarget: "clean",  // clean | sup | worker
-    waMode: "sup",        // sup | worker | heaters
+    waMode: "sup",        // sup | worker | heaters | handoff
     lastBackupAt: null,
-    history: [],          // [{ round, at, date, supVisited, locked, safetyPct, cleanOnly, heaterPending, both, confiscated, baskets }]
+    history: [],
     rooms
   };
 }
@@ -435,13 +473,13 @@ function normalizeState(raw) {
   out.view = ["walk", "wa"].includes(raw.view) ? raw.view : "walk";
   out.roundNum = Math.max(1, Number(raw.roundNum) || 1);
   out.floor = FLOORS.some(f => f.code === String(raw.floor)) ? String(raw.floor) : "7";
-  out.selRoom = VALID_CODES.has(String(raw.selRoom)) ? String(raw.selRoom) : "701";
+  out.selRoom = VALID_CODES.has(String(raw.selRoom)) ? String(raw.selRoom) : String((FLOORS.find(f => f.code === out.floor) || FLOORS[0]).start);
   out.showMap = Boolean(raw.showMap);
   out.pinRoom = Boolean(raw.pinRoom);
   out.justiceShield = raw.justiceShield !== false;
   out.cleanReviewDays = Number(raw.cleanReviewDays) === 6 ? 6 : 5;
   out.noteTarget = ["clean", "sup", "worker"].includes(raw.noteTarget) ? raw.noteTarget : "clean";
-  out.waMode = ["sup", "worker", "heaters"].includes(raw.waMode) ? raw.waMode : "sup";
+  out.waMode = ["sup", "worker", "heaters", "handoff"].includes(raw.waMode) ? raw.waMode : "sup";
   out.lastBackupAt = Number(raw.lastBackupAt) || null;
 
   if (Array.isArray(raw.history)) {
@@ -484,6 +522,9 @@ function normalizeState(raw) {
       d.pendingAt = Number(r.pendingAt) || null;
       d.resolvedAt = Number(r.resolvedAt) || null;
 
+      d.transfer = TRANSFER_STATES.includes(r.transfer) ? r.transfer : "none";
+      d.transferAt = d.transfer !== "none" ? (Number(r.transferAt) || null) : null;
+
       d.pest = Boolean(r.pest);
       d.pestAt = d.pest ? (Number(r.pestAt) || now) : null;
       d.pestChecks = d.pest ? Math.max(1, Number(r.pestChecks) || 1) : 0;
@@ -512,6 +553,9 @@ function nextNoteId(stObj) {
 
 let storageError = false;
 let storageKB = 0;
+let cachedHandoff = null;
+let handoffReqId = 0;
+let showHandoffBox = false;
 
 function loadState() {
   try {
@@ -529,7 +573,8 @@ let state = loadState();
 let noteSeq = nextNoteId(state);
 document.documentElement.setAttribute("data-theme", state.theme);
 
-function save() {
+function save(invalidateHandoff = true) {
+  if (invalidateHandoff) cachedHandoff = null;
   try {
     const txt = JSON.stringify(state);
     localStorage.setItem(STORE_KEY, txt);
@@ -561,9 +606,7 @@ function fmtGregDate(ts) {
   }
 }
 
-function fmtShortDate(ts) {
-  return fmtGregDate(ts).slice(0, 5);
-}
+function fmtShortDate(ts) { return fmtGregDate(ts).slice(0, 5); }
 
 function fmtGregTime(ts) {
   try {
@@ -623,6 +666,13 @@ function compressRanges(codes) {
   return out.join("، ");
 }
 
+function textBar(done, total) {
+  if (!total || done <= 0) return "[□□□□□]";
+  if (done >= total) return "[■■■■■]";
+  const filled = Math.min(4, Math.round((done / total) * 5));
+  return "[" + "■".repeat(filled) + "□".repeat(5 - filled) + "]";
+}
+
 function pushUndo(label) {
   undoStack.push({
     label,
@@ -650,11 +700,11 @@ function notify(msg, kind = "ok", withUndo = false) {
   clearTimeout(toastTimer);
   root.innerHTML = `<div class="toast-bar ${kind === "warn" ? "warn" : ""}"><span>${esc(msg)}</span>${withUndo ? `<button id="undo-t" class="btn-ghost" style="color:var(--ok);border-color:var(--ok)">↩️ تراجع</button>` : ""}</div>`;
   if (withUndo) document.getElementById("undo-t").onclick = doUndo;
-  toastTimer = setTimeout(() => { if (root) root.innerHTML = ""; }, 2600);
+  toastTimer = setTimeout(() => { if (root) root.innerHTML = ""; }, 2800);
 }
 
 // =============================================================================
-// 2. دوال الفصل الدقيق وحساب قوائم «انتظار المراجعة» (3 أيام بق / 5-6 أيام نظافة)
+// 2. دوال الفصل الدقيق وحساب قوائم «انتظار المراجعة» (3 أيام مبيد / 5-6 أيام نظافة)
 // =============================================================================
 const isPendingHeater = r => r.heaterStatus === "pending";
 const isCollectedHeater = r => r.heaterStatus === "confiscated" || r.heaterStatus === "basket";
@@ -663,16 +713,16 @@ const isSupVisited = r => Boolean(r.okClear || r.locked || (r.clean && !r.cleanC
 const isAnyVisited = r => Boolean(isSupVisited(r) || (r.pest && !r.pestCarried) || r.fault);
 
 function cleanNotesOf(r) { return r.notes.filter(n => n.target === "clean"); }
-function supNotesOf(r) { return r.notes.filter(n => n.target === "sup"); }
 function workerNotesOf(r) { return r.notes.filter(n => n.target === "worker"); }
 
-function computeStats() {
+function computeStats(stObj = state) {
   const now = Date.now();
-  const cDays = state.cleanReviewDays;
+  const cDays = stObj.cleanReviewDays || 5;
   const s = {
     supVisited: 0, locked: 0, safeCount: 0, safetyDenom: 0,
     cleanOnly: [], heaterPendingOnly: [], both: [],
     confiscated: [], baskets: [],
+    transfersInternal: [], transfersExternal: [], transfersTotal: 0,
     lockedList: [], supUnvisited: [], supNotes: [], cleanNotesByRoom: {},
     pests: [], faults: [], workerNotes: [],
     pestReviews: [], cleanReviews: [],
@@ -684,13 +734,15 @@ function computeStats() {
     s.byFloor[f.code] = {
       floor: f, anyVisited: 0, supVisited: 0, locked: 0,
       cleanOnly: [], heaterPendingOnly: [], both: [],
-      confiscated: [], baskets: [], supIssueTotal: 0
+      confiscated: [], baskets: [], supIssueTotal: 0,
+      unvisited: []
     };
   });
 
   VALID_CODES.forEach(c => {
-    const r = state.rooms[c], bf = s.byFloor[r.floor];
+    const r = stObj.rooms[c], bf = s.byFloor[r.floor];
     if (isAnyVisited(r)) { s.anyVisited++; bf.anyVisited++; }
+    else { bf.unvisited.push(c); }
 
     if (isSupVisited(r)) {
       s.supVisited++; bf.supVisited++;
@@ -705,6 +757,9 @@ function computeStats() {
     if (r.locked) { s.locked++; bf.locked++; s.lockedList.push(c); }
     if (r.heaterStatus === "confiscated") { s.confiscated.push(c); bf.confiscated.push(c); }
     if (r.heaterStatus === "basket") { s.baskets.push(c); bf.baskets.push(c); }
+
+    if (r.transfer === "internal") s.transfersInternal.push(c);
+    else if (r.transfer === "external") s.transfersExternal.push(c);
 
     const hPend = isPendingHeater(r);
     if (r.clean && hPend) { s.both.push(c); bf.both.push(c); bf.supIssueTotal++; }
@@ -756,6 +811,7 @@ function computeStats() {
   s.pestReviews.sort(revSort);
   s.cleanReviews.sort(revSort);
   s.dueTotal = s.duePestCount + s.dueCleanCount;
+  s.transfersTotal = s.transfersInternal.length + s.transfersExternal.length;
 
   s.supCoveragePct = Math.round((s.supVisited / TOTAL_ROOMS) * 1000) / 10;
   s.safetyPct = s.safetyDenom > 0 ? Math.round((s.safeCount / s.safetyDenom) * 1000) / 10 : null;
@@ -771,7 +827,7 @@ function computeStats() {
 }
 
 // =============================================================================
-// 3. تنفيذ الإجراءات وإدارة المراجعات والتنقل السلس
+// 3. تنفيذ الإجراءات وإدارة المراجعات والتحويل والتنقل السلس
 // =============================================================================
 function applyAction(code, act, opts = {}) {
   const r = state.rooms[code];
@@ -856,6 +912,20 @@ function applyAction(code, act, opts = {}) {
   save();
   if (!opts.silent) render();
   return true;
+}
+
+function setTransfer(code, type) {
+  const r = state.rooms[code];
+  if (!r || !TRANSFER_STATES.includes(type)) return;
+  const nextVal = (type === "none" || r.transfer === type) ? "none" : type;
+  pushUndo(`تحويل ${code}`);
+  buzz(10);
+  r.transfer = nextVal;
+  r.transferAt = nextVal !== "none" ? Date.now() : null;
+  save();
+  if (nextVal === "none") notify(`أُلغي طلب التحويل لغرفة ${code}`, "ok", true);
+  else notify(`⇄ غرفة ${code}: تم إرسال طلب ${TRANSFER_LABELS[nextVal]}`, "ok", true);
+  render();
 }
 
 function toggleCleanChip(code, idx) {
@@ -978,7 +1048,6 @@ function walkStamp(act) {
   if (!r) return;
   const stayHere = state.pinRoom && !["ok", "locked"].includes(act);
 
-  // إذا كانت الغرفة مرحّلة من جولة سابقة وضغط المستخدم نفس الزر، نؤكدها لهذه الجولة بدل إلغائها
   if (act === "clean" && r.clean && r.cleanCarried) {
     r.cleanCarried = false; save(); buzz(8);
     if (stayHere) { notify(`تم تأكيد نظافة ${code} (مثبّتة)`, "ok", true); render(); }
@@ -1038,7 +1107,7 @@ function walkNextFloor() {
 }
 
 // =============================================================================
-// 4. التقارير المعزولة تماماً (المشرف = نظافة+ملاحظاتها+سخانات | العامل = أردو)
+// 4. التقارير المعزولة تماماً + بطاقة تسليم الشفت بين المشرفين
 // =============================================================================
 function deltaTxt(cur, prev, unit = "") {
   const d = Math.round((cur - prev) * 10) / 10;
@@ -1061,88 +1130,148 @@ function buildReport(mode) {
   const now = Date.now();
   const stamp = `${fmtGregDate(now)} — ${fmtGregTime(now)}`;
 
-  // 1. تقرير العامل فقط (مبيد + صيانة عامة بالأوردو — بدون نظافة أو سخانات أو أسماء أو كلمة بق)
+  // 1. بطاقة تسليم الشفت (خاصة بين المشرفين فقط — لا تُرسل لقروب المدير)
+  if (mode === "handoff") {
+    const remTotal = TOTAL_ROOMS - s.anyVisited;
+    const allPend = s.heaterPendingOnly.concat(s.both).sort((a, b) => Number(a) - Number(b));
+    const lines = [
+      `*تسليم شفت — سكن جامعة 3 (جولة ${state.roundNum})*`,
+      `${stamp}`,
+      `(خاص بين المشرفين — لا يُرسل لقروب المدير)`,
+      "────────────────────"
+    ];
+
+    const remFloors = FLOORS.filter(f => s.byFloor[f.code].unvisited.length > 0)
+      .map(f => `${f.short} (${s.byFloor[f.code].unvisited.length})`);
+    if (remTotal > 0) {
+      lines.push(`*1) المتبقي للفحص (${remTotal} غرفة):*`);
+      lines.push(`▸ ${remFloors.join(" • ")}`);
+    } else {
+      lines.push(`*1) الفحص:* مكتمل (${TOTAL_ROOMS}/${TOTAL_ROOMS}) ✓`);
+    }
+
+    lines.push("", `*2) السخانات:*`);
+    if (allPend.length) lines.push(`▸ بانتظار التسليم (${allPend.length}): ${compressRanges(allPend)}`);
+    if (s.confiscated.length) lines.push(`▸ تم المصادرة (${s.confiscated.length}): ${compressRanges(s.confiscated)}`);
+    if (s.baskets.length) lines.push(`▸ بالسبت (${s.baskets.length}): ${compressRanges(s.baskets)}`);
+    if (!allPend.length && !s.confiscated.length && !s.baskets.length) lines.push("▸ لا توجد سخانات مسجّلة.");
+
+    if (s.cleanReviews.length) {
+      lines.push("", `*3) مراجعات النظافة — كل ${state.cleanReviewDays} أيام (${s.cleanReviews.length}):*`);
+      s.cleanReviews.forEach(item => {
+        const stTxt = item.due ? "مستحقة الآن" : `موعد ${item.dueStr}`;
+        const nTxt = item.notes.length ? ` — ${item.notes.map(n => n.text).join("، ")}` : "";
+        lines.push(`▸ ${item.code} (${stTxt})${nTxt}`);
+      });
+    }
+
+    if (s.lockedList.length || s.supNotes.length || s.transfersTotal > 0) {
+      lines.push("", "*4) مقفلة وملاحظات وتحويلات:*");
+      if (s.lockedList.length) lines.push(`▸ مقفلة (${s.locked}): ${compressRanges(s.lockedList)}`);
+      if (s.transfersInternal.length) lines.push(`▸ تم إرسال طلب تحويل داخلي (${s.transfersInternal.length}): ${compressRanges(s.transfersInternal)}`);
+      if (s.transfersExternal.length) lines.push(`▸ تم إرسال طلب تحويل خارجي (${s.transfersExternal.length}): ${compressRanges(s.transfersExternal)}`);
+      s.supNotes.forEach(n => lines.push(`▸ ${n.code}: ${n.text}`));
+    }
+
+    if (s.pestReviews.length || s.faults.length || s.workerNotes.length) {
+      lines.push("", "*5) متابعة العامل (سري بين المشرفين فقط):*");
+      if (s.pestReviews.length) {
+        const pList = s.pestReviews.map(x => `${x.code} (${x.due ? "الآن" : x.dueStr})`).join("، ");
+        lines.push(`▸ مبيد كل 3 أيام (${s.pestReviews.length}): ${pList}`);
+      }
+      if (s.faults.length) lines.push(`▸ صيانة عامة (${s.faults.length}): ${compressRanges(s.faults)}`);
+      s.workerNotes.forEach(n => lines.push(`▸ ملاحظة عامل (${n.code}): ${n.text}`));
+    }
+
+    lines.push("────────────────────", "لإكمال الجولة بنفس التواريخ على جوالك: انسخ كود التسليم (SJ3...END) المرفق والصقه داخل التطبيق في قسم «استلام كود التسليم».");
+    return lines.join("\n");
+  }
+
+  // 2. تقرير العامل فقط (مبيد + صيانة عامة بالأوردو — بدون نظافة أو سخانات أو تحويلات أو أسماء أو كلمة بق)
   if (mode === "worker") {
     const lines = [
-      "السلام عليكم 🌹",
-      "🏢 *سكن جامعة 3* | *یونیورسٹی ہاسٹل 3*",
-      `📅 ${stamp}`,
-      `📊 مبيد / سپرے: *${s.pests.length}* | صيانة عامة / خرابی: *${s.faults.length}*`,
+      "السلام عليكم",
+      "*سكن جامعة 3 | یونیورسٹی ہاسٹل 3*",
+      stamp,
+      `مبيد / سپرے: *${s.pests.length}* | صيانة عامة / خرابی: *${s.faults.length}*`,
       "────────────────────"
     ];
     if (s.pests.length) {
-      lines.push("🪲 *مبيد (کیڑے مار دوا / سپرے — متابعة كل 3 أيام):*");
+      lines.push("*مبيد (کیڑے مار دوا / سپرے — متابعة كل 3 أيام):*");
       s.pests.forEach(c => {
         const r = state.rooms[c];
         const due = dueDateShort(r.pestAt, PEST_REVIEW_DAYS);
         const rep = (r.pestChecks || 1) > 1 ? ` [×${r.pestChecks}]` : "";
-        lines.push(`• کمرہ *${c}* (${FLOOR_BY_CODE[c].urdu})${rep} : کیڑے مار دوا / سپرے | مراجعة ${due} — ✅ | ❌`);
+        lines.push(`▸ کمرہ *${c}* (${FLOOR_BY_CODE[c].urdu})${rep} : کیڑے مار دوا / سپرے | مراجعة ${due} — [✓ / ✕]`);
       });
     }
     if (s.faults.length) {
       if (s.pests.length) lines.push("");
-      lines.push("🔧 *صيانة عامة (خرابی — چیک کرنا ہے):*");
+      lines.push("*صيانة عامة (خرابی — چیک کرنا ہے):*");
       s.faults.forEach(c => {
-        lines.push(`• کمرہ *${c}* (${FLOOR_BY_CODE[c].urdu}) : خرابی چیک کر کے بتائیں — ✅ | ❌`);
+        lines.push(`▸ کمرہ *${c}* (${FLOOR_BY_CODE[c].urdu}) : خرابی چیک کر کے بتائیں — [✓ / ✕]`);
       });
     }
     if (s.workerNotes.length) {
-      lines.push("", "📝 *ملاحظات للعامل / نوٹ:*");
-      s.workerNotes.forEach(n => lines.push(`• کمرہ ${n.code}: ${n.text}`));
+      lines.push("", "*ملاحظات للعامل / نوٹ:*");
+      s.workerNotes.forEach(n => lines.push(`▸ کمرہ ${n.code}: ${n.text}`));
     }
     if (!s.pests.length && !s.faults.length && !s.workerNotes.length) {
-      lines.push("✅ لا توجد مبيدات أو صيانة عامة حالياً.");
-      lines.push("✅ ابھی کوئی سپرے یا خرابی درج نہیں ہے۔");
+      lines.push("لا توجد طلبات مبيد أو صيانة عامة حالياً.");
+      lines.push("ابھی کوئی سپرے یا خرابی درج نہیں ہے۔");
     } else {
       lines.push(
         "",
-        "براہ کرم کمرہ چیک کر کے بتائیں کام کی ضرورت ہے یا مکمل ہو گیا: کمرہ نمبر + ✅ / ❌",
-        "فضلاً افحص الغرفة وحدد المطلوب عند الزيارة، ورد برقم الغرفة + ✅ / ❌"
+        "براہ کرم کمرہ چیک کر کے بتائیں کام کی ضرورت ہے یا مکمل ہو گیا: کمرہ نمبر + ✓ / ✕",
+        "فضلاً افحص الغرفة وحدد المطلوب عند الزيارة، ورد برقم الغرفة + ✓ / ✕"
       );
     }
     return lines.join("\n");
   }
 
-  // 2. تقرير السخانات فقط (بانتظار التسليم | تم المصادرة | بالسبت)
+  // 3. تقرير السخانات فقط (بانتظار التسليم | تم المصادرة | بالسبت)
   if (mode === "heaters") {
     const allPend = s.heaterPendingOnly.concat(s.both);
     const lines = [
-      `🔥 *السخانات والمتابعة — سكن جامعة 3 (جولة ${state.roundNum})*`,
-      `📅 ${stamp}`,
-      `• ⏳ بانتظار التسليم: *${allPend.length}*`,
-      `• ✅ تم المصادرة: *${s.confiscated.length}* | 📥 بالسبت: *${s.baskets.length}*${s.collectionPct !== null ? ` (تحصيل ${s.collectionPct}%)` : ""}`,
+      `*السخانات والمتابعة — سكن جامعة 3 (جولة ${state.roundNum})*`,
+      stamp,
+      `• بانتظار التسليم: *${allPend.length}*`,
+      `• تم المصادرة: *${s.confiscated.length}* | بالسبت: *${s.baskets.length}*${s.collectionPct !== null ? ` (تحصيل ${s.collectionPct}%)` : ""}`,
       `• مقفلة: ${s.locked} | لم تُفحص: ${s.supUnvisited.length}`,
       "────────────────────"
     ];
     FLOORS.forEach(f => {
       const bf = s.byFloor[f.code];
       const fPend = bf.heaterPendingOnly.concat(bf.both);
-      if (fPend.length) lines.push(`• ${f.name} — ⏳ بانتظار التسليم (${fPend.length}): ${compressRanges(fPend)}`);
-      if (bf.confiscated.length) lines.push(`• ${f.name} — ✅ تم المصادرة (${bf.confiscated.length}): ${compressRanges(bf.confiscated)}`);
-      if (bf.baskets.length) lines.push(`• ${f.name} — 📥 بالسبت (${bf.baskets.length}): ${compressRanges(bf.baskets)}`);
+      if (fPend.length) lines.push(`▸ ${f.short} — بانتظار التسليم (${fPend.length}): ${compressRanges(fPend)}`);
+      if (bf.confiscated.length) lines.push(`▸ ${f.short} — تم المصادرة (${bf.confiscated.length}): ${compressRanges(bf.confiscated)}`);
+      if (bf.baskets.length) lines.push(`▸ ${f.short} — بالسبت (${bf.baskets.length}): ${compressRanges(bf.baskets)}`);
     });
-    if (s.lockedList.length) lines.push(`🔒 مقفلة (${s.locked}): ${compressRanges(s.lockedList)}`);
+    if (s.lockedList.length) lines.push(`• مقفلة (${s.locked}): ${compressRanges(s.lockedList)}`);
     if (!allPend.length && !s.confiscated.length && !s.baskets.length && !s.lockedList.length) {
-      lines.push("✅ لا توجد سخانات أو غرف مقفلة حالياً.");
+      lines.push("لا توجد سخانات أو غرف مقفلة حالياً.");
     }
     return lines.join("\n");
   }
 
-  // 3. التقرير العام للمشرف (نظافة + ملاحظات النظافة + سخانات فقط — صفر بق وصفر مبيد وصفر صيانة!)
+  // 4. التقرير العام للمشرف/المدير (نظافة + سخانات + تحويلات عند وجودها فقط — صفر مبيد وصفر صيانة!)
   const lines = [
-    "السلام عليكم 🌹",
-    `📊 *تقرير النظافة والسخانات — سكن جامعة 3 (جولة ${state.roundNum})*`,
-    `📅 ${stamp}`,
+    "السلام عليكم",
+    `*تقرير النظافة والسخانات — سكن جامعة 3 (جولة ${state.roundNum})*`,
+    stamp,
     "────────────────────",
-    `• المفحوص: *${s.supVisited}/${TOTAL_ROOMS}* (${s.supCoveragePct}%) | لم تُفحص: ${s.supUnvisited.length}`,
-    `• مقفلة: ${s.locked} | نسبة الالتزام والسلامة: *${s.safetyPct === null ? "—" : s.safetyPct + "%"}* (${s.safeCount}/${s.safetyDenom})`,
+    `• التغطية: *${s.supVisited}/${TOTAL_ROOMS}* (${s.supCoveragePct}%) | لم تُفحص: ${s.supUnvisited.length}`,
+    `• مقفلة: ${s.locked} | الالتزام والسلامة: *${s.safetyPct === null ? "—" : s.safetyPct + "%"}* (${s.safeCount}/${s.safetyDenom})`,
     `• الملاحظات المفتوحة للمتابعة: *${s.supIssuesTotal}*`,
-    `  - 🗑️ نظافة فقط (مراجعة كل ${state.cleanReviewDays} أيام): *${s.cleanOnly.length}*`,
-    `  - ⏳ سخان بانتظار التسليم: *${s.heaterPendingOnly.length}*`,
-    `  - ⚠️ بانتظار التسليم + نظافة: *${s.both.length}*`,
+    `  - نظافة فقط (كل ${state.cleanReviewDays} أيام): *${s.cleanOnly.length}*`,
+    `  - سخان بانتظار التسليم: *${s.heaterPendingOnly.length}*`,
+    `  - بانتظار التسليم + نظافة: *${s.both.length}*`,
     `• السخانات المنتهية (مصادرة + سبت): *${s.collectedHeaters}*${s.collectionPct !== null ? ` (تحصيل ${s.collectionPct}% من ${s.totalHeatersSeen})` : ""}`,
-    `  - ✅ تم المصادرة: *${s.confiscated.length}* | 📥 بالسبت: *${s.baskets.length}*`
+    `  - تم المصادرة: *${s.confiscated.length}* | بالسبت: *${s.baskets.length}*`
   ];
+  if (s.transfersTotal > 0) {
+    lines.push(`• طلبات تحويل مرسلة: *${s.transfersTotal}* (داخلي: ${s.transfersInternal.length} | خارجي: ${s.transfersExternal.length})`);
+  }
 
   if (state.history.length > 0) {
     const prev = state.history[0];
@@ -1154,65 +1283,39 @@ function buildReport(mode) {
     parts.push(`النظافة ${deltaTxt(s.allCleanRooms, pClean)}`);
     parts.push(`انتظار ${deltaTxt(s.allPendingHeaters, pPend)}`);
     parts.push(`المصادرة والسبت ${deltaTxt(s.collectedHeaters, pColl)}`);
-    lines.push(`• 📈 التطور عن جولة ${prev.round}: ${parts.join(" | ")}`);
+    lines.push(`• التطور عن جولة ${prev.round}: ${parts.join(" | ")}`);
   }
 
   lines.push("────────────────────");
-  if (s.cleanOnly.length) {
-    lines.push(`🗑️ *نظافة فقط — مراجعة كل ${state.cleanReviewDays} أيام (${s.cleanOnly.length}):*`);
-    FLOORS.forEach(f => {
-      const a = s.byFloor[f.code].cleanOnly;
-      if (a.length) lines.push(`  • ${f.short}: ${a.map(c => cleanRoomTag(c, s)).join(" | ")}`);
-    });
-  }
-  if (s.heaterPendingOnly.length) {
-    lines.push(`⏳ *سخان بانتظار التسليم (${s.heaterPendingOnly.length}):*`);
-    FLOORS.forEach(f => {
-      const a = s.byFloor[f.code].heaterPendingOnly;
-      if (a.length) lines.push(`  • ${f.short}: ${compressRanges(a)}`);
-    });
-  }
-  if (s.both.length) {
-    lines.push(`⚠️ *بانتظار التسليم + نظافة (${s.both.length}):*`);
-    FLOORS.forEach(f => {
-      const a = s.byFloor[f.code].both;
-      if (a.length) lines.push(`  • ${f.short}: ${a.map(c => cleanRoomTag(c, s)).join(" | ")}`);
-    });
-  }
-
-  // أي ملاحظات نظافة مضافة على غرف غير موسومة بـ «نظافة»
-  const orphanCleanCodes = Object.keys(s.cleanNotesByRoom).filter(c => !state.rooms[c].clean);
-  if (orphanCleanCodes.length) {
-    lines.push(`📝 *ملاحظات نظافة إضافية (${orphanCleanCodes.length}):*`);
-    orphanCleanCodes.forEach(c => lines.push(`  • ${c}: ${s.cleanNotesByRoom[c].join("، ")}`));
-  }
-
-  if (s.confiscated.length) {
-    lines.push(`✅ *سخانات تم المصادرة (${s.confiscated.length}):*`);
-    FLOORS.forEach(f => {
-      const a = s.byFloor[f.code].confiscated;
-      if (a.length) lines.push(`  • ${f.short}: ${compressRanges(a)}`);
-    });
-  }
-  if (s.baskets.length) {
-    lines.push(`📥 *سخانات بالسبت (${s.baskets.length}):* ${compressRanges(s.baskets)}`);
-  }
-  if (s.supNotes.length) {
-    lines.push(`📝 *ملاحظات عامة (${s.supNotes.length}):*`);
-    s.supNotes.forEach(n => lines.push(`  • ${n.code}: ${n.text}`));
-  }
-  if (s.lockedList.length) {
-    lines.push(`🔒 *مقفلة (${s.locked}):* ${compressRanges(s.lockedList)}`);
-  }
-  if (!s.supIssuesTotal && !s.collectedHeaters && !s.supNotes.length && !orphanCleanCodes.length) {
-    lines.push("✅ لا توجد مخالفات نظافة أو سخانات في هذه الجولة.");
-  }
-
-  lines.push("────────────────────", "*الأدوار (مُزار | مقفل | نظافة | انتظار | مشترك | مصادرة | سبت):*");
   FLOORS.forEach(f => {
     const b = s.byFloor[f.code];
-    lines.push(`• ${f.short}: ${b.supVisited}/${f.count} | ${b.locked} | ${b.cleanOnly.length} | ${b.heaterPendingOnly.length} | ${b.both.length} | ${b.confiscated.length} | ${b.baskets.length}`);
+    const left = f.count - b.supVisited;
+    const statusTxt = b.supVisited === 0 ? "لم يُفحص بعد" : left === 0 ? "مكتمل" : `باقي ${left}`;
+    lines.push(`*${f.short}* ${textBar(b.supVisited, f.count)} ${b.supVisited}/${f.count} — ${statusTxt}`);
+    if (b.cleanOnly.length) lines.push(`  ▸ نظافة (${b.cleanOnly.length}): ${b.cleanOnly.map(c => cleanRoomTag(c, s)).join(" | ")}`);
+    if (b.heaterPendingOnly.length) lines.push(`  ▸ سخان انتظار (${b.heaterPendingOnly.length}): ${compressRanges(b.heaterPendingOnly)}`);
+    if (b.both.length) lines.push(`  ▸ انتظار + نظافة (${b.both.length}): ${b.both.map(c => cleanRoomTag(c, s)).join(" | ")}`);
+    if (b.confiscated.length) lines.push(`  ▸ تم المصادرة (${b.confiscated.length}): ${compressRanges(b.confiscated)}`);
+    if (b.baskets.length) lines.push(`  ▸ بالسبت (${b.baskets.length}): ${compressRanges(b.baskets)}`);
   });
+
+  const orphanCleanCodes = Object.keys(s.cleanNotesByRoom).filter(c => !state.rooms[c].clean);
+  if (orphanCleanCodes.length) {
+    lines.push("", `*ملاحظات نظافة إضافية (${orphanCleanCodes.length}):*`);
+    orphanCleanCodes.forEach(c => lines.push(`  ▸ ${c}: ${s.cleanNotesByRoom[c].join("، ")}`));
+  }
+  if (s.transfersTotal > 0) {
+    lines.push("", `*تم إرسال طلب تحويل (${s.transfersTotal}):*`);
+    if (s.transfersInternal.length) lines.push(`  ▸ داخلي (${s.transfersInternal.length}): ${compressRanges(s.transfersInternal)}`);
+    if (s.transfersExternal.length) lines.push(`  ▸ خارجي (${s.transfersExternal.length}): ${compressRanges(s.transfersExternal)}`);
+  }
+  if (s.supNotes.length) {
+    lines.push("", `*ملاحظات عامة (${s.supNotes.length}):*`);
+    s.supNotes.forEach(n => lines.push(`  ▸ ${n.code}: ${n.text}`));
+  }
+  if (s.lockedList.length) {
+    lines.push("", `*مقفلة (${s.locked}):* ${compressRanges(s.lockedList)}`);
+  }
   return lines.join("\n");
 }
 
@@ -1220,8 +1323,9 @@ function fallbackCopy(txt) {
   try {
     const ta = document.createElement("textarea");
     ta.value = txt; ta.setAttribute("readonly", "");
-    ta.style.position = "fixed"; ta.style.opacity = "0";
-    document.body.appendChild(ta); ta.select();
+    ta.style.position = "fixed"; ta.style.top = "0"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.focus(); ta.select();
+    ta.setSelectionRange(0, txt.length);
     const ok = document.execCommand("copy");
     ta.remove();
     return ok;
@@ -1236,7 +1340,263 @@ function copyText(txt, okMsg) {
 }
 
 // =============================================================================
-// 5. التطور بين الجولات + الترحيل الاختياري لـ «انتظار المراجعة» + النسخ الاحتياطي
+// 5. محرك كود التسليم المضغوط للواتساب (SJ3...END — بدون سحابة وبحماية checksum)
+// =============================================================================
+function fnvHash(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36);
+}
+
+function b64Encode(bytes) {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 8192) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+  }
+  return btoa(bin);
+}
+
+function b64Decode(str) {
+  const bin = atob(str);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function pipeBytes(bytes, stream) {
+  const res = new Response(new Blob([bytes]).stream().pipeThrough(stream));
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+function compactStateForCode(stObj) {
+  const rooms = {};
+  VALID_CODES.forEach(c => {
+    const r = stObj.rooms[c];
+    if (!r) return;
+    const hasTransfer = r.transfer && r.transfer !== "none";
+    const hasData = r.okClear || r.locked || r.clean || r.heaterStatus !== "none" || hasTransfer || r.pest || r.fault || (r.notes && r.notes.length);
+    if (!hasData) return;
+    const o = {};
+    if (r.okClear) o.okClear = true;
+    if (r.locked) o.locked = true;
+    if (r.clean) {
+      o.clean = true;
+      if (r.cleanAt) o.cleanAt = r.cleanAt;
+      if ((r.cleanChecks || 1) > 1) o.cleanChecks = r.cleanChecks;
+      if (r.cleanCarried) o.cleanCarried = true;
+    }
+    if (r.heaterStatus !== "none") {
+      o.heaterStatus = r.heaterStatus;
+      if (r.pendingAt) o.pendingAt = r.pendingAt;
+      if (r.resolvedAt) o.resolvedAt = r.resolvedAt;
+    }
+    if (hasTransfer) {
+      o.transfer = r.transfer;
+      if (r.transferAt) o.transferAt = r.transferAt;
+    }
+    if (r.pest) {
+      o.pest = true;
+      if (r.pestAt) o.pestAt = r.pestAt;
+      if ((r.pestChecks || 1) > 1) o.pestChecks = r.pestChecks;
+      if (r.pestCarried) o.pestCarried = true;
+    }
+    if (r.fault) o.fault = true;
+    if (r.notes && r.notes.length) {
+      o.notes = r.notes.map(n => ({ id: n.id, text: n.text, target: n.target }));
+    }
+    rooms[c] = o;
+  });
+  return {
+    ver: 24,
+    roundNum: stObj.roundNum,
+    floor: stObj.floor,
+    selRoom: stObj.selRoom,
+    cleanReviewDays: stObj.cleanReviewDays,
+    justiceShield: stObj.justiceShield,
+    exportedAt: Date.now(),
+    history: stObj.history,
+    rooms
+  };
+}
+
+async function packData(obj) {
+  let bytes = new TextEncoder().encode(JSON.stringify(obj));
+  let mode = "J";
+  if (typeof CompressionStream !== "undefined") {
+    try {
+      bytes = await pipeBytes(bytes, new CompressionStream("deflate-raw"));
+      mode = "Z";
+    } catch (e) {
+      mode = "J";
+    }
+  }
+  const d = b64Encode(bytes);
+  return `SJ3${mode}.${fnvHash(d)}.${d}.END`;
+}
+
+async function unpackData(rawTxt) {
+  const cleaned = String(rawTxt || "").replace(/[\s\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, "");
+  const m = /SJ3([ZJ])\.([0-9a-z]+)\.([A-Za-z0-9+/=]+)\.END/.exec(cleaned);
+  if (!m) {
+    throw new Error(/SJ3[ZJ]\./.test(cleaned) ? "الكود ناقص: انسخ الرسالة كاملة حتى كلمة END" : "لا يوجد كود تسليم صالح (SJ3...END) في هذا النص");
+  }
+  if (fnvHash(m[3]) !== m[2]) {
+    throw new Error("الكود تغيّر أو قُطع أثناء النسخ — أعد نسخه من الرسالة الأصلية");
+  }
+  let bytes = b64Decode(m[3]);
+  if (m[1] === "Z") {
+    if (typeof DecompressionStream === "undefined") {
+      throw new Error("المتصفح لا يدعم فك الضغط — حدّث iOS إلى 16.4 أو أحدث أو استخدم ملف JSON");
+    }
+    bytes = await pipeBytes(bytes, new DecompressionStream("deflate-raw"));
+  }
+  return safeParse(new TextDecoder().decode(bytes));
+}
+
+async function buildHandoffMessage() {
+  const s = computeStats(state);
+  const now = Date.now();
+  const compact = compactStateForCode(state);
+  const code = await packData(compact);
+  const header = `كود تسليم سكن جامعة 3 (ج${state.roundNum}) | ${fmtGregDate(now)} ${fmtGregTime(now)} | ${s.supVisited}/${TOTAL_ROOMS}`;
+  return { code, msg: `${header}\n${code}`, chars: code.length };
+}
+
+async function refreshHandoffPreview() {
+  const reqId = ++handoffReqId;
+  try {
+    const payload = await buildHandoffMessage();
+    if (reqId !== handoffReqId || state.view !== "wa") return;
+    cachedHandoff = payload;
+
+    const metaEl = document.getElementById("handoff-meta");
+    if (metaEl) {
+      const bkStr = state.lastBackupAt ? `آخر نسخ: ${fmtShortDate(state.lastBackupAt)} ${fmtGregTime(state.lastBackupAt)} • ` : "";
+      const warnLen = payload.msg.length > 6000 ? " (رسالة طويلة — يفضّل النسخ)" : "";
+      metaEl.textContent = `${bkStr}حجم الكود: ${payload.chars} حرف${warnLen}`;
+    }
+    const outEl = document.getElementById("handoff-out");
+    if (outEl) outEl.value = payload.msg;
+
+    const linkEl = document.getElementById("wa-handoff-link");
+    if (linkEl) {
+      linkEl.setAttribute("href", `https://wa.me/?text=${encodeURIComponent(payload.msg)}`);
+      linkEl.classList.remove("hidden");
+    }
+  } catch (e) {
+    const metaEl = document.getElementById("handoff-meta");
+    if (metaEl) metaEl.textContent = "تعذّر تجهيز الكود — استخدم تصدير ملف JSON.";
+  }
+}
+
+async function copyHandoffCode() {
+  let payload = cachedHandoff;
+  if (!payload) {
+    try {
+      payload = await buildHandoffMessage();
+      cachedHandoff = payload;
+    } catch (e) {
+      notify("تعذّر توليد كود التسليم", "warn");
+      return;
+    }
+  }
+  const outEl = document.getElementById("handoff-out");
+  const done = ok => {
+    if (ok) {
+      state.lastBackupAt = Date.now();
+      save(false);
+      const metaEl = document.getElementById("handoff-meta");
+      if (metaEl) {
+        metaEl.textContent = `آخر نسخ: ${fmtShortDate(state.lastBackupAt)} ${fmtGregTime(state.lastBackupAt)} • حجم الكود: ${payload.chars} حرف`;
+      }
+      notify(`📋 نُسخ كود التسليم (${payload.chars} حرف) — الصقه في الخاص للمشرف التالي`);
+    } else {
+      showHandoffBox = true;
+      if (outEl) {
+        outEl.classList.remove("hidden");
+        outEl.value = payload.msg;
+        outEl.focus();
+        outEl.select();
+      }
+      notify("اضغط مطوّلاً على المربع وانسخ الكود يدوياً", "warn");
+    }
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(payload.msg).then(() => done(true)).catch(() => done(fallbackCopy(payload.msg)));
+  } else {
+    done(fallbackCopy(payload.msg));
+  }
+}
+
+function toggleHandoffPreview() {
+  showHandoffBox = !showHandoffBox;
+  const outEl = document.getElementById("handoff-out");
+  if (outEl) {
+    outEl.classList.toggle("hidden", !showHandoffBox);
+    if (showHandoffBox && cachedHandoff) {
+      outEl.value = cachedHandoff.msg;
+      outEl.focus();
+      outEl.select();
+    }
+  }
+}
+
+async function restoreHandoffFromInput() {
+  const el = document.getElementById("handoff-in");
+  const raw = el ? el.value.trim() : "";
+  if (!raw) {
+    notify("الصق رسالة كود التسليم أولاً", "warn");
+    return;
+  }
+  try {
+    const parsed = raw.startsWith("{") ? safeParse(raw) : await unpackData(raw);
+    if (!parsed || typeof parsed !== "object" || !parsed.rooms || typeof parsed.rooms !== "object") {
+      throw new Error("محتوى الكود لا يحتوي على بيانات الغرف");
+    }
+    const incoming = normalizeState(parsed);
+    incoming.theme = state.theme;
+    incoming.showMap = state.showMap;
+    incoming.pinRoom = state.pinRoom;
+    incoming.noteTarget = state.noteTarget;
+    incoming.waMode = state.waMode;
+
+    const curS = computeStats(state);
+    const incS = computeStats(incoming);
+    const expStamp = parsed.exportedAt ? `${fmtGregDate(parsed.exportedAt)} — ${fmtGregTime(parsed.exportedAt)}` : "غير محدد";
+    const trTxt = incS.transfersTotal > 0 ? ` | تحويلات: ${incS.transfersTotal}` : "";
+
+    activeModal = {
+      title: "تأكيد استلام كود التسليم؟",
+      body:
+        `تاريخ الكود: ${expStamp}\n` +
+        `• على جهازك الآن: ج${state.roundNum} (${curS.supVisited}/${TOTAL_ROOMS} مُزار | ${state.history.length} جولة محفوظة)\n` +
+        `• في الكود المستلم: ج${incoming.roundNum} (${incS.supVisited}/${TOTAL_ROOMS} مُزار | انتظار تسليم: ${incS.allPendingHeaters} | نظافة: ${incS.cleanReviews.length} | مبيد: ${incS.pestReviews.length}${trTxt} | ${incoming.history.length} جولة محفوظة)\n\n` +
+        `سيستبدل هذا الاستلام البيانات الموجودة على جهازك الحالي.`,
+      okLabel: "⬆️ تأكيد الاستلام",
+      okClass: "btn-ok",
+      cb: () => {
+        state = incoming;
+        noteSeq = nextNoteId(state);
+        walkSkipped.clear();
+        walkReview = false;
+        undoStack = [];
+        save();
+        if (storageError) notify("حُمِّل الكود في الشاشة لكن تعذّر حفظه في ذاكرة المتصفح", "warn");
+        else notify(`✅ تم استلام الجولة ${state.roundNum} بكل تواريخها`);
+        render();
+      }
+    };
+    renderModal();
+  } catch (e) {
+    notify(e && e.message ? e.message : "تعذّرت قراءة الكود", "warn");
+  }
+}
+
+// =============================================================================
+// 6. التطور بين الجولات + النسخ الاحتياطي JSON
 // =============================================================================
 function sparkSvg(points) {
   if (points.length < 2) return "";
@@ -1248,10 +1608,11 @@ function sparkSvg(points) {
 
 function openSaveNewRoundModal() {
   const s = computeStats();
+  const trNote = s.transfersTotal > 0 ? `، وطلبات التحويل ${s.transfersTotal}` : "";
   activeModal = {
     title: `حفظ الجولة ${state.roundNum} وبدء جولة ${state.roundNum + 1}؟`,
     body: `تأكد من إرسال تقارير واتساب أولاً. سيُحفظ ملخص النظافة والسخانات (${s.supVisited}/${TOTAL_ROOMS} • نظافة: ${s.allCleanRooms} • انتظار: ${s.allPendingHeaters} • مصادرة: ${s.confiscated.length} • سبت: ${s.baskets.length}) في سجل التطور.`,
-    extraHtml: `<label class="sub" style="display:flex;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="carry-reviews" checked /> ترحيل متابعات «انتظار المراجعة» (البق/المبيد ${s.pestReviews.length} كل 3 أيام، النظافة ${s.cleanReviews.length} كل ${state.cleanReviewDays} أيام)</label>`,
+    extraHtml: `<label class="sub" style="display:flex;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="carry-reviews" checked /> ترحيل متابعات «انتظار المراجعة» (المبيد ${s.pestReviews.length} كل 3 أيام، النظافة ${s.cleanReviews.length} كل ${state.cleanReviewDays} أيام${trNote})</label>`,
     okLabel: "💾 حفظ وبدء الجديدة",
     okClass: "btn-ok",
     cb: (carryFlag) => {
@@ -1292,6 +1653,10 @@ function openSaveNewRoundModal() {
             fresh.pestCarried = true;
             fresh.notes.push(...old.notes.filter(n => n.target === "worker"));
           }
+          if (old.transfer && old.transfer !== "none") {
+            fresh.transfer = old.transfer;
+            fresh.transferAt = old.transferAt || Date.now();
+          }
         }
         state.rooms[c] = fresh;
       }));
@@ -1308,7 +1673,7 @@ function openSaveNewRoundModal() {
 function openResetAllModal() {
   activeModal = {
     title: "مسح كل البيانات وسجل التطور؟",
-    body: "سيحذف كل الجولات المحفوظة محلياً وحالة الغرف الحالية من هذا المتصفح. يفضّل نسخ نسخة احتياطية قبل المسح.",
+    body: "سيحذف كل الجولات المحفوظة محلياً وحالة الغرف الحالية من هذا المتصفح. يفضّل نسخ كود التسليم أو تصدير JSON قبل المسح.",
     okLabel: "🗑️ نعم، امسح الكل",
     okClass: "btn-urg",
     cb: () => {
@@ -1326,12 +1691,12 @@ function openResetAllModal() {
 }
 
 function copyBackup() {
-  state.lastBackupAt = Date.now(); save();
-  copyText(JSON.stringify(state), "📋 نُسخت النسخة الاحتياطية — الصقها في ملاحظاتك أو واتساب لنفسك");
+  state.lastBackupAt = Date.now(); save(false);
+  copyText(JSON.stringify(state), "📋 نُسخت النسخة الاحتياطية JSON — الصقها في ملاحظاتك أو واتساب لنفسك");
 }
 
 function exportJson() {
-  state.lastBackupAt = Date.now(); save();
+  state.lastBackupAt = Date.now(); save(false);
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }));
   a.download = `sakan-u3-clean-r${state.roundNum}.json`;
@@ -1371,7 +1736,7 @@ document.getElementById("json-in").addEventListener("change", (ev) => {
 });
 
 // =============================================================================
-// 6. الواجهة (شاشتان: الجولة • التقارير والتطور + انتظار المراجعة)
+// 7. الواجهة (شاشتان: الجولة • التقارير والمراجعة والتسليم)
 // =============================================================================
 function renderTop() {
   const s = computeStats();
@@ -1391,10 +1756,10 @@ function renderTop() {
         <button class="btn-ghost" onclick="doUndo()" ${undoStack.length ? "" : "disabled"}>↩️ ${undoStack.length || ""}</button>
       </div>
     </div>
-    ${storageError ? `<div class="warn-banner">⚠️ تعذّر الحفظ المحلي على المتصفح — أرسل التقارير على واتساب أو انسخ نسخة احتياطية قبل الإغلاق</div>` : ""}
+    ${storageError ? `<div class="warn-banner">⚠️ تعذّر الحفظ المحلي على المتصفح — انسخ كود التسليم للواتساب قبل إغلاق الصفحة</div>` : ""}
     <div class="nav-tabs">
       <button class="tab-btn ${state.view === "walk" ? "active" : ""}" onclick="setView('walk')">🚶 الجولة</button>
-      <button class="tab-btn ${state.view === "wa" ? "active" : ""}" onclick="setView('wa')">📲 التقارير والمراجعة${tab2Count ? ` (${tab2Count})` : ""}</button>
+      <button class="tab-btn ${state.view === "wa" ? "active" : ""}" onclick="setView('wa')">📲 التقارير والتسليم${tab2Count ? ` (${tab2Count})` : ""}</button>
     </div>
   `;
 }
@@ -1411,7 +1776,7 @@ function renderWalk() {
   const bf = s.byFloor[fl.code];
 
   const dueBanner = s.dueTotal > 0
-    ? `<button class="due-banner" onclick="setView('wa')">🔔 حان موعد المراجعة اليوم: ${s.duePestCount ? `مبيد/بق (${s.duePestCount})` : ""}${s.duePestCount && s.dueCleanCount ? " • " : ""}${s.dueCleanCount ? `نظافة (${s.dueCleanCount})` : ""} — اضغط للفتح</button>`
+    ? `<button class="due-banner" onclick="setView('wa')">🔔 حان موعد المراجعة اليوم: ${s.duePestCount ? `مبيد (${s.duePestCount})` : ""}${s.duePestCount && s.dueCleanCount ? " • " : ""}${s.dueCleanCount ? `نظافة (${s.dueCleanCount})` : ""} — اضغط للفتح</button>`
     : "";
 
   const floorHeader = `
@@ -1442,6 +1807,7 @@ function renderWalk() {
           else if (r.okClear) cls = "st-ok";
           else if (r.pest) cls = "st-pest";
           else if (r.fault) cls = "st-fault";
+          else if (r.transfer && r.transfer !== "none") cls = "st-trans";
           if (c === state.selRoom) cls += " st-sel";
           const hIco = r.heaterStatus === "pending" ? "⏳" : r.heaterStatus === "confiscated" ? "✅" : r.heaterStatus === "basket" ? "📥" : "";
           const tag = [
@@ -1450,6 +1816,7 @@ function renderWalk() {
             r.locked ? "🔒" : (r.okClear && !hasSupIssue(r) && !hIco ? "✓" : ""),
             r.pest ? "🪲" : "",
             r.fault ? "🔧" : "",
+            r.transfer && r.transfer !== "none" ? "⇄" : "",
             r.notes.length ? "📝" : ""
           ].filter(Boolean).join("");
           return `<button class="rm ${cls}" onclick="pickRoom('${c}')">${c}<span class="tag">${tag || "—"}</span></button>`;
@@ -1463,6 +1830,7 @@ function renderWalk() {
         <span><i style="background:var(--basket)"></i>سبت</span>
         <span><i style="background:var(--pest)"></i>مبيد</span>
         <span><i style="background:var(--fault)"></i>صيانة</span>
+        <span><i style="background:var(--trans)"></i>تحويل</span>
       </div>
     </section>`;
   }
@@ -1480,7 +1848,7 @@ function renderWalk() {
         <span class="pill p-basket">📥 سبت ${bf.baskets.length}</span>
         <span class="pill">🔒 مقفلة ${lockedHere.length}</span>
       </div>
-      <button class="walk-ok" onclick="walkNextFloor()">${nextFl ? `${esc(nextFl.name)} التالي ▶` : "📲 شوف التقارير والمراجعة"}</button>
+      <button class="walk-ok" onclick="walkNextFloor()">${nextFl ? `${esc(nextFl.name)} التالي ▶` : "📲 شوف التقارير والتسليم"}</button>
       <div class="grid-2">
         <button onclick="toggleMap()">${state.showMap ? "إخفاء الخريطة" : "🗺️ عرض الخريطة"}</button>
         ${lockedHere.length ? `<button onclick="revisitLocked()">🔒 ارجع للمقفلة (${lockedHere.length})</button>` : `<button onclick="walkPrev()">⬅ راجع غرفة</button>`}
@@ -1510,6 +1878,9 @@ function renderWalk() {
     chips.push(`<span class="pill ${pDue ? "p-urg" : "p-pest"}">🪲 مبيد${pDue ? " • مراجعة الآن" : ` • مراجعة ${dueDateShort(r.pestAt, PEST_REVIEW_DAYS)}`}</span>`);
   }
   if (r.fault) chips.push(`<span class="pill p-fault">🔧 صيانة (عامل)</span>`);
+  if (r.transfer && r.transfer !== "none") {
+    chips.push(`<span class="pill p-trans">⇄ ${TRANSFER_LABELS[r.transfer]}</span>`);
+  }
 
   const idx = codes.indexOf(code);
   const strip = codes.slice(Math.max(0, idx - 2), idx + 5).map(c => {
@@ -1537,6 +1908,16 @@ function renderWalk() {
     </div>` : "";
 
   const notePh = state.noteTarget === "clean" ? `ملاحظة نظافة لغرفة ${code}...` : state.noteTarget === "worker" ? `ملاحظة للعامل (${code})...` : `ملاحظة للمشرف (${code})...`;
+  const hasTr = r.transfer && r.transfer !== "none";
+  const transferBoxHtml = `
+    <details class="transfer-box" ${hasTr ? "open" : ""}>
+      <summary>⇄ تم إرسال طلب تحويل (داخلي / خارجي)${hasTr ? ` — ${TRANSFER_LABELS[r.transfer]}` : " — نادر"}</summary>
+      <div class="transfer-grid">
+        <button class="${r.transfer === "internal" ? "on-trans" : ""}" onclick="setTransfer('${code}','internal')">⇄ تحويل داخلي</button>
+        <button class="${r.transfer === "external" ? "on-trans" : ""}" onclick="setTransfer('${code}','external')">⇄ تحويل خارجي</button>
+      </div>
+      ${hasTr ? `<div class="row between" style="margin-top:6px"><span class="sub">${r.transferAt ? `سُجّل: ${fmtShortDate(r.transferAt)} ${fmtGregTime(r.transferAt)}` : "تم إرسال الطلب"}</span><button class="btn-ghost" onclick="setTransfer('${code}','none')">✕ إلغاء</button></div>` : ""}
+    </details>`;
 
   return dueBanner + floorHeader + `
   <section class="card" style="display:flex;flex-direction:column;gap:9px;border-color:var(--line-strong)">
@@ -1592,6 +1973,8 @@ function renderWalk() {
       return `<div class="note-row"><span class="pill ${pCls}">${pLbl}</span><span class="nt">${esc(n.text)}</span><button class="btn-ghost" onclick="delNote('${code}',${n.id})">✖</button></div>`;
     }).join("")}</div>` : ""}
 
+    ${transferBoxHtml}
+
     <div class="nav-bottom">
       <button class="btn-ghost" onclick="walkPrev()">⬅ السابقة</button>
       <button class="btn-ghost" onclick="walkSkip()">⏭ تخطي</button>
@@ -1603,7 +1986,7 @@ function renderWalk() {
 function renderReports() {
   const s = computeStats();
   const txt = buildReport(state.waMode);
-  const waHref = CFG.waPhone
+  const waHref = CFG.waPhone && state.waMode !== "handoff"
     ? `https://wa.me/${CFG.waPhone}?text=${encodeURIComponent(txt)}`
     : `https://wa.me/?text=${encodeURIComponent(txt)}`;
 
@@ -1627,7 +2010,6 @@ function renderReports() {
     trendSummary = `بعد إرسال تقارير هذه الجولة، اضغط <b>«حفظ الجولة في التطور»</b> بالأسفل لتبدأ مقارنة تطور النظافة والسخانات.`;
   }
 
-  // 1. لوحة سخانات بانتظار التسليم
   const allPendingCodes = s.heaterPendingOnly.concat(s.both).sort((a, b) => Number(a) - Number(b));
   const pendingPanelHtml = allPendingCodes.length ? `
   <section class="card" style="display:flex;flex-direction:column;gap:7px;border-color:var(--heater)">
@@ -1656,7 +2038,27 @@ function renderReports() {
     }).join("")}
   </section>` : "";
 
-  // 2. لوحة «انتظار المراجعة» (البق كل 3 أيام | النظافة كل 5 أو 6 أيام)
+  const transferCodes = s.transfersInternal.concat(s.transfersExternal).sort((a, b) => Number(a) - Number(b));
+  const transfersPanelHtml = transferCodes.length ? `
+  <section class="card" style="display:flex;flex-direction:column;gap:6px;border-color:var(--trans)">
+    <div class="row between">
+      <span class="title" style="font-size:14px">⇄ طلبات تحويل مرسلة (${transferCodes.length})</span>
+      <span class="sub">داخلي: ${s.transfersInternal.length} • خارجي: ${s.transfersExternal.length}</span>
+    </div>
+    ${transferCodes.map(c => {
+      const r = state.rooms[c];
+      const lbl = TRANSFER_LABELS[r.transfer] || r.transfer;
+      const tTag = r.transferAt ? ` • ${fmtShortDate(r.transferAt)} ${fmtGregTime(r.transferAt)}` : "";
+      return `
+      <div class="note-row">
+        <button class="btn-ghost" style="font-size:12.5px;font-weight:900;color:var(--ink)" onclick="jumpToRoom('${c}')">${c}</button>
+        <span class="pill p-trans">${lbl}</span>
+        <span class="nt sub">${FLOOR_BY_CODE[c].short}${tTag}</span>
+        <button class="btn-ghost" onclick="setTransfer('${c}','none')" title="إلغاء">✕</button>
+      </div>`;
+    }).join("")}
+  </section>` : "";
+
   const totalReviews = s.pestReviews.length + s.cleanReviews.length;
   const reviewStatusBadge = (item, cycleDays) => {
     if (item.due) {
@@ -1677,11 +2079,11 @@ function renderReports() {
       </div>
     </div>
 
-    ${!totalReviews ? `<div class="sub">لا توجد غرف في انتظار المراجعة حالياً (تظهر هنا تلقائياً عند تسجيل «بق ← مبيد» أو «نظافة»).</div>` : ""}
+    ${!totalReviews ? `<div class="sub">لا توجد غرف في انتظار المراجعة حالياً (تظهر هنا تلقائياً عند تسجيل «مبيد» أو «نظافة»).</div>` : ""}
 
     ${s.pestReviews.length ? `
       <div class="rev-sub">
-        <span style="color:var(--pest)">🪲 متابعة البق / المبيد — كل 3 أيام (${s.pestReviews.length})</span>
+        <span style="color:var(--pest)">🪲 متابعة المبيد — كل 3 أيام (${s.pestReviews.length})</span>
         ${s.duePestCount ? `<span class="pill p-urg">مستحق ${s.duePestCount}</span>` : ""}
       </div>
       ${s.pestReviews.map(item => `
@@ -1738,7 +2140,31 @@ function renderReports() {
     ` : ""}
   </section>`;
 
-  return reviewPanelHtml + pendingPanelHtml + `
+  const bkMetaTxt = state.lastBackupAt
+    ? `آخر نسخ: ${fmtShortDate(state.lastBackupAt)} ${fmtGregTime(state.lastBackupAt)} • جارٍ تجهيز الكود...`
+    : "جارٍ تجهيز الكود المضغوط...";
+
+  const handoffCardHtml = `
+  <section class="card handoff-card" style="display:flex;flex-direction:column;gap:8px">
+    <div class="row between">
+      <span class="title">🤝 كود التسليم للواتساب (بدون سحابة)</span>
+      <span class="pill p-fault">SJ3 مضغوط</span>
+    </div>
+    <div class="handoff-warn">⚠️ للمشرف التالي أو لنفسك في الخاص فقط — الكود يحتوي على كل البيانات (بما فيها المبيد والصيانة). لا ترسله في قروب المدير.</div>
+    <div class="sub" id="handoff-meta">${bkMetaTxt}</div>
+    <div class="grid-2">
+      <button class="btn-fault" onclick="copyHandoffCode()">📋 نسخ كود التسليم</button>
+      <a id="wa-handoff-link" class="btn-link btn-wa hidden" href="https://wa.me/" target="_blank" rel="noopener noreferrer">📤 إرسال الكود بواتساب</a>
+    </div>
+    <button class="btn-ghost" onclick="toggleHandoffPreview()">${showHandoffBox ? "إخفاء نص الكود" : "👁️ إظهار نص الكود للنسخ اليدوي"}</button>
+    <textarea id="handoff-out" class="code-box ${showHandoffBox ? "" : "hidden"}" rows="3" readonly aria-label="كود التسليم"></textarea>
+    <div class="sep-line"></div>
+    <span class="sub" style="color:var(--ink);font-weight:900">📥 استلام كود تسليم من مشرف آخر (أو استعادة نسختك):</span>
+    <textarea id="handoff-in" class="code-box" rows="2" placeholder="الصق رسالة الكود (SJ3...END) هنا..."></textarea>
+    <button class="btn-ok" onclick="restoreHandoffFromInput()">⬆️ استعادة / استلام الكود</button>
+  </section>`;
+
+  return reviewPanelHtml + pendingPanelHtml + transfersPanelHtml + `
   <section class="card" style="display:flex;flex-direction:column;gap:8px">
     <div class="row between">
       <span class="title">🧹 إحصائية المشرف (نظافة وسخانات فقط)</span>
@@ -1773,9 +2199,10 @@ function renderReports() {
   <section class="card" style="display:flex;flex-direction:column;gap:8px">
     <span class="title">📲 إرسال التقارير (كل تقرير معزول)</span>
     <div class="mode-bar">
-      <button class="${state.waMode === "sup" ? "on-ok" : ""}" onclick="setWaMode('sup')">📊 المشرف (نظافة+سخان)</button>
-      <button class="${state.waMode === "worker" ? "on-pest" : ""}" onclick="setWaMode('worker')">👷 العامل (مبيد+صيانة)</button>
+      <button class="${state.waMode === "sup" ? "on-ok" : ""}" onclick="setWaMode('sup')">📊 المشرف / المدير</button>
+      <button class="${state.waMode === "worker" ? "on-pest" : ""}" onclick="setWaMode('worker')">👷 العامل (أردو)</button>
       <button class="${state.waMode === "heaters" ? "on-heater" : ""}" onclick="setWaMode('heaters')">🔥 السخانات فقط</button>
+      <button class="${state.waMode === "handoff" ? "on-fault" : ""}" onclick="setWaMode('handoff')">🤝 تسليم الشفت</button>
     </div>
     <pre id="wa-box" class="wa">${esc(txt)}</pre>
     <div class="grid-2">
@@ -1783,6 +2210,8 @@ function renderReports() {
       <a class="btn-link btn-wa" href="${waHref}" target="_blank" rel="noopener noreferrer">📤 فتح واتساب مباشرة</a>
     </div>
   </section>
+
+  ${handoffCardHtml}
 
   <section class="card" style="display:flex;flex-direction:column;gap:8px">
     <div class="row between">
@@ -1803,20 +2232,20 @@ function renderReports() {
 
   <section class="card">
     <details>
-      <summary>⚙️ النسخ الاحتياطي والإعدادات (${storageKB} KB محفوظة على الجوال)</summary>
+      <summary>⚙️ النسخ الاحتياطي JSON والإعدادات (${storageKB} KB محفوظة على الجوال)</summary>
       <div style="display:flex;flex-direction:column;gap:8px;margin-top:9px">
         <label class="sub"><input type="checkbox" ${state.justiceShield ? "checked" : ""} onchange="setShield(this.checked)" /> 🛡️ درع العدالة (يمنع تسجيل «بانتظار التسليم» على غرفة فيها طلب مبيد مفتوح)</label>
         <div class="grid-3">
-          <button class="btn-save" onclick="copyBackup()">📋 نسخ احتياطية</button>
+          <button class="btn-save" onclick="copyBackup()">📋 نسخ JSON</button>
           <button onclick="exportJson()">⬇️ ملف JSON</button>
           <button class="btn-urg" onclick="openResetAllModal()">🗑️ مسح الكل</button>
         </div>
-        <textarea id="json-paste" rows="2" placeholder="للاستعادة: الصق نص النسخة الاحتياطية هنا"></textarea>
+        <textarea id="json-paste" rows="2" placeholder="للاستعادة: الصق نص ملف JSON هنا"></textarea>
         <div class="grid-2">
-          <button onclick="importPasted()">⬆️ استيراد النص</button>
+          <button onclick="importPasted()">⬆️ استيراد JSON</button>
           <button onclick="document.getElementById('json-in').click()">⬆️ استيراد ملف</button>
         </div>
-        <div class="sub">${state.lastBackupAt ? "آخر نسخة احتياطية: " + fmtGregDate(state.lastBackupAt) : "لم تُأخذ نسخة احتياطية بعد."} • تذكير: Safari على الآيفون قد يمسح تخزين المتصفح بعد ~7 أيام بدون فتح الرابط، فاحتفظ بالتقارير في واتساب.</div>
+        <div class="sub">${state.lastBackupAt ? "آخر نسخة: " + fmtGregDate(state.lastBackupAt) : "لم تُأخذ نسخة بعد."} • تذكير: Safari على الآيفون قد يمسح تخزين المتصفح إذا لم يُفتح الرابط لنحو أسبوع، فاحتفظ بكود التسليم في محادثة واتساب لنفسك.</div>
       </div>
     </details>
   </section>
@@ -1829,7 +2258,7 @@ function renderModal() {
   root.innerHTML = `<div class="overlay" onclick="if(event.target===this) closeModal()">
     <div class="modal">
       <div class="title">${esc(activeModal.title)}</div>
-      <div class="sub" style="color:var(--ink);line-height:1.6">${esc(activeModal.body)}</div>
+      <div class="modal-body">${esc(activeModal.body)}</div>
       ${activeModal.extraHtml || ""}
       <div class="grid-2">
         <button class="${activeModal.okClass}" onclick="confirmModal()">${esc(activeModal.okLabel)}</button>
@@ -1843,25 +2272,27 @@ function render() {
   renderTop();
   document.getElementById("app").innerHTML = state.view === "walk" ? renderWalk() : renderReports();
   renderModal();
+  if (state.view === "wa") refreshHandoffPreview();
 }
 
-window.setView = v => { state.view = v; save(); render(); };
+window.setView = v => { state.view = v; save(false); render(); };
 window.setFloor = fc => {
   state.floor = fc; walkSkipped.clear(); walkReview = false;
   const fl = FLOORS.find(f => f.code === fc);
   if (fl && FLOOR_BY_CODE[state.selRoom]?.code !== fc) {
     state.selRoom = walkNext(String(fl.start + fl.count - 1)) || String(fl.start);
   }
-  buzz(6); save(); render();
+  buzz(6); save(false); render();
 };
-window.pickRoom = c => { if (VALID_CODES.has(c)) { state.selRoom = c; state.floor = FLOOR_BY_CODE[c].code; walkReview = true; buzz(6); save(); render(); } };
-window.jumpToRoom = c => { if (VALID_CODES.has(c)) { state.selRoom = c; state.floor = FLOOR_BY_CODE[c].code; state.view = "walk"; walkReview = true; buzz(6); save(); render(); } };
-window.toggleMap = () => { state.showMap = !state.showMap; save(); render(); };
-window.togglePin = () => { state.pinRoom = !state.pinRoom; save(); notify(state.pinRoom ? "📌 مثبّتة لإضافة أكثر من علامة" : "الانتقال التلقائي مفعّل"); render(); };
-window.toggleTheme = () => { state.theme = state.theme === "dark" ? "light" : "dark"; document.documentElement.setAttribute("data-theme", state.theme); save(); render(); };
+window.pickRoom = c => { if (VALID_CODES.has(c)) { state.selRoom = c; state.floor = FLOOR_BY_CODE[c].code; walkReview = true; buzz(6); save(false); render(); } };
+window.jumpToRoom = c => { if (VALID_CODES.has(c)) { state.selRoom = c; state.floor = FLOOR_BY_CODE[c].code; state.view = "walk"; walkReview = true; buzz(6); save(false); render(); } };
+window.toggleMap = () => { state.showMap = !state.showMap; save(false); render(); };
+window.togglePin = () => { state.pinRoom = !state.pinRoom; save(false); notify(state.pinRoom ? "📌 مثبّتة لإضافة أكثر من علامة" : "الانتقال التلقائي مفعّل"); render(); };
+window.toggleTheme = () => { state.theme = state.theme === "dark" ? "light" : "dark"; document.documentElement.setAttribute("data-theme", state.theme); save(false); render(); };
 window.setShield = v => { state.justiceShield = Boolean(v); save(); render(); };
 window.setCleanCycle = d => { state.cleanReviewDays = Number(d) === 6 ? 6 : 5; save(); notify(`تم ضبط مراجعة النظافة على كل ${state.cleanReviewDays} أيام`); render(); };
-window.setNoteTarget = t => { state.noteTarget = ["clean", "sup", "worker"].includes(t) ? t : "clean"; save(); render(); };
+window.setNoteTarget = t => { state.noteTarget = ["clean", "sup", "worker"].includes(t) ? t : "clean"; save(false); render(); };
+window.setTransfer = setTransfer;
 window.toggleCleanChip = toggleCleanChip;
 window.walkStamp = walkStamp; window.walkSkip = walkSkip; window.walkPrev = walkPrev;
 window.walkAdvance = walkAdvance; window.walkNextFloor = walkNextFloor;
@@ -1872,11 +2303,14 @@ window.addReviewNote = addReviewNote;
 window.revisitLocked = () => {
   const fl = FLOORS.find(f => f.code === state.floor);
   const c = floorCodes(fl).find(x => state.rooms[x].locked);
-  if (c) { state.selRoom = c; walkReview = true; save(); render(); }
+  if (c) { state.selRoom = c; walkReview = true; save(false); render(); }
 };
 window.doUndo = doUndo;
-window.setWaMode = m => { state.waMode = m; save(); render(); };
+window.setWaMode = m => { state.waMode = m; save(false); render(); };
 window.copyReport = () => copyText(buildReport(state.waMode), "📋 نُسخت الرسالة");
+window.copyHandoffCode = copyHandoffCode;
+window.toggleHandoffPreview = toggleHandoffPreview;
+window.restoreHandoffFromInput = restoreHandoffFromInput;
 window.addNote = code => {
   const el = document.getElementById("note-in");
   if (!el || !el.value.trim()) return;
@@ -1908,7 +2342,7 @@ window.copyBackup = copyBackup;
 window.exportJson = exportJson;
 window.importPasted = () => {
   const el = document.getElementById("json-paste");
-  if (!el || !el.value.trim()) { notify("الصق نص النسخة الاحتياطية أولاً", "warn"); return; }
+  if (!el || !el.value.trim()) { notify("الصق نص ملف JSON أولاً", "warn"); return; }
   try { askImport(safeParse(el.value.trim()), "النص الملصوق"); }
   catch (e) { notify("⛔ نص غير صالح", "warn"); }
 };
