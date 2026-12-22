@@ -1,3 +1,37 @@
+import streamlit as st
+import streamlit.components.v1 as components
+
+st.set_page_config(
+    page_title="جولات السكن",
+    page_icon="🚪",
+    layout="wide",
+    initial_sidebar_state="collapsed",
+)
+
+st.markdown(
+    """
+<style>
+#MainMenu, header, footer, [data-testid="stToolbar"], [data-testid="stHeader"] {display: none !important;}
+.block-container {padding: 0 !important; margin: 0 !important; max-width: 100% !important;}
+[data-testid="stAppViewContainer"], .stApp {background: #071011 !important; overflow: hidden !important;}
+@media (prefers-color-scheme: light) {
+  [data-testid="stAppViewContainer"], .stApp {background: #f2f5f4 !important;}
+}
+iframe {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  border: 0 !important;
+  z-index: 99999 !important;
+}
+</style>
+""",
+    unsafe_allow_html=True,
+)
+
+HTML = r'''
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -102,7 +136,6 @@ input[type=text],input[type=search],textarea{
 input:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent)}
 textarea{min-height:92px;resize:vertical;line-height:1.6}
 
-/* ===== Header (Apple Translucent Top Bar) ===== */
 .topbar{
   position:relative;z-index:20;
   display:flex;align-items:center;gap:10px;
@@ -123,7 +156,6 @@ textarea{min-height:92px;resize:vertical;line-height:1.6}
 .icon-btn{min-width:40px;min-height:40px;padding:0;border-radius:50%;background:var(--surface2);color:var(--ink)}
 .top-undo{min-height:40px;padding:0 12px;border-radius:var(--radius-pill);font-size:13.5px}
 
-/* ===== Main Viewport ===== */
 main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;position:relative}
 .wrap{max-width:680px;margin:0 auto;padding:12px 16px calc(var(--nav-h) + env(safe-area-inset-bottom,0px) + 26px)}
 h2{font-size:17px;font-weight:700;margin:22px 0 10px;display:flex;align-items:center;justify-content:space-between;gap:8px}
@@ -141,7 +173,6 @@ p{margin:6px 0}.dim{color:var(--dim);font-size:13.5px}
 .banner.heat{background:var(--heat-bg);color:var(--heat-ink);border-color:color-mix(in srgb,var(--heat-ink) 18%,transparent)}
 .banner button{min-height:36px;padding:4px 12px;font-size:13px;background:var(--surface);color:var(--ink);flex:none;border-radius:var(--radius-pill)}
 
-/* ===== Round View (Apple Wallet Hero Door + Tactile Action Deck) ===== */
 #round{
   height:100%;max-width:680px;margin:0 auto;
   padding:8px 14px calc(var(--nav-h) + env(safe-area-inset-bottom,0px) + 12px);
@@ -152,7 +183,6 @@ p{margin:6px 0}.dim{color:var(--dim);font-size:13.5px}
 .scroll::-webkit-scrollbar{display:none}
 .scroll>*{flex:none}
 
-/* Door Hero Card */
 .door-card{
   position:relative;flex:1;min-height:220px;
   border-radius:26px;padding:12px 12px 14px;
@@ -254,7 +284,6 @@ p{margin:6px 0}.dim{color:var(--dim);font-size:13.5px}
 }
 .rev-inline button{min-height:34px;padding:3px 11px;font-size:12.5px;border-radius:var(--radius-pill)}
 
-/* Room Strip / Map */
 .cells{flex:none}
 .cells button{
   flex-direction:column;gap:0;padding:4px 6px;min-width:54px;min-height:48px;
@@ -272,7 +301,6 @@ p{margin:6px 0}.dim{color:var(--dim);font-size:13.5px}
 .s-heat{background:var(--heat-bg)!important;color:var(--heat-ink)!important}
 .s-req{background:var(--req-bg)!important;color:var(--req-ink)!important}
 
-/* Action Deck */
 .acts{flex:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
 .acts button{min-height:54px;padding:6px 4px;border-radius:15px;border:2px solid transparent;flex-direction:column;gap:2px;font-size:13px}
 .acts button[aria-pressed=true]{border-color:var(--ink);box-shadow:0 4px 12px rgba(0,0,0,.10)}
@@ -286,7 +314,6 @@ p{margin:6px 0}.dim{color:var(--dim);font-size:13.5px}
 .acts .sm{min-height:44px;flex-direction:row;gap:5px;font-size:12.5px;background:var(--surface);border:1px solid var(--line)}
 .acts .sm[aria-pressed=true]{background:var(--accent);color:#fff;border-color:transparent}
 
-/* ===== Floating Glass Dock (Bottom Navigation) ===== */
 .dock-wrap{
   position:fixed;inset-inline:0;bottom:0;z-index:30;
   padding:0 14px calc(env(safe-area-inset-bottom,0px) + 10px);
@@ -320,7 +347,6 @@ nav.dock .badge{
   box-shadow:0 2px 6px rgba(224,75,31,.4);
 }
 
-/* ===== Segmented Control, KPIs, Reports, Charts ===== */
 .seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;background:var(--surface2);border-radius:14px;padding:4px}
 .seg.two{grid-template-columns:repeat(2,minmax(0,1fr))}
 .seg button{background:none;min-height:38px;padding:4px 6px;border-radius:10px;font-size:13.5px;color:var(--dim)}
@@ -352,7 +378,6 @@ td,th{text-align:start;padding:8px 4px;border-bottom:1px solid var(--line);font-
 th{color:var(--dim);font-weight:600;font-size:12px}
 summary{min-height:42px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;font-weight:600}
 
-/* ===== iOS Native Bottom Sheet Dialog ===== */
 dialog{
   border:0;padding:8px 16px calc(20px + env(safe-area-inset-bottom,0px));
   background:var(--surface);color:var(--ink);
@@ -377,7 +402,6 @@ dialog h2{margin:0 0 12px;font-size:19px}
 .fl-progress{height:4px;border-radius:99px;background:var(--surface2);overflow:hidden;margin:4px 0 8px}
 .fl-progress>i{display:block;height:100%;background:var(--accent);border-radius:99px;transition:width .3s var(--spring)}
 
-/* ===== Dynamic Island Floating Toast (with Undo) ===== */
 #toast{
   position:fixed;inset-inline:14px;bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,0px) + 18px);
   max-width:420px;margin:0 auto;z-index:80;
@@ -446,7 +470,6 @@ dialog h2{margin:0 0 12px;font-size:19px}
 <script>
 'use strict';
 
-/* ===== الأيقونات (بأسلوب SF Symbols) ===== */
 const IC={
   ok:'<path d="M5 12.5l4.2 4.2L19 7"/>',
   lock:'<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
@@ -479,7 +502,6 @@ const IC={
 };
 const ico=(n,c='')=>`<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true">${IC[n]||''}</svg>`;
 
-/* ===== ثوابت ===== */
 const KEY='sakan.data.v1', PKEY='sakan.prefs.v1', MAXH=120, MAXU=35, PEST_DAYS=3;
 const TAGS=[
   ['أكل / بقايا','کھانا / بچا ہوا کھانا'],
@@ -496,7 +518,6 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const latin=s=>String(s).replace(/[٠-٩]/g,d=>d.charCodeAt(0)-1632).replace(/[۰-۹]/g,d=>d.charCodeAt(0)-1776);
 
-/* ===== الوقت بتقويم الرياض ===== */
 const today=(t=Date.now())=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(t);
 const addDays=(d,n)=>new Date(Date.parse(d+'T00:00:00Z')+n*864e5).toISOString().slice(0,10);
 const dayDiff=(a,b)=>Math.round((Date.parse(a+'T00:00:00Z')-Date.parse(b+'T00:00:00Z'))/864e5);
@@ -504,7 +525,6 @@ const fmtDay=d=>new Intl.DateTimeFormat('ar-u-ca-gregory-nu-latn',{timeZone:'UTC
 const fmtTime=t=>new Intl.DateTimeFormat('ar-u-ca-gregory-nu-latn',{timeZone:'Asia/Riyadh',day:'numeric',month:'numeric',hour:'numeric',minute:'2-digit'}).format(t);
 const newRound=()=>({id:Date.now().toString(36),t:Date.now(),rooms:{}});
 
-/* ===== الحالة ===== */
 const FLOORS=[['دور 100','101-119'],['دور 200','201-219'],['د1','301-319'],['د2','401-419'],['د3','501-519'],['د4','601-619'],['د5','701-719']];
 const blank=()=>({site:'سكن جامعة 3',siteUr:'جامعہ 3 ہاسٹل',floors:FLOORS.map(f=>[...f]),cleanDays:5,round:newRound(),rev:{},hist:[],at:0});
 const urFloor=n=>n.replace(/^دور/,'منزل').replace(/^د(?=\d)/,'م');
@@ -573,7 +593,6 @@ function undo(){
   [D,P.cur]=JSON.parse(u);index();save();render();toast('تم التراجع');
 }
 
-/* ===== المظهر ===== */
 function applyTheme(){
   const t=P.theme||'auto';
   if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;
@@ -584,7 +603,6 @@ function applyTheme(){
 }
 try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',applyTheme)}catch{}
 
-/* ===== منطق الغرف ===== */
 const R=n=>D.round.rooms[n]||{};
 const dirty=r=>!!(r.c?.length||r.cn);
 const pestOpen=n=>!!(R(n).p||D.rev['pest'+n]);
@@ -690,7 +708,6 @@ function look(n){
   return['',''];
 }
 
-/* ===== التقارير (العربي + الأردو داخل التقارير فقط) ===== */
 const PESTW=/(^|[^\u0621-\u064A])((?:و|ف)?(?:ال|لل|بال|ب|ل)?)بق(?![\u0621-\u064A])/g;
 const softPest=s=>s.replace(PESTW,'$1$2مبيد');
 const hidden=s=>s.search(PESTW)>=0||/مبيد|حشر|صيان|صراصير|رش(?![\u0621-\u064A])/.test(s);
@@ -770,7 +787,6 @@ const REP={
 };
 const repText=()=>REP[rep]().trim();
 
-/* ===== كود التسليم SJ4 (متوافق 100% مع الإصدار السابق) ===== */
 function crc(b){let c=~0;for(const x of b){c^=x;for(let k=0;k<8;k++)c=c>>>1^(c&1?0xEDB88320:0)}return((~c)>>>0).toString(36).toUpperCase().padStart(7,'0')}
 async function pipe(b,T){return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new T('deflate-raw'))).arrayBuffer())}
 async function makeCode(){
@@ -789,7 +805,6 @@ async function readCode(txt){
   return sanitize(JSON.parse(new TextDecoder().decode(b)));
 }
 
-/* ===== الإشعارات والاهتزاز ===== */
 let tT;
 function toast(m,withUndo=false){
   const t=$('#toast'),msg=$('#toastMsg'),ub=$('#toastUndo');
@@ -806,7 +821,6 @@ function reject(m){
 const b=(a,t,c='',on)=>`<button data-a="${a}" class="${c}"${on===undefined?'':` aria-pressed="${!!on}"`}>${t}</button>`;
 const cell=n=>{const l=look(n);return`<button data-a="go:${n}" class="${l[0]?'s-'+l[0]:''} ${n===P.cur?'cur':''}"${n===P.cur?' aria-current="true"':''}>${n}<small>${l[1]||'&nbsp;'}</small></button>`};
 
-/* ===== شاشات العرض ===== */
 const VIEW={
   round(){
     const n=P.cur,r=R(n),f=FL[n],fRooms=ORD.filter(q=>FL[q]===f),fIdx=fRooms.indexOf(n)+1;
@@ -1019,7 +1033,6 @@ function render(){
   if(tab==='rep'){prepShare();drawChart()}
 }
 
-/* ===== المشاركة وكود التسليم ===== */
 const fullText=()=>rep==='hand'?repText()+'\n\n*كود التسليم / حوالگی کوڈ*\n'+code:repText();
 function setWa(){
   const w=$('#wa'),wn=$('#wanote');if(!w)return;
@@ -1042,7 +1055,6 @@ async function prepShare(){
   setWa();
 }
 
-/* ===== منحنى SVG أملس بتدرّج لوني ===== */
 function drawChart(){
   const el=$('#chart');if(!el)return;
   const s=stats(),idx=chartMode==='cleanP'?9:8;
@@ -1069,7 +1081,6 @@ function drawChart(){
   el.onpointerover=el.onclick=el.onfocusin=show;
 }
 
-/* ===== النوافذ (Bottom Sheets) ===== */
 function filterMatch(n){
   const r=R(n);
   if(jFilter==='todo'&&r.v)return false;
@@ -1153,7 +1164,6 @@ $('#dlg').addEventListener('close',()=>{
 });
 $('#dlg').addEventListener('click',e=>{if(e.target===e.currentTarget)close()});
 
-/* ===== النسخ والمشاركة والتصدير ===== */
 async function copy(t){
   try{await navigator.clipboard.writeText(t);return true}catch{}
   const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;opacity:0';document.body.append(a);a.select();
@@ -1174,7 +1184,6 @@ function compare(d,from){
   ]);
 }
 
-/* ===== السحب بالإصبع (Swipe Physics) ===== */
 let sw=null;
 document.addEventListener('pointerdown',e=>{
   const card=e.target.closest('#doorCard');if(!card||e.button!==0)return;
@@ -1213,7 +1222,6 @@ function endSwipe(){
 document.addEventListener('pointerup',endSwipe);
 document.addEventListener('pointercancel',endSwipe);
 
-/* ===== الأوامر ===== */
 let lastTap=0;
 const buzz=()=>{try{navigator.vibrate?.(14)}catch{}};
 function done(n,label){
@@ -1366,3 +1374,6 @@ render();
 </script>
 </body>
 </html>
+'''
+
+components.html(HTML, height=844, scrolling=False)
