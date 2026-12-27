@@ -37,7 +37,7 @@ HTML = r'''
 <head>
 <meta charset="utf-8">
 <title>جولات السكن</title>
-<meta name="description" content="جولات السكن السريعة: ثلاث محاولات لكل غرفة، أولويات لونية، ترشيح الغرف المتميزة للشكر، وتقارير واتساب مختصرة.">
+<meta name="description" content="جولات السكن السريعة بدون كاميرا: أولويات لونية، النقطة الحمراء لمن يتجاوز 3 مرات، وترشيح الغرف المتميزة للشكر.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -64,7 +64,7 @@ HTML = r'''
   --lock-bg:#e4e9ec;--lock-ink:#475467;--lock-bd:#98a2b3;--lock-door-a:#40515e;--lock-door-b:#232e36;--lock-glow:rgba(180,196,208,.18);
   --med-bg:#fef0c7;--med-ink:#7a4f01;--med-bd:#fec84b;--med-door-a:#9a6b06;--med-door-b:#503603;--med-glow:rgba(254,200,75,.34);
   --high-bg:#ffead5;--high-ink:#9c2a10;--high-bd:#fd853a;--high-door-a:#b54708;--high-door-b:#5c2004;--high-glow:rgba(253,133,58,.36);
-  --crit-bg:#d92d20;--crit-ink:#ffffff;--crit-bd:#912018;--crit-door-a:#c02318;--crit-door-b:#570c07;--crit-glow:rgba(255,107,94,.42);
+  --crit-bg:#d92d20;--crit-ink:#ffffff;--crit-bd:#912018;--crit-door-a:#c02318;--crit-door-b:#570c07;--crit-glow:rgba(255,107,94,.44);
 
   --accent:#0f5054;--onaccent:#fff;--hot:#d92d20;--onhot:#fff;
   --radius:16px;--radius-sm:12px;--radius-pill:999px;
@@ -198,7 +198,7 @@ p{margin:5px 0}.dim{color:var(--dim);font-size:13px}
 .door-card[data-mood=lock]{--d-a:var(--lock-door-a);--d-b:var(--lock-door-b);--d-glow:var(--lock-glow)}
 .door-card[data-mood=med]{--d-a:var(--med-door-a);--d-b:var(--med-door-b);--d-glow:var(--med-glow)}
 .door-card[data-mood=high]{--d-a:var(--high-door-a);--d-b:var(--high-door-b);--d-glow:var(--high-glow)}
-.door-card[data-mood=crit]{--d-a:var(--crit-door-a);--d-b:var(--crit-door-b);--d-glow:var(--crit-glow);box-shadow:0 18px 42px rgba(192,35,24,.36),inset 0 1px 0 rgba(255,255,255,.22)}
+.door-card[data-mood=crit]{--d-a:var(--crit-door-a);--d-b:var(--crit-door-b);--d-glow:var(--crit-glow);box-shadow:0 18px 42px rgba(192,35,24,.38),inset 0 1px 0 rgba(255,255,255,.22)}
 .door-card::after{
   content:"";position:absolute;inset:0;pointer-events:none;
   background:linear-gradient(180deg,rgba(255,255,255,.07),transparent 36%,rgba(0,0,0,.18));
@@ -211,19 +211,22 @@ p{margin:5px 0}.dim{color:var(--dim);font-size:13px}
   backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
 }
 .fl-chip b{font-weight:700;font-variant-numeric:tabular-nums;opacity:.85;font-size:11.5px}
-.fl-chip .crit-dot{width:7.5px;height:7.5px;border-radius:50%;background:#ff6b5e;box-shadow:0 0 0 2px rgba(255,255,255,.7);display:inline-block}
+.fl-chip .crit-dot{width:8px;height:8px;border-radius:50%;background:#ff4b3e;box-shadow:0 0 0 2px rgba(255,255,255,.85);display:inline-block}
 .fl-chip[aria-pressed=true]{background:#fff;color:#0b3a3d;font-weight:700;box-shadow:0 4px 12px rgba(0,0,0,.18)}
 .fl-chip[aria-pressed=true] b{color:#0f5054;opacity:1}
 
 .door-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;color:rgba(255,255,255,.84);padding-inline:4px}
 .door-meta .pill-btn{min-height:28px;padding:2px 9px;border-radius:var(--radius-pill);background:rgba(255,255,255,.18);color:#fff;font-size:12px;font-weight:600;border:1px solid rgba(255,255,255,.20)}
-.prio-pill{display:inline-flex;align-items:center;border-radius:var(--radius-pill);padding:2px 10px;font-size:12px;font-weight:700;background:#fff;color:#912018;box-shadow:0 4px 12px rgba(0,0,0,.22)}
+.prio-pill{display:inline-flex;align-items:center;gap:5px;border-radius:var(--radius-pill);padding:2px 10px;font-size:12px;font-weight:700;background:#fff;color:#912018;box-shadow:0 4px 12px rgba(0,0,0,.22)}
+.rdot{width:8px;height:8px;border-radius:50%;background:#d92d20;display:inline-block;flex:none}
+.rdot.pulse{animation:rdPulse 1.5s ease-in-out infinite}
+@keyframes rdPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.3);opacity:.7}}
 
 .plate{position:relative;z-index:2;display:grid;grid-template-columns:50px minmax(0,1fr) 50px;align-items:center;gap:4px;margin:auto 0}
 .plate>.nav-arr{background:rgba(255,255,255,.13);color:#fff;height:74px;border-radius:18px;padding:0;border:1px solid rgba(255,255,255,.12)}
 .plate>.num-wrap{position:relative;background:none;height:auto;color:#fff;flex-direction:column;gap:2px;padding:4px 0;will-change:transform}
 .plate .num-txt{font-size:clamp(74px,23vw,124px);line-height:.94;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.025em;text-shadow:0 8px 26px rgba(0,0,0,.28)}
-.plate .num-sub{font-size:12px;color:rgba(255,255,255,.76);font-weight:500;display:inline-flex;align-items:center;gap:5px}
+.plate .num-sub{font-size:12px;color:rgba(255,255,255,.8);font-weight:500;display:inline-flex;align-items:center;gap:5px}
 .swipe-hint{position:absolute;top:50%;transform:translateY(-50%);padding:5px 11px;border-radius:var(--radius-pill);background:rgba(0,0,0,.42);color:#fff;font-size:13.5px;font-weight:700;font-variant-numeric:tabular-nums;pointer-events:none;opacity:0;transition:opacity .12s linear;z-index:4}
 .swipe-hint.r{right:14px}.swipe-hint.l{left:14px}
 
@@ -236,9 +239,18 @@ p{margin:5px 0}.dim{color:var(--dim);font-size:13px}
 
 .door-bot{position:relative;z-index:2;display:flex;flex-direction:column;gap:7px;align-items:center}
 .tags{display:flex;gap:5px;flex-wrap:wrap;justify-content:center;min-height:26px}
-.tag-pill{display:inline-flex;align-items:center;border-radius:var(--radius-pill);padding:2px 10px;font-size:12.5px;font-weight:600;background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.18)}
+.tag-pill{display:inline-flex;align-items:center;gap:5px;border-radius:var(--radius-pill);padding:2px 10px;font-size:12.5px;font-weight:600;background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.18)}
 .tag-pill.tonight{background:#fff;color:#b42318;border-color:transparent;font-weight:700}
-.tag-pill.try-2{background:rgba(254,200,75,.28);border-color:rgba(254,200,75,.65);color:#fff}
+.tag-pill.try-warn{background:rgba(254,200,75,.3);border-color:rgba(254,200,75,.72);color:#fff}
+
+.pest-bar{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;width:100%}
+.pest-bar button{
+  min-height:34px;padding:3px 12px;border-radius:var(--radius-pill);font-size:12.5px;font-weight:700;
+  background:rgba(255,255,255,.22);color:#fff;border:1px solid rgba(255,255,255,.36);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+}
+.pest-bar button.is-red{background:#fff;color:#b42318;border-color:#fff;box-shadow:0 4px 12px rgba(0,0,0,.22)}
+
 .rev-inline{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;background:rgba(255,255,255,.95);color:#0d2325;border-radius:14px;padding:5px 10px;font-size:12.5px;font-weight:600;box-shadow:0 6px 16px rgba(0,0,0,.18)}
 .rev-inline button{min-height:32px;padding:2px 10px;font-size:12px;border-radius:var(--radius-pill)}
 
@@ -258,6 +270,10 @@ p{margin:5px 0}.dim{color:var(--dim);font-size:13px}
   display:grid;place-items:center;border:1.5px solid var(--bg);
 }
 .cells .p-crit .cnt{background:#fff;color:#b42318;border-color:#b42318}
+.cells .rd-pin{
+  position:absolute;top:-4px;right:-4px;width:11px;height:11px;border-radius:50%;
+  background:#ff2d20;border:2px solid var(--bg);box-shadow:0 0 0 1px #912018;
+}
 .map{display:grid;grid-template-columns:repeat(auto-fill,minmax(50px,1fr));gap:7px;padding:4px 2px;max-height:122px;overflow-y:auto}
 .map.full{max-height:none}
 
@@ -270,7 +286,7 @@ p{margin:5px 0}.dim{color:var(--dim);font-size:13px}
 .legend{display:flex;gap:9px;flex-wrap:wrap;align-items:center;font-size:11.5px;color:var(--dim);padding:4px 2px 6px}
 .legend span{display:inline-flex;align-items:center;gap:4px}
 .legend i{width:10px;height:10px;border-radius:3px;display:inline-block;border:1px solid transparent}
-.legend .l-crit{background:var(--crit-bg)}
+.legend .l-crit{background:var(--crit-bg);border-radius:50%}
 .legend .l-high{background:var(--high-bg);border-color:var(--high-bd)}
 .legend .l-med{background:var(--med-bg);border-color:var(--med-bd)}
 .legend .l-ok{background:var(--ok-bg);border-color:var(--ok-bd)}
@@ -344,7 +360,7 @@ nav.dock .badge{position:absolute;top:4px;left:50%;transform:translateX(-18px);m
 .task-info .sub{font-size:12px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mini-tag{font-size:11px;font-weight:700;padding:1px 7px;border-radius:99px;background:var(--crit-bg);color:#fff}
 .mini-tag.warn{background:var(--high-bg);color:var(--high-ink)}
-.task-acts{display:flex;gap:5px;flex:none}
+.task-acts{display:flex;gap:5px;flex:none;flex-wrap:wrap;justify-content:flex-end}
 .task-acts button{min-height:34px;padding:2px 9px;font-size:12px;border-radius:10px}
 
 .praise-box{
@@ -370,6 +386,12 @@ pre.rep-box{
   background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
   padding:14px;margin:0 0 12px;max-height:52vh;overflow:auto;
 }
+
+.step-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0}
+.step-row+.step-row{border-top:1px solid var(--line)}
+.stepper{display:inline-flex;align-items:center;gap:6px}
+.stepper button{min-width:36px;min-height:34px;padding:0;border-radius:10px;font-size:17px;font-weight:700}
+.stepper b{min-width:32px;text-align:center;font-size:15.5px;font-variant-numeric:tabular-nums}
 
 .item{border-bottom:1px solid var(--line);padding:11px 0}.item:last-child{border-bottom:0;padding-bottom:2px}
 .item b.rm{font-size:21px;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
@@ -506,7 +528,8 @@ const IC={
 const ico=(n,c='')=>`<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true">${IC[n]||''}</svg>`;
 
 /* ===== ثوابت ===== */
-const KEY='sakan.data.v1', PKEY='sakan.prefs.v1', MAXH=120, MAXU=35, PEST_DAYS=3, MAX_TRIES=3;
+const KEY='sakan.data.v1', PKEY='sakan.prefs.v1';
+const MAXH=120, MAXU=35, PEST_DAYS=3, LIMIT=3, MAX_COUNT=99;
 const TAGS=[['عدم ترتيب','بے ترتیبی'],['وسخة','گندگی']];
 const HEAT={wait:['⏳','سخان معلّق'],taken:['✅','مصادرة'],basket:['📥','بالسبت']};
 const TRANS={in:'داخلي',out:'خارجي'};
@@ -522,7 +545,7 @@ const fmtTime=t=>new Intl.DateTimeFormat('ar-u-ca-gregory-nu-latn',{timeZone:'As
 const newRound=()=>({id:Date.now().toString(36),t:Date.now(),rooms:{}});
 
 const FLOORS=[['دور 100','101-119'],['دور 200','201-219'],['د1','301-319'],['د2','401-419'],['د3','501-519'],['د4','601-619'],['د5','701-719']];
-const blank=()=>({tv:3,site:'سكن جامعة 3',siteUr:'جامعہ 3 ہاسٹل',floors:FLOORS.map(f=>[...f]),cleanDays:5,round:newRound(),rev:{},rec:{},hist:[],at:0});
+const blank=()=>({tv:5,site:'سكن جامعة 3',siteUr:'جامعہ 3 ہاسٹل',floors:FLOORS.map(f=>[...f]),cleanDays:5,round:newRound(),rev:{},rec:{},hist:[],at:0});
 
 function parseRooms(txt){
   const out=[],seen=new Set(),clean=latin(txt).replace(/\s*([-–—])\s*/g,'$1');
@@ -554,7 +577,10 @@ function sanitize(x){
     if(mapped.length)o.c=[...new Set(mapped)].sort((a,b)=>a-b);
     for(const q of['cn','wn','tn'])if(str(r[q]))o[q]=str(r[q]);
     if(Object.hasOwn(HEAT,r.h)){o.h=r.h;o.ht=num(r.ht,Date.now());if(r.hc)o.hc=1}
-    if(r.p)o.p=1;if(r.m)o.m=1;if(Object.hasOwn(TRANS,r.t))o.t=r.t;
+    if(r.p)o.p=1;if(r.pr)o.pr=1;
+    if(Number.isInteger(r.pc)&&r.pc>0)o.pc=Math.min(30,r.pc);
+    else if(o.p||o.pr)o.pc=1;
+    if(r.m)o.m=1;if(Object.hasOwn(TRANS,r.t))o.t=r.t;
     d.round.rooms[k]=o;
   }
   for(const r of Object.values(x.rev||{})){
@@ -564,12 +590,13 @@ function sanitize(x){
   if(x.rec&&typeof x.rec==='object'){
     for(const[k,v]of Object.entries(x.rec)){
       if(!/^\d{1,5}$/.test(k)||!v||typeof v!=='object')continue;
-      const t=Math.max(0,Math.min(MAX_TRIES,Math.round(num(v.t))));
+      const t=Math.max(0,Math.min(MAX_COUNT,Math.round(num(v.t))));
       const ok=Math.max(0,Math.round(num(v.ok)));
       const c=Math.max(0,Math.round(num(v.c)));
       const h=Math.max(0,Math.round(num(v.h)));
       const b=Math.max(0,Math.round(num(v.b)));
-      if(t||ok||c||h||b)d.rec[k]={t,ok,c,h,b};
+      const pm=Math.max(0,Math.min(MAX_COUNT,Math.round(num(v.pm))));
+      if(t||ok||c||h||b||pm)d.rec[k]={t,ok,c,h,b,pm};
     }
   }
   d.hist=(Array.isArray(x.hist)?x.hist:[]).filter(h=>Array.isArray(h)&&h.length>=10&&h.slice(0,8).every(Number.isFinite)).map(h=>h.slice(0,10).map(v=>Number.isFinite(v)?v:null)).slice(-MAXH);
@@ -583,6 +610,7 @@ const store={
 let D;try{D=sanitize(store.get(KEY))}catch{D=blank()}
 const P=Object.assign({cur:'',pin:false,map:false,shield:true,rooms:false,theme:'auto',repView:'cards',lastCleanTags:[]},store.get(PKEY)||{});
 P.lastCleanTags=(P.lastCleanTags||[]).filter(i=>i===0||i===1);
+
 let ORD=[],FL={},undoS=[],tab='round',rep='boss',chartMode='comp',sheet=null,impD=null,storeOk=true;
 let jFilter='all',jQuery='',animDir='',sessT0=0,sessCount=0,suppressClickUntil=0;
 
@@ -611,76 +639,88 @@ function applyTheme(){
 }
 try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',applyTheme)}catch{}
 
-/* ===== منطق الغرف + الثلاث محاولات + الغرف الأقل ملاحظات ===== */
+/* ===== منطق الغرف + قاعدة أكثر من 3 مرات (النقطة الحمراء) ===== */
 const PESTW=/(^|[^\u0621-\u064A])((?:و|ف)?(?:ال|لل|بال|ب|ل)?)بق(?![\u0621-\u064A])/g;
 const softPest=s=>s.replace(PESTW,'$1$2مبيد');
-const hidden=s=>s.search(PESTW)>=0||/مبيد|حشر|صيان|صراصير|رش(?![\u0621-\u064A])/.test(s);
+const hidden=s=>s.search(PESTW)>=0||/مبيد|حشر|صيان|صراصير|كتمل|کھٹمل|رش(?![\u0621-\u064A])/.test(s);
 const safeNote=s=>hidden(s)?'':s.trim();
 const noIds=s=>latin(s).replace(/\d{9,}/g,'•••');
 
 const R=n=>D.round.rooms[n]||{};
 const dirty=r=>!!(r.c?.length||r.cn);
-const pestOpen=n=>!!(R(n).p||D.rev['pest'+n]);
+const getRec=n=>D.rec[n]||{t:0,ok:0,c:0,h:0,b:0,pm:0};
+function ensureRec(n){return D.rec[n]||(D.rec[n]={t:0,ok:0,c:0,h:0,b:0,pm:0})}
+
+function pestStats(n){
+  const r=R(n),rec=getRec(n);
+  const active=!!(r.p||r.pr||D.rev['pest'+n]);
+  const curPc=r.pc||((r.p||r.pr)?1:0);
+  const total=(rec.pm||0)+curPc;
+  const red=active&&total>LIMIT;
+  return{active,hist:rec.pm||0,curPc,total,red};
+}
+const pestOpen=n=>pestStats(n).active;
 const viol=n=>{const r=R(n);return dirty(r)||(r.h==='wait'&&!(P.shield&&pestOpen(n)))};
 
 function issues(n){
-  const r=R(n);
+  const r=R(n),ps=pestStats(n);
   const hasMess=!!(r.c?.includes(0));
   const hasDirty=!!(r.c?.includes(1)||r.cn);
   const hasClean=dirty(r);
   const hasHeat=r.h==='wait';
   const hasPest=!!r.p;
-  const pestLinked=!!(r.p||D.rev['pest'+n]);
+  const pestLinked=ps.active;
   const hasMaint=!!r.m;
   const hasTrans=!!r.t;
   const tonight=hasDirty&&pestLinked;
   const bothCH=hasClean&&hasHeat;
-  const count=(hasHeat?1:0)+(hasPest?1:0)+(hasDirty?1:0)+(hasMess&&!hasDirty?1:0)+(hasMaint?1:0)+(hasTrans?1:0);
-  return{hasMess,hasDirty,hasClean,hasHeat,hasPest,pestLinked,hasMaint,hasTrans,tonight,bothCH,count};
+  const count=(hasHeat?1:0)+(pestLinked?1:0)+(hasDirty?1:0)+(hasMess&&!hasDirty?1:0)+(hasMaint?1:0)+(hasTrans?1:0);
+  return{hasMess,hasDirty,hasClean,hasHeat,hasPest,pestLinked,pestRed:ps.red,pestTotal:ps.total,hasMaint,hasTrans,tonight,bothCH,count};
 }
 
-/* حساب المحاولات الثلاث (نظافة / سخان / الاثنين) */
 function tryInfo(n){
-  const rec=D.rec[n]||{t:0,ok:0,c:0,h:0,b:0};
-  const q=issues(n);
-  const curTry=q.hasClean||q.hasHeat;
-  const total=Math.min(MAX_TRIES,rec.t+(curTry?1:0));
-  const curKind=q.bothCH?'الاثنين (نظافة + سخان)':q.hasClean?'نظافة':q.hasHeat?'سخان':'';
-  const maxOut=total>=MAX_TRIES&&curTry;
-  return{hist:rec.t,ok:rec.ok,total,curTry,curKind,maxOut,rec};
+  const rec=getRec(n),r=R(n),q=issues(n),ps=pestStats(n);
+  const curCH=q.hasClean||q.hasHeat;
+  const chTotal=(rec.t||0)+(curCH?1:0);
+  const chRed=(curCH&&chTotal>LIMIT)||(rec.t>LIMIT&&r.v&&r.s!=='ok'&&r.s!=='lock');
+  const chWarn=!chRed&&curCH&&chTotal===LIMIT;
+  const redDot=chRed||ps.red;
+  const maxCount=Math.max(chRed?chTotal:0,ps.red?ps.total:0);
+  const curKind=q.bothCH?'نظافة + سخان':q.hasClean?'نظافة':q.hasHeat?'سخان':'';
+  return{hist:rec.t||0,ok:rec.ok||0,pm:rec.pm||0,chTotal,chRed,chWarn,pestTotal:ps.total,pestRed:ps.red,redDot,maxCount,curCH,curKind,rec};
 }
 
-/* الغرف الأقل ملاحظات للشكر: فقط من اللي درنا عليهم وأعطاهم سليم */
 function praiseRooms(){
   return ORD.filter(n=>{
-    const r=R(n);
-    return r.v&&r.s==='ok'&&!dirty(r)&&!r.h&&!r.p&&!r.m&&!r.t&&!r.wn;
+    const r=R(n),ps=pestStats(n);
+    return r.v&&r.s==='ok'&&!dirty(r)&&!r.h&&!ps.active&&!r.m&&!r.t&&!r.wn;
   }).map(n=>{
-    const rec=D.rec[n]||{t:0,ok:0,c:0,h:0,b:0};
-    return{n,notes:rec.t,okStreak:rec.ok+1};
+    const rec=getRec(n);
+    return{n,notes:(rec.t||0)+(rec.pm||0),okStreak:(rec.ok||0)+1};
   }).sort((a,b)=>a.notes-b.notes||b.okStreak-a.okStreak||(+a.n)-(+b.n));
 }
 const isPraiseRoom=n=>{
-  const r=R(n);
-  return!!(r.v&&r.s==='ok'&&!dirty(r)&&!r.h&&!r.p&&!r.m&&!r.t&&!r.wn);
+  const r=R(n),ps=pestStats(n);
+  return!!(r.v&&r.s==='ok'&&!dirty(r)&&!r.h&&!ps.active&&!r.m&&!r.t&&!r.wn);
 };
 
 function prio(n){
   const r=R(n),q=issues(n),tr=tryInfo(n);
-  if(r.s==='lock'&&!q.count&&!r.h)return{tier:'lock',score:0,count:0,tonight:false,maxOut:false,label:'مقفلة'};
+  if(r.s==='lock'&&!q.count&&!r.h&&!tr.redDot)return{tier:'lock',score:0,count:0,tonight:false,redDot:false,label:'مقفلة'};
   const stacked=q.bothCH||(q.hasHeat&&(q.pestLinked||q.hasMaint||q.hasTrans))||q.count>=3;
-  if(q.tonight||stacked||tr.maxOut){
-    const sc=100+(tr.maxOut?50:0)+(q.tonight?40:0)+(q.hasHeat?25:0)+(q.pestLinked?20:0)+(q.hasDirty?15:0)+q.count*5;
-    return{tier:'crit',score:sc,count:Math.max(q.count,tr.maxOut?3:2),tonight:q.tonight,maxOut:tr.maxOut,label:tr.maxOut?'3/3 محاولات':(q.tonight?'الليلة':'حرج')};
+  if(tr.redDot||q.tonight||stacked){
+    const sc=100+(tr.redDot?70+tr.maxCount*4:0)+(q.tonight?40:0)+(q.hasHeat?22:0)+(q.pestLinked?18:0)+(q.hasDirty?14:0)+q.count*5;
+    const label=tr.redDot?`النقطة الحمراء (${tr.maxCount})`:(q.tonight?'الليلة':'حرج');
+    return{tier:'crit',score:sc,count:Math.max(q.count,2),tonight:q.tonight,redDot:tr.redDot,maxCount:tr.maxCount,label};
   }
-  if(q.hasHeat||q.hasDirty||q.hasPest||q.hasMaint||tr.total===2){
-    const sc=50+(tr.total===2?18:0)+(q.hasHeat?15:0)+(q.hasPest?12:0)+(q.hasDirty?10:0)+(q.hasMaint?8:0);
-    return{tier:'high',score:sc,count:q.count,tonight:false,maxOut:false,label:'عالية'};
+  if(q.hasHeat||q.hasDirty||q.hasPest||q.hasMaint||tr.chTotal===LIMIT||tr.pestTotal===LIMIT){
+    const sc=50+(tr.chTotal===LIMIT||tr.pestTotal===LIMIT?20:0)+(q.hasHeat?15:0)+(q.hasPest?12:0)+(q.hasDirty?10:0)+(q.hasMaint?8:0);
+    return{tier:'high',score:sc,count:q.count,tonight:false,redDot:false,maxCount:0,label:'عالية'};
   }
-  if(q.hasMess||q.hasTrans)return{tier:'med',score:20+(q.hasMess?5:0),count:q.count,tonight:false,maxOut:false,label:'بسيطة'};
-  if(r.s==='lock')return{tier:'lock',score:0,count:0,tonight:false,maxOut:false,label:'مقفلة'};
-  if(r.v)return{tier:'ok',score:1,count:0,tonight:false,maxOut:false,label:'سليمة'};
-  return{tier:'',score:-1,count:0,tonight:false,maxOut:false,label:''};
+  if(q.hasMess||q.hasTrans)return{tier:'med',score:20+(q.hasMess?5:0),count:q.count,tonight:false,redDot:false,maxCount:0,label:'بسيطة'};
+  if(r.s==='lock')return{tier:'lock',score:0,count:0,tonight:false,redDot:false,maxCount:0,label:'مقفلة'};
+  if(r.v)return{tier:'ok',score:1,count:0,tonight:false,redDot:false,maxCount:0,label:'سليمة'};
+  return{tier:'',score:-1,count:0,tonight:false,redDot:false,maxCount:0,label:''};
 }
 
 function tidy(n){
@@ -696,7 +736,7 @@ function syncReview(k,n,on){
 function edit(n,fn){
   snap();const was=!!R(n).v;
   const r=D.round.rooms[n]||={};r.v=1;fn(r);tidy(n);
-  syncReview('clean',n,dirty(R(n)));syncReview('pest',n,!!R(n).p);
+  syncReview('clean',n,dirty(R(n)));syncReview('pest',n,!!(R(n).p||R(n).pr));
   if(!was&&R(n).v){if(!sessT0)sessT0=Date.now();sessCount++}
   save();
 }
@@ -705,6 +745,7 @@ function setStatus(n,s){
   if(r.s===s){edit(n,r=>{delete r.s});return'cleared'}
   if(dirty(r))return reject('عليها ملاحظة نظافة، امسحها أولًا');
   if(s==='ok'&&r.h==='wait')return reject('السخان ما زال معلّقًا');
+  if(s==='ok'&&pestStats(n).red)return reject('الغرفة في النقطة الحمراء (بق/كتمل) — أنهِ المتابعة أولًا');
   edit(n,r=>{r.s=s});return s;
 }
 function setHeat(n,h,visit=true){
@@ -725,23 +766,45 @@ function toggleTag(n,i){
   });
 }
 function resolveIfClear(r){
-  if(!dirty(r)&&!r.h&&!r.p&&!r.m&&!r.t)r.s='ok';
+  if(!dirty(r)&&!r.h&&!r.p&&!r.pr&&!r.m&&!r.t)r.s='ok';
 }
 function resetRoomTries(n){
   if(!D.rec[n])return;
   snap();delete D.rec[n];save();
 }
-function reviewDone(id){snap();delete D.rev[id];save()}
-function reviewMore(id){snap();const v=D.rev[id];v.due=addDays(today(),v.k==='pest'?PEST_DAYS:D.cleanDays);v.c++;v.again=D.round.id;save()}
+function archivePest(n){
+  const r=D.round.rooms[n];
+  const curPc=r?(r.pc||((r.p||r.pr)?1:0)):0;
+  if(curPc>0){const rec=ensureRec(n);rec.pm=Math.min(MAX_COUNT,(rec.pm||0)+curPc)}
+  if(r){delete r.pr;delete r.p;delete r.pc;resolveIfClear(r);tidy(n)}
+}
+function reviewDone(id){
+  snap();
+  const v=D.rev[id];
+  if(v?.k==='pest')archivePest(v.n);
+  delete D.rev[id];save();
+}
+function reviewMore(id){
+  snap();const v=D.rev[id];
+  v.due=addDays(today(),v.k==='pest'?PEST_DAYS:D.cleanDays);v.c++;v.again=D.round.id;
+  if(v.k==='pest'){
+    const r=D.round.rooms[v.n]||={};
+    r.v=1;r.p=1;r.pc=Math.min(30,(r.pc||0)+1);
+    if((getRec(v.n).pm||0)+r.pc>LIMIT)r.pr=1;
+    delete r.s;
+  }
+  save();
+}
 const revs=k=>Object.values(D.rev).filter(v=>!k||v.k===k).sort((a,b)=>a.due.localeCompare(b.due)||a.n-b.n);
 const due=k=>revs(k).filter(v=>v.due<=today());
 
 function stats(){
-  const s={total:ORD.length,visited:0,locked:0,clean:0,wait:0,taken:0,basket:0,bad:0,insp:0,crit:0,maxed:0,praise:0};
+  const s={total:ORD.length,visited:0,locked:0,clean:0,wait:0,taken:0,basket:0,bad:0,insp:0,red:0,pestRed:0,chRed:0,praise:0};
   for(const n of ORD){
-    const r=R(n),p=prio(n),tr=tryInfo(n);
-    if(p.tier==='crit')s.crit++;
-    if(tr.maxOut)s.maxed++;
+    const r=R(n),tr=tryInfo(n);
+    if(tr.redDot)s.red++;
+    if(tr.pestRed)s.pestRed++;
+    if(tr.chRed)s.chRed++;
     if(isPraiseRoom(n))s.praise++;
     if(r.h)s[r.h]++;
     if(!r.v)continue;
@@ -760,21 +823,20 @@ function paceLabel(left){
 }
 const histRow=()=>{const s=stats();return[D.round.t,s.total,s.visited,s.locked,s.clean,s.wait,s.taken,s.basket,s.comp,s.cleanP]};
 
-/* عند إنهاء الجولة: يُسجّل في سجل كل غرفة زرتها هل استهلكت محاولة (نظافة/سخان/الاثنين) أم كانت سليمة */
 function startRound(carry){
   snap();
   if(stats().visited)D.hist=[...D.hist,histRow()].slice(-MAXH);
   for(const n of ORD){
-    const r=R(n);
-    if(!r.v)continue;
-    const curC=dirty(r),curH=r.h==='wait';
-    const rec=D.rec[n]||(D.rec[n]={t:0,ok:0,c:0,h:0,b:0});
+    const r=R(n);if(!r.v)continue;
+    const curC=dirty(r),curH=r.h==='wait',curPc=r.pc||((r.p||r.pr)?1:0);
+    const rec=ensureRec(n);
+    if(curPc>0)rec.pm=Math.min(MAX_COUNT,(rec.pm||0)+curPc);
     if(curC||curH){
-      rec.t=Math.min(MAX_TRIES,(rec.t||0)+1);
+      rec.t=Math.min(MAX_COUNT,(rec.t||0)+1);
       if(curC&&curH)rec.b=(rec.b||0)+1;
       else if(curC)rec.c=(rec.c||0)+1;
       else rec.h=(rec.h||0)+1;
-    }else if(r.s==='ok'){
+    }else if(r.s==='ok'&&!curPc){
       rec.ok=(rec.ok||0)+1;
     }
   }
@@ -797,7 +859,7 @@ function goNext(n,msg=''){
 }
 const step=d=>{const i=ORD.indexOf(P.cur);if(i<0)return;animDir=d>0?'next':'prev';P.cur=ORD[(i+d+ORD.length)%ORD.length];savePrefs()};
 
-/* ===== التقارير (الزبدة للمدير بالعربي + المبيد والصيانة للعامل + رسالة شكر) ===== */
+/* ===== التقارير ===== */
 const pcT=p=>p==null?'—':p+'%';
 const sign=n=>'\u200E'+(n>0?'+':'')+n;
 const pick=f=>ORD.filter(n=>f(R(n),n));
@@ -826,18 +888,20 @@ function bossBuckets(){
       parts.push(`تحويل ${TRANS[r.t]}${tn?' ('+tn+')':''}`);
     }
     if(q.tonight&&!r.c?.includes(1)&&!cleanNote)parts.push('وسخة');
-    if(!parts.length)continue;
+    if(!parts.length&&!tr.chRed)continue;
+    if(!parts.length&&tr.chRed)parts.push('تكرار نظافة/سخان');
 
     let tier='med';
-    if(q.tonight||q.bothCH||tr.maxOut||(q.hasHeat&&q.hasTrans))tier='crit';
-    else if(q.hasHeat||q.hasDirty||tr.total===2)tier='high';
+    if(tr.chRed||q.tonight||q.bothCH||(q.hasHeat&&q.hasTrans))tier='crit';
+    else if(q.hasHeat||q.hasDirty||tr.chWarn)tier='high';
 
-    const sc=(tier==='crit'?100:tier==='high'?50:20)+(tr.maxOut?45:0)+(q.tonight?40:0)+(q.bothCH?30:0)+(q.hasHeat?15:0)+(q.hasDirty?10:0);
+    const sc=(tier==='crit'?100:tier==='high'?50:20)+(tr.chRed?60+tr.chTotal*4:0)+(q.tonight?40:0)+(q.bothCH?25:0)+(q.hasHeat?15:0)+(q.hasDirty?10:0);
     const badges=[];
+    if(tr.chRed)badges.push(`النقطة الحمراء: ${tr.chTotal} مرات`);
+    else if(tr.curCH)badges.push(`${tr.chTotal}/${LIMIT}`);
     if(q.tonight)badges.push('الليلة');
-    if(tr.curTry)badges.push(`محاولة ${tr.total}/${MAX_TRIES}`);
     out[tier].push({
-      n,sc,tonight:q.tonight,maxOut:tr.maxOut,tries:tr.total,hasHeat:q.hasHeat,hasClean:dirty(r),
+      n,sc,tonight:q.tonight,chRed:tr.chRed,chTotal:tr.chTotal,hasHeat:q.hasHeat,hasClean:dirty(r),
       ht:r.ht||0,txt:parts.join(' + '),
       line:`• *${n}* — ${parts.join(' + ')}${badges.length?` *(${badges.join(' • ')})*`:''}`
     });
@@ -846,21 +910,22 @@ function bossBuckets(){
   return out;
 }
 
+/* العامل: النقطة الحمراء (بق/كتمل أكثر من 3 مرات) ← عاجل الليلة ← مبيد ← إعادة ← صيانة */
 function workerData(){
-  const tonight=ORD.filter(n=>issues(n).tonight);
-  const pest=ORD.filter(n=>R(n).p&&!issues(n).tonight);
-  const again=revs('pest').filter(v=>v.again===D.round.id&&!R(v.n).p&&!tonight.includes(v.n)&&v.n in FL).map(v=>v.n);
+  const redPest=ORD.filter(n=>pestStats(n).red);
+  const tonight=ORD.filter(n=>issues(n).tonight&&!redPest.includes(n));
+  const pest=ORD.filter(n=>R(n).p&&!redPest.includes(n)&&!tonight.includes(n));
+  const again=revs('pest').filter(v=>v.again===D.round.id&&!redPest.includes(v.n)&&!tonight.includes(v.n)&&!pest.includes(v.n)&&v.n in FL).map(v=>v.n);
   const maint=pick(r=>r.m);
   const notes=pick(r=>r.wn);
-  const total=tonight.length+pest.length+again.length+maint.length+notes.length;
-  return{tonight,pest,again,maint,notes,total};
+  const total=redPest.length+tonight.length+pest.length+again.length+maint.length+notes.length;
+  return{redPest,tonight,pest,again,maint,notes,total};
 }
 
 function praiseText(){
   const list=praiseRooms();
   if(!list.length)return'';
-  const top=list.slice(0,12).map(x=>x.n);
-  return`🌟 *شكر وتقدير — ${D.site}*\nنشكر سكان الغرف الملتزمة بالنظافة والأنظمة في جولة اليوم:\n*${top.join('، ')}*\nنقدّر تعاونكم وحرصكم الدائم.`;
+  return`🌟 *شكر وتقدير — ${D.site}*\nنشكر سكان الغرف الملتزمة بالنظافة والأنظمة في جولة اليوم:\n*${list.slice(0,12).map(x=>x.n).join('، ')}*\nنقدّر تعاونكم وحرصكم الدائم.`;
 }
 
 function deltaShort(){
@@ -876,14 +941,11 @@ const REP={
     const s=stats(),lock=pick(r=>r.s==='lock'),bk=bossBuckets(),pr=praiseRooms();
     let out=`*ملخص - ${D.site}* | ${fmtTime(D.round.t)}\n`;
     out+=`المفحوص: ${s.visited}/${s.total} (${s.cov}%) | الالتزام: ${pcT(s.comp)} | مقفلة: ${lock.length}\n`;
-    if(bk.crit.length)out+=`\n🔴 *عاجل / الليلة / 3 محاولات (${bk.crit.length})*\n${bk.crit.map(x=>x.line).join('\n')}\n`;
+    if(bk.crit.length)out+=`\n🔴 *النقطة الحمراء / الليلة (${bk.crit.length})*\n${bk.crit.map(x=>x.line).join('\n')}\n`;
     if(bk.high.length)out+=`\n🟠 *عالية (${bk.high.length})*\n${bk.high.map(x=>x.line).join('\n')}\n`;
     if(bk.med.length)out+=`\n🟡 *بسيطة (${bk.med.length})*\n${bk.med.map(x=>x.line).join('\n')}\n`;
     if(!bk.crit.length&&!bk.high.length&&!bk.med.length)out+=`\n✅ لا توجد ملاحظات مفتوحة.\n`;
-    if(pr.length){
-      const topPr=pr.slice(0,10).map(x=>x.n);
-      out+=`\n🌟 *تستحق الشكر (سليمة — ${pr.length}):* ${topPr.join('، ')}${pr.length>10?'…':''}`;
-    }
+    if(pr.length)out+=`\n🌟 *تستحق الشكر (سليمة — ${pr.length}):* ${pr.slice(0,10).map(x=>x.n).join('، ')}${pr.length>10?'…':''}`;
     const settled=[];
     if(s.taken)settled.push(`${s.taken} مصادرة`);
     if(s.basket)settled.push(`${s.basket} بالسبت`);
@@ -895,8 +957,9 @@ const REP={
   worker(){
     const w=workerData();if(!w.total)return'';
     let out=`*أعمال العامل - ${D.site}*\n${fmtTime(D.round.t)}\n`;
+    if(w.redPest.length)out+=`\n🔴 *النقطة الحمراء — بق/كتمل أكثر من 3 مرات / کھٹمل 3 بار سے زیادہ (${w.redPest.length})*\n${w.redPest.map(n=>{const ps=pestStats(n);const d=issues(n).hasDirty;return`• *${n}* — ${ps.total} مرات${d?' + وسخة / گندگی':''}`}).join('\n')}\n`;
     if(w.tonight.length)out+=`\n🔴 *عاجل الليلة / آج رات لازمی (${w.tonight.length})*\n${w.tonight.map(n=>`• *${n}* — وسخة + مبيد / گندگی + سپرے`).join('\n')}\n`;
-    if(w.pest.length)out+=`\n🧴 *مبيد / سپرے (${w.pest.length})*\n${w.pest.join('، ')}\n`;
+    if(w.pest.length)out+=`\n🧴 *بق / كتمل — مبيد / کھٹمل سپرے (${w.pest.length})*\n${w.pest.map(n=>`${n} (${pestStats(n).total})`).join('، ')}\n`;
     if(w.again.length)out+=`\n🔄 *إعادة مبيد / دوبارہ سپرے (${w.again.length})*\n${w.again.join('، ')}\n`;
     if(w.maint.length)out+=`\n🔧 *صيانة / مرمت (${w.maint.length})*\n${w.maint.join('، ')}\n`;
     if(w.notes.length)out+=`\n📝 *ملاحظات / ہدایات*\n${w.notes.map(n=>`• ${n}: ${softPest(R(n).wn)}`).join('\n')}\n`;
@@ -923,11 +986,11 @@ const b=(a,t,c='',on)=>`<button data-a="${a}" class="${c}"${on===undefined?'':` 
 const cell=n=>{
   const p=prio(n),tr=tryInfo(n),cls=p.tier?'p-'+p.tier:'';
   let badge='';
-  if(tr.maxOut)badge=`<i class="cnt" title="3/3">3</i>`;
+  if(tr.redDot)badge=`<i class="rd-pin" title="النقطة الحمراء"></i><i class="cnt" title="النقطة الحمراء (${tr.maxCount} مرات)">${tr.maxCount}</i>`;
   else if(p.tonight)badge=`<i class="cnt" title="الليلة">!</i>`;
-  else if(tr.curTry&&tr.total===2)badge=`<i class="cnt" title="محاولة 2/3">2</i>`;
+  else if(tr.chWarn||tr.pestTotal===LIMIT)badge=`<i class="cnt" title="3 مرات">3</i>`;
   else if(p.count>=2)badge=`<i class="cnt">${p.count}</i>`;
-  else if(isPraiseRoom(n)&&tr.hist===0)badge=`<i class="cnt" style="background:#05603a;color:#fff" title="سليمة بلا ملاحظات">★</i>`;
+  else if(isPraiseRoom(n)&&tr.hist===0&&tr.pm===0)badge=`<i class="cnt" style="background:#05603a;color:#fff" title="سليمة بلا ملاحظات">★</i>`;
   return`<button data-a="go:${n}" class="${cls} ${n===P.cur?'cur':''}"${n===P.cur?' aria-current="true"':''} aria-label="غرفة ${n}">${n}${badge}</button>`;
 };
 
@@ -937,7 +1000,7 @@ function bossBoardHtml(){
   const rowHtml=(x,t)=>`<div class="task-row r-${t}">
     <button class="rm-btn" data-a="go:${x.n}" title="فتح الغرفة">${x.n}</button>
     <div class="task-info">
-      <div class="ttl">${esc(x.txt)}${x.tonight?'<span class="mini-tag">الليلة</span>':''}${x.tries>=2?`<span class="mini-tag ${x.maxOut?'':'warn'}">محاولة ${x.tries}/${MAX_TRIES}</span>`:''}</div>
+      <div class="ttl">${esc(x.txt)}${x.chRed?`<span class="mini-tag">● النقطة الحمراء (${x.chTotal})</span>`:''}${x.tonight?'<span class="mini-tag">الليلة</span>':''}${!x.chRed&&x.chTotal>=2?`<span class="mini-tag warn">${x.chTotal}/${LIMIT}</span>`:''}</div>
       <div class="sub">${esc(D.floors[FL[x.n]][0])}${x.hasHeat&&x.ht?' • '+fmtTime(x.ht):''}</div>
     </div>
     <div class="task-acts">
@@ -946,14 +1009,14 @@ function bossBoardHtml(){
     </div>
   </div>`;
   const sec=(t,title,list)=>list.length?`<div class="tier-head t-${t}"><b><i></i>${title}</b><span>${list.length}</span></div>${list.map(x=>rowHtml(x,t)).join('')}`:'';
-  const body=sec('crit','عاجل / الليلة / استنفدت 3 محاولات',bk.crit)+sec('high','أولوية عالية',bk.high)+sec('med','بسيطة',bk.med);
+  const body=sec('crit','النقطة الحمراء (أكثر من 3 مرات) / الليلة',bk.crit)+sec('high','أولوية عالية',bk.high)+sec('med','بسيطة',bk.med);
 
   const praiseHtml=pr.length?`<div class="praise-box">
     <div class="row" style="justify-content:space-between">
       <b style="font-size:14.5px;color:var(--ok-ink);display:inline-flex;align-items:center;gap:6px">${ico('star','ic-sm')}غرف تستحق الشكر (${pr.length})</b>
       <button data-a="copypraise" class="p-ok" style="min-height:32px;padding:2px 11px;font-size:12px;border-radius:99px">${ico('copy','ic-sm')}نسخ رسالة الشكر</button>
     </div>
-    <p class="dim" style="margin:3px 0 4px">مرتّبة من الأقل ملاحظات (من الغرف التي مررت عليها وأعطيتها «سليمة» فقط)</p>
+    <p class="dim" style="margin:3px 0 4px">من الغرف التي مررت عليها وأعطيتها «سليمة» فقط</p>
     <div class="praise-chips">${pr.slice(0,14).map(x=>`<button class="praise-chip" data-a="go:${x.n}">${x.n}<small>${x.notes===0?'0 ملاحظات':x.notes+' سابقة'}</small></button>`).join('')}</div>
   </div>`:'';
 
@@ -969,20 +1032,24 @@ function bossBoardHtml(){
 
 function workerBoardHtml(){
   const w=workerData();
-  if(!w.total)return`<div class="card" style="text-align:center"><p class="dim">لا توجد طلبات مبيد أو صيانة حاليًا.</p></div>`;
-  const row=(n,t,desc,act)=>`<div class="task-row r-${t}">
+  if(!w.total)return`<div class="card" style="text-align:center"><p class="dim">لا توجد طلبات بق/كتمل أو صيانة حاليًا.</p></div>`;
+  const row=(n,t,desc,act,tagTxt='')=>`<div class="task-row r-${t}">
     <button class="rm-btn" data-a="go:${n}" title="فتح الغرفة">${n}</button>
-    <div class="task-info"><div class="ttl">${esc(desc)}${t==='crit'?'<span class="mini-tag">الليلة</span>':''}</div><div class="sub">${esc(D.floors[FL[n]][0])}</div></div>
+    <div class="task-info"><div class="ttl">${esc(desc)}${tagTxt?`<span class="mini-tag">${tagTxt}</span>`:''}</div><div class="sub">${esc(D.floors[FL[n]][0])}</div></div>
     <div class="task-acts">${act}</div>
   </div>`;
   let html='';
+  if(w.redPest.length){
+    html+=`<div class="tier-head t-crit"><b><i></i>النقطة الحمراء — بق/كتمل أكثر من 3 مرات</b><span>${w.redPest.length}</span></div>`
+      +w.redPest.map(n=>{const ps=pestStats(n);return row(n,'crit',`بق / كتمل${issues(n).hasDirty?' + وسخة':''}`,b('pestbump:'+n,'+1','ghost')+b('donepest:'+n,'✓ تم','p-ok'),`● ${ps.total} مرات`)}).join('');
+  }
   if(w.tonight.length){
     html+=`<div class="tier-head t-crit"><b><i></i>عاجل الليلة (وسخة + مبيد)</b><span>${w.tonight.length}</span></div>`
-      +w.tonight.map(n=>row(n,'crit','وسخة + مبيد',b('donepest:'+n,'تم المبيد','p-ok')+b('doneclean:'+n,'تم النظافة','ghost'))).join('');
+      +w.tonight.map(n=>row(n,'crit','وسخة + مبيد',b('donepest:'+n,'تم المبيد','p-ok')+b('doneclean:'+n,'تم النظافة','ghost'),'الليلة')).join('');
   }
   if(w.pest.length){
-    html+=`<div class="tier-head t-high"><b><i></i>مبيد</b><span>${w.pest.length}</span></div>`
-      +w.pest.map(n=>row(n,'high','طلب مبيد',b('donepest:'+n,'✓ تم','p-ok'))).join('');
+    html+=`<div class="tier-head t-high"><b><i></i>بق / كتمل (مبيد)</b><span>${w.pest.length}</span></div>`
+      +w.pest.map(n=>row(n,'high',`مبيد (${pestStats(n).total} ${pestStats(n).total===1?'مرة':'مرات'})`,b('pestbump:'+n,'+1','ghost')+b('donepest:'+n,'✓ تم','p-ok'))).join('');
   }
   if(w.again.length){
     html+=`<div class="tier-head t-high"><b><i></i>إعادة مبيد</b><span>${w.again.length}</span></div>`
@@ -1002,7 +1069,7 @@ function workerBoardHtml(){
 /* ===== الشاشات ===== */
 const VIEW={
   round(){
-    const n=P.cur,r=R(n),f=FL[n],p=prio(n),q=issues(n),tr=tryInfo(n);
+    const n=P.cur,r=R(n),f=FL[n],p=prio(n),q=issues(n),tr=tryInfo(n),ps=pestStats(n);
     const fRooms=ORD.filter(x=>FL[x]===f),fIdx=fRooms.indexOf(n)+1;
     const fWait=fRooms.filter(x=>R(x).h==='wait');
     const dn=due().filter(v=>v.n in FL);
@@ -1010,23 +1077,26 @@ const VIEW={
 
     const fl=D.floors.map((x,i)=>{
       const a=ORD.filter(z=>FL[z]===i),v=a.filter(z=>R(z).v).length;
-      const hasCrit=a.some(z=>prio(z).tier==='crit');
-      return`<button data-a="floor:${i}" class="fl-chip" aria-pressed="${i===f}">${hasCrit?'<i class="crit-dot"></i>':''}${esc(x[0])} <b>${v}/${a.length}</b></button>`;
+      const hasRed=a.some(z=>tryInfo(z).redDot||prio(z).tier==='crit');
+      return`<button data-a="floor:${i}" class="fl-chip" aria-pressed="${i===f}">${hasRed?'<i class="crit-dot"></i>':''}${esc(x[0])} <b>${v}/${a.length}</b></button>`;
     }).join('');
 
     const tg=[];
-    if(tr.maxOut)tg.push(['tonight',`استنفدت ${MAX_TRIES}/${MAX_TRIES} (${tr.curKind})`]);
-    else if(tr.curTry)tg.push([tr.total===2?'try-2':'',`محاولة ${tr.total}/${MAX_TRIES} (${tr.curKind})`]);
-    else if(tr.hist>0)tg.push([tr.hist>=2?'try-2':'',`سجل: ${tr.hist}/${MAX_TRIES} محاولات`]);
+    if(tr.pestRed)tg.push(['tonight',`● النقطة الحمراء: بق/كتمل (${ps.total} مرات)`]);
+    else if(ps.active)tg.push([ps.total===LIMIT?'try-warn':'',`بق/كتمل: ${ps.total}${ps.total<=LIMIT?'/'+LIMIT:''}`]);
+    else if(ps.hist>0)tg.push([ps.hist>=LIMIT?'try-warn':'',`سجل بق/كتمل: ${ps.hist}`]);
+
+    if(tr.chRed)tg.push(['tonight',`● النقطة الحمراء: نظافة/سخان (${tr.chTotal} مرات)`]);
+    else if(tr.curCH)tg.push([tr.chTotal===LIMIT?'try-warn':'',`${tr.curKind} (${tr.chTotal}/${LIMIT})`]);
+    else if(tr.hist>0)tg.push([tr.hist>=LIMIT?'try-warn':'',`سجل نظافة/سخان: ${tr.hist}`]);
 
     if(q.tonight)tg.push(['tonight','الليلة: وسخة + مبيد']);
-    if(r.s==='ok')tg.push(['',tr.hist===0&&tr.ok>0?`سليمة (متميزة ×${tr.ok+1})`:'سليمة']);
+    if(r.s==='ok')tg.push(['',tr.hist===0&&tr.pm===0&&tr.ok>0?`سليمة (×${tr.ok+1})`:'سليمة']);
     if(r.s==='lock')tg.push(['','مقفلة']);
     if(r.c?.includes(1)&&!q.tonight)tg.push(['','وسخة']);
     if(r.c?.includes(0))tg.push(['','عدم ترتيب']);
     if(r.cn)tg.push(['','ملاحظة']);
     if(r.h)tg.push(['',HEAT[r.h][1]]);
-    if(r.p&&!q.tonight)tg.push(['','مبيد']);
     if(r.m)tg.push(['','صيانة']);
     if(r.t)tg.push(['','تحويل '+TRANS[r.t]]);
     if(r.wn)tg.push(['','ملاحظة عامل']);
@@ -1049,8 +1119,9 @@ const VIEW={
           <div class="scroll fl">${fl}</div>
           <div class="door-meta">
             <span>${fIdx}/${fRooms.length} • ${esc(D.floors[f][0])}${pace?' • '+pace:''}</span>
-            ${p.tier==='crit'?`<span class="prio-pill">${tr.maxOut?'3/3 محاولات':(q.tonight?'عاجل الليلة':'حرج')}</span>`
-              :(r.v&&leftCount?`<button class="pill-btn" data-a="nextfree">${ico('next','ic-sm')}أقرب متبقية</button>`:`<span>${leftCount?leftCount+' متبقية':'اكتملت'}</span>`)}
+            ${tr.redDot?`<span class="prio-pill"><i class="rdot pulse"></i>النقطة الحمراء (${tr.maxCount})</span>`
+              :(p.tier==='crit'?`<span class="prio-pill">${q.tonight?'عاجل الليلة':'حرج'}</span>`
+              :(r.v&&leftCount?`<button class="pill-btn" data-a="nextfree">${ico('next','ic-sm')}أقرب متبقية</button>`:`<span>${leftCount?leftCount+' متبقية':'اكتملت'}</span>`))}
           </div>
         </div>
 
@@ -1058,14 +1129,18 @@ const VIEW={
           <button class="nav-arr" data-a="step:-1" aria-label="السابقة">${ico('arrR')}</button>
           <button class="num-wrap ${animCls}" id="plateNum" data-a="jump" aria-label="غرفة ${n}">
             <span class="num-txt">${n}</span>
-            <span class="num-sub">${ico('search','ic-sm')} بحث • محاولات ${tr.total}/${MAX_TRIES}</span>
+            <span class="num-sub">${ico('search','ic-sm')} بحث • نظافة/سخان: ${tr.chTotal} • بق/كتمل: ${ps.total}</span>
           </button>
           <button class="nav-arr" data-a="step:1" aria-label="التالية">${ico('arrL')}</button>
         </div>
 
         <div class="door-bot">
           <div class="tags">${tg.map(t=>`<span class="tag-pill ${t[0]}">${esc(t[1])}</span>`).join('')||'<span class="tag-pill">لم تُسجّل</span>'}</div>
-          ${mine.map(v=>`<div class="rev-inline"><span>مراجعة ${v.k==='pest'?'مبيد':'نظافة'}</span><span class="row" style="gap:5px">${b('rdone:'+v.k+n,'خلصت','p-ok')}${b('rmore:'+v.k+n,'باقي','p-med')}</span></div>`).join('')}
+          ${ps.active?`<div class="pest-bar">
+            <button data-a="pestbump:${n}" class="${ps.red?'is-red':''}">${ps.red?`● النقطة الحمراء (${ps.total}) • +1`:`+1 بق / كتمل (${ps.total})`}</button>
+            <button data-a="donepest:${n}">✓ تم المبيد</button>
+          </div>`:''}
+          ${mine.map(v=>`<div class="rev-inline"><span>مراجعة ${v.k==='pest'?'بق/كتمل':'نظافة'}</span><span class="row" style="gap:5px">${b('rdone:'+v.k+n,'خلصت','p-ok')}${b('rmore:'+v.k+n,'باقي','p-crit')}</span></div>`).join('')}
         </div>
       </section>
 
@@ -1074,9 +1149,9 @@ const VIEW={
       <div class="acts">
         <button data-a="st:ok" class="big p-ok" aria-pressed="${r.s==='ok'}">${ico('ok','ic-lg')}سليمة</button>
         <button data-a="st:lock" class="big p-lock" aria-pressed="${r.s==='lock'}">${ico('lock','ic-lg')}مقفلة</button>
-        <button data-a="sheet:clean" class="${r.c?.includes(1)||r.cn?(q.tonight?'p-crit':'p-high'):(r.c?.includes(0)?'p-med':'')}" aria-pressed="${dirty(r)}">${ico('clean')}نظافة</button>
-        <button data-a="sheet:heat" class="${r.h==='wait'?'p-high':''}" aria-pressed="${!!r.h}">${ico('heat')}سخان</button>
-        <button data-a="pest" class="${q.tonight?'p-crit':(r.p?'p-high':'')}" aria-pressed="${!!r.p}">${ico('pest')}مبيد</button>
+        <button data-a="sheet:clean" class="${tr.chRed||q.tonight?'p-crit':(r.c?.includes(1)||r.cn?'p-high':(r.c?.includes(0)?'p-med':''))}" aria-pressed="${dirty(r)}">${ico('clean')}نظافة</button>
+        <button data-a="sheet:heat" class="${tr.chRed&&r.h==='wait'?'p-crit':(r.h==='wait'?'p-high':'')}" aria-pressed="${!!r.h}">${ico('heat')}سخان</button>
+        <button data-a="pest" class="${ps.red||q.tonight?'p-crit':(ps.active?'p-high':'')}" aria-pressed="${ps.active}">${ico('pest')}مبيد</button>
         <button data-a="maint" class="${r.m?'p-high':''}" aria-pressed="${!!r.m}">${ico('maint')}صيانة</button>
         <button data-a="pin" class="sm" aria-pressed="${P.pin}">${ico('pin','ic-sm')}${P.pin?'مثبّت':'تلقائي'}</button>
         <button data-a="map" class="sm" aria-pressed="${P.map}">${ico('map','ic-sm')}الخريطة</button>
@@ -1088,10 +1163,12 @@ const VIEW={
 
   rev(){
     const one=v=>{
-      const d=dayDiff(v.due,today()),days=v.k==='pest'?PEST_DAYS:D.cleanDays,tr=tryInfo(v.n);
+      const d=dayDiff(v.due,today()),days=v.k==='pest'?PEST_DAYS:D.cleanDays,tr=tryInfo(v.n),ps=pestStats(v.n);
+      const isRed=v.k==='pest'?ps.red:tr.chRed;
+      const cntTxt=v.k==='pest'?`بق/كتمل: ${ps.total}`:`نظافة/سخان: ${tr.chTotal}`;
       return`<div class="item">
-        <div class="row"><b class="rm">${v.n}</b><span class="dim">${esc(D.floors[FL[v.n]]?.[0]||'')}</span><span class="g ${d<=0?'late':'dim'}">${d<0?'متأخرة '+(-d)+' ي':d===0?'اليوم':'بعد '+d+' ي • '+fmtDay(v.due)}</span><span class="${tr.total>=3?'late':'dim'}">محاولة ${tr.total}/${MAX_TRIES}</span></div>
-        <div class="row" style="margin-top:7px">${b('go:'+v.n,ico('door','ic-sm')+'فتح','ghost')}${b('rdone:'+v.k+v.n,'خلصت','g p-ok')}${b('rmore:'+v.k+v.n,`باقي (+${days} ي)`,'g p-med')}</div>
+        <div class="row"><b class="rm" style="${isRed?'color:var(--crit-bg)':''}">${v.n}</b><span class="dim">${esc(D.floors[FL[v.n]]?.[0]||'')}</span><span class="g ${d<=0||isRed?'late':'dim'}">${isRed?'● النقطة الحمراء • ':''}${d<0?'متأخرة '+(-d)+' ي':d===0?'اليوم':'بعد '+d+' ي • '+fmtDay(v.due)}</span><span class="${isRed?'late':'dim'}">${cntTxt}</span></div>
+        <div class="row" style="margin-top:7px">${b('go:'+v.n,ico('door','ic-sm')+'فتح','ghost')}${b('rdone:'+v.k+v.n,'خلصت','g p-ok')}${b('rmore:'+v.k+v.n,`باقي (+${days} ي)`,'g '+(v.k==='pest'?'p-crit':'p-med'))}</div>
         <div class="row" style="margin-top:7px"><input type="text" data-rn="${v.k+v.n}" value="${esc(v.note)}" maxlength="300" placeholder="ملاحظة…" aria-label="ملاحظة مراجعة ${v.n}"></div>
       </div>`;
     };
@@ -1099,7 +1176,7 @@ const VIEW={
       const arr=revs(k),dueN=arr.filter(v=>v.due<=today()).length;
       return`<div class="card"><h2><span>${ico(iconName,'ic-sm')} ${t} (${arr.length})</span>${dueN?`<span class="late" style="font-size:12.5px">${dueN} مستحقة</span>`:''}</h2>${arr.map(one).join('')||'<p class="dim">لا توجد مراجعات.</p>'}</div>`;
     };
-    return`<div class="wrap">${list('pest','مراجعة المبيد','pest')}${list('clean','مراجعة النظافة','clean')}
+    return`<div class="wrap">${list('pest','مراجعة البق / الكتمل','pest')}${list('clean','مراجعة النظافة','clean')}
       <div class="card" style="margin-top:10px"><h2>مدة مراجعة النظافة</h2>
         <div class="seg">${[5,6].map(d=>`<button data-a="days:${d}" aria-pressed="${D.cleanDays===d}">${d} أيام</button>`).join('')}</div>
       </div></div>`;
@@ -1107,10 +1184,11 @@ const VIEW={
 
   rep(){
     const s=stats(),t=repText(),rows=[...D.hist,...(s.visited?[histRow()]:[])];
-    const wCount=workerData().total,bk=bossBuckets(),bUrg=bk.crit.length;
+    const wCount=workerData().total,bk=bossBuckets();
+    const kpiRed=rep==='worker'?s.pestRed:bk.crit.length;
     return`<div class="wrap">
       <div class="kpi-grid">
-        <div class="kpi-card k-crit"><b>${bUrg}</b><span>عاجل / 3 محاولات</span></div>
+        <div class="kpi-card k-crit"><b>${kpiRed}</b><span>${rep==='worker'?'● نقطة حمراء':'● حمراء / الليلة'}</span></div>
         <div class="kpi-card"><b>${pcT(s.comp)}</b><span>الالتزام</span></div>
         <div class="kpi-card"><b>${s.visited}/${s.total}</b><span>التغطية</span></div>
         <div class="kpi-card k-ok"><b>${s.praise}</b><span>للشكر (سليمة)</span></div>
@@ -1122,7 +1200,7 @@ const VIEW={
       </div>
 
       <div class="rep-bar">
-        <span class="dim">${rep==='boss'?'الأولويات + الغرف المتميزة للشكر':'مبيد وصيانة • عربي + أردو'}</span>
+        <span class="dim">${rep==='boss'?'أكثر من 3 مرات ← النقطة الحمراء':'بق/كتمل (>3 ← حمراء) وصيانة'}</span>
         <div class="seg" style="width:132px;padding:3px">
           <button data-a="repview:cards" style="min-height:30px;font-size:12px" aria-pressed="${P.repView!=='text'}">بطاقات</button>
           <button data-a="repview:text" style="min-height:30px;font-size:12px" aria-pressed="${P.repView==='text'}">نص</button>
@@ -1174,7 +1252,7 @@ const VIEW={
       </div>
 
       <div class="card" style="margin-top:10px"><h2>النسخ الاحتياطي</h2>
-        <p class="dim">${storeOk?'محفوظ محليًا على الجهاز مع سجل المحاولات.':'المتصفح يمنع الحفظ المحلي — صدّر ملف JSON.'}</p>
+        <p class="dim">${storeOk?'محفوظ محليًا على الجهاز مع سجل المحاولات والنقطة الحمراء.':'المتصفح يمنع الحفظ المحلي — صدّر ملف JSON.'}</p>
         <div class="row" style="margin-top:8px">
           <button data-a="export" class="g">${ico('dl','ic-sm')}JSON</button>
           <button data-a="exportcsv" class="g">${ico('dl','ic-sm')}CSV</button>
@@ -1187,9 +1265,9 @@ const VIEW={
 
 function updateHeader(s,dn){
   const circ=91.1,off=circ-(circ*(s.cov/100));
-  const rf=$('#ringFg');if(rf){rf.style.strokeDashoffset=off;rf.style.stroke=s.cov===100?'var(--ok-ink)':(s.crit?'var(--hot)':'var(--accent)')}
+  const rf=$('#ringFg');if(rf){rf.style.strokeDashoffset=off;rf.style.stroke=s.cov===100?'var(--ok-ink)':(s.red?'var(--hot)':'var(--accent)')}
   $('#ringPct').textContent=s.cov+'%';
-  $('#cov').textContent=`${s.visited}/${s.total}${s.crit?` • ${s.crit} عاجل`:''}`;
+  $('#cov').textContent=`${s.visited}/${s.total}${s.red?` • ● ${s.red} حمراء`:''}`;
   const ub=$('#undo');ub.disabled=!undoS.length;ub.innerHTML=ico('undo','ic-sm')+'تراجع';
   document.querySelector('[data-a=jump]').innerHTML=ico('search');
   $('#nav').innerHTML=[
@@ -1202,8 +1280,7 @@ function updateHeader(s,dn){
 
 function setWa(){
   const w=$('#wa');if(!w)return;
-  const txt=repText();
-  const u='https://wa.me/?text='+encodeURIComponent(txt);
+  const txt=repText(),u='https://wa.me/?text='+encodeURIComponent(txt);
   w.hidden=!txt||u.length>=12000;
   if(!w.hidden)w.href=u;
 }
@@ -1249,8 +1326,8 @@ function drawChart(){
 /* ===== بحث وخريطة الأولويات ===== */
 function filterMatch(n){
   const r=R(n),p=prio(n),tr=tryInfo(n);
-  if(jFilter==='crit'&&p.tier!=='crit')return false;
-  if(jFilter==='tries'&&tr.total<2)return false;
+  if(jFilter==='red'&&!tr.redDot)return false;
+  if(jFilter==='tries3'&&tr.chTotal<LIMIT&&tr.pestTotal<LIMIT)return false;
   if(jFilter==='praise'&&!isPraiseRoom(n))return false;
   if(jFilter==='high'&&p.tier!=='high')return false;
   if(jFilter==='todo'&&r.v)return false;
@@ -1276,19 +1353,20 @@ const SHEET={
     const r=R(n),hasMess=!!r.c?.includes(0),hasDirty=!!r.c?.includes(1),hasPest=pestOpen(n),tr=tryInfo(n);
     const willTonight=hasPest&&(hasDirty||!!r.cn);
     const lt=P.lastCleanTags||[],same=lt.length&&JSON.stringify([...(r.c||[])].sort())===JSON.stringify([...lt].sort());
-    return`<div class="grab"></div><h2>نظافة ${n} <span class="dim" style="font-size:13px">(محاولة ${tr.total}/${MAX_TRIES})</span></h2>
-      ${willTonight?`<div class="banner crit" style="margin-bottom:8px"><span>عاجل الليلة: وسخة + مبيد</span></div>`:(hasPest?`<div class="banner heat" style="margin-bottom:8px"><span>اختيار «وسخة» يرفعها لأولوية الليلة</span></div>`:'')}
+    const nextN=(tr.hist||0)+1;
+    return`<div class="grab"></div><h2>نظافة ${n} <span class="dim" style="font-size:13px">(مرة رقم ${tr.curCH?tr.chTotal:nextN})</span></h2>
+      ${nextN>LIMIT&&!tr.curCH||tr.chRed?`<div class="banner crit" style="margin-bottom:8px"><span>● تتجاوز 3 مرات ← تدخل النقطة الحمراء</span></div>`:(willTonight?`<div class="banner crit" style="margin-bottom:8px"><span>عاجل الليلة: وسخة + مبيد</span></div>`:(hasPest?`<div class="banner heat" style="margin-bottom:8px"><span>اختيار «وسخة» يرفعها لأولوية الليلة</span></div>`:''))}
       ${lt.length&&!same?`<button data-a="applylast" class="ghost" style="width:100%;font-size:13px;min-height:38px">${ico('copy','ic-sm')}مثل السابقة (${lt.map(i=>TAGS[i][0]).join(' + ')})</button>`:''}
       <div class="clean-opts">
         <button data-a="tag:0" class="opt-mess" aria-pressed="${hasMess}">عدم ترتيب<small>بسيطة</small></button>
-        <button data-a="tag:1" class="opt-dirty ${hasPest?'is-crit':''}" aria-pressed="${hasDirty}">وسخة<small>${hasPest?'الليلة (مع مبيد)':'عالية'}</small></button>
+        <button data-a="tag:1" class="opt-dirty ${hasPest||nextN>LIMIT?'is-crit':''}" aria-pressed="${hasDirty}">وسخة<small>${hasPest?'الليلة (مع مبيد)':'عالية'}</small></button>
       </div>
       <div class="row">${dirty(r)?b('clearclean','مسح','ghost'):''}${b('cleannote',ico('note','ic-sm')+'ملاحظة','g')}${b('cleanok',P.pin?'تم':'تم، التالية','g main')}</div>`;
   },
   heat:n=>{
-    const tr=tryInfo(n);
-    return`<div class="grab"></div><h2>سخان ${n} <span class="dim" style="font-size:13px">(محاولة ${tr.total}/${MAX_TRIES})</span></h2>
-      <div class="stack">${Object.entries(HEAT).map(([k,h])=>b('heat:'+k,h[0]+' '+h[1],R(n).h===k?'main':'p-high',R(n).h===k)).join('')}</div>
+    const tr=tryInfo(n),nextN=tr.curCH?tr.chTotal:tr.hist+1;
+    return`<div class="grab"></div><h2>سخان ${n} <span class="dim" style="font-size:13px">(${nextN>LIMIT?'● النقطة الحمراء':`مرة رقم ${nextN}`})</span></h2>
+      <div class="stack">${Object.entries(HEAT).map(([k,h])=>b('heat:'+k,h[0]+' '+h[1],R(n).h===k?'main':(k==='wait'&&nextN>LIMIT?'p-crit':'p-high'),R(n).h===k)).join('')}</div>
       ${R(n).ht?`<p class="dim" style="margin-top:8px">رُصد ${fmtTime(R(n).ht)}</p>`:''}`;
   },
   floorheat:()=>{
@@ -1302,14 +1380,18 @@ const SHEET={
     <p class="dim">أي رقم من 9 خانات فأكثر يُحجب تلقائيًا.</p>
     <div class="stack">${b('close','تم','main')}</div>`,
   more:n=>{
-    const tr=tryInfo(n),rec=tr.rec;
+    const tr=tryInfo(n),rec=tr.rec,ps=pestStats(n);
     return`<div class="grab"></div><h2>غرفة ${n}</h2>
       <div class="card" style="margin-bottom:10px;background:var(--surface2);border:0">
-        <div class="row" style="justify-content:space-between">
-          <b>سجل المحاولات: ${tr.total}/${MAX_TRIES}</b>
-          <span class="dim">نظافة: ${rec.c} • سخان: ${rec.h} • الاثنين: ${rec.b} • سليمة: ${rec.ok}</span>
+        <div class="step-row">
+          <div><b>سجل نظافة / سخان</b><div class="dim">الإجمالي الحالي: ${tr.chTotal}${tr.chRed?' (● النقطة الحمراء)':''}</div></div>
+          <div class="stepper">${b(`adjt:${n}:-1`,'−')}<b aria-label="العدد">${rec.t||0}</b>${b(`adjt:${n}:1`,'+')}</div>
         </div>
-        ${rec.t?`<div style="margin-top:8px">${b('resettry:'+n,'تصفير محاولات الغرفة','ghost')}</div>`:''}
+        <div class="step-row">
+          <div><b>سجل بق / كتمل</b><div class="dim">الإجمالي الحالي: ${ps.total}${ps.red?' (● النقطة الحمراء)':''}</div></div>
+          <div class="stepper">${b(`adjpm:${n}:-1`,'−')}<b aria-label="العدد">${rec.pm||0}</b>${b(`adjpm:${n}:1`,'+')}</div>
+        </div>
+        ${rec.t||rec.pm?`<div style="margin-top:8px">${b('resettry:'+n,'تصفير كل السجل','ghost')}</div>`:''}
       </div>
       <p style="font-weight:600;font-size:13.5px">تحويل</p>
       <div class="clean-opts">${Object.entries(TRANS).map(([k,t])=>b('trans:'+k,t,'opt-mess',R(n).t===k)).join('')}</div>
@@ -1318,8 +1400,8 @@ const SHEET={
   },
   jump:()=>`<div class="grab"></div><h2>خريطة الأولويات</h2>
     <input type="search" id="jsearch" value="${esc(jQuery)}" placeholder="رقم غرفة أو ملاحظة…" aria-label="بحث" autocomplete="off">
-    <div class="fchips">${[['all','الكل'],['crit','الليلة/3 محاولات'],['tries','2-3 محاولات'],['praise','للشكر (سليمة)'],['high','عالية'],['todo','متبقية'],['lock','مقفلة']].map(x=>`<button data-a="jfilter:${x[0]}" aria-pressed="${jFilter===x[0]}">${x[1]}</button>`).join('')}</div>
-    <div class="legend"><span><i class="l-crit"></i>الليلة/3 محاولات</span><span><i class="l-high"></i>عالية</span><span><i class="l-med"></i>بسيطة</span><span><i class="l-ok"></i>سليمة (★ للشكر)</span><span><i class="l-lock"></i>مقفلة</span></div>
+    <div class="fchips">${[['all','الكل'],['red','● النقطة الحمراء'],['tries3','3+ مرات'],['praise','للشكر (سليمة)'],['high','عالية'],['todo','متبقية'],['lock','مقفلة']].map(x=>`<button data-a="jfilter:${x[0]}" aria-pressed="${jFilter===x[0]}">${x[1]}</button>`).join('')}</div>
+    <div class="legend"><span><i class="l-crit"></i>النقطة الحمراء (&gt;3)</span><span><i class="l-high"></i>عالية (حتى 3)</span><span><i class="l-med"></i>بسيطة</span><span><i class="l-ok"></i>سليمة (★)</span><span><i class="l-lock"></i>مقفلة</span></div>
     <div id="jresults">${jumpResultsHtml()}</div>
     <div class="stack">${b('close','إغلاق')}</div>`,
   ask:()=>`<div class="grab"></div><h2>${esc(sheet.title)}</h2>${sheet.html}<div class="stack">${sheet.btns.map((x,i)=>b('ans:'+i,x[0],x[2]||'')).join('')}</div>`
@@ -1329,10 +1411,10 @@ let noteSnap=false;
 function open(t,x){
   if(t==='jump'){jQuery='';jFilter='all'}
   sheet={t,...x};noteSnap=false;
-  const d=$('#dlg');d.innerHTML=SHEET[t](P.cur);if(!d.open)d.showModal();
+  const d=$('#dlg');d.innerHTML=SHEET[t](sheet.n||P.cur);if(!d.open)d.showModal();
   if(t==='jump')setTimeout(()=>{const s=$('#jsearch');if(s)s.focus()},110);
 }
-const redraw=()=>{if(sheet)$('#dlg').innerHTML=SHEET[sheet.t](P.cur)};
+const redraw=()=>{if(sheet)$('#dlg').innerHTML=SHEET[sheet.t](sheet.n||P.cur)};
 const close=()=>$('#dlg').close();
 const ask=(title,html,btns)=>open('ask',{title,html,btns});
 $('#dlg').addEventListener('close',()=>{
@@ -1430,8 +1512,44 @@ const ACT={
   },
   st(s){const n=P.cur,res=setStatus(n,s);if(res)done(n,res==='cleared'?'أُلغيت':s==='ok'?'سليمة':'مقفلة');render()},
   pest(){
-    const n=P.cur;edit(n,r=>{r.p=r.p?0:1;if(r.s==='lock')delete r.s});
-    const q=issues(n);done(n,R(n).p?(q.tonight?'الليلة: وسخة + مبيد':'مبيد'):'أُلغي المبيد');render();
+    const n=P.cur,was=!!(R(n).p||R(n).pr);
+    edit(n,r=>{
+      if(was){delete r.p;delete r.pr;delete r.pc}
+      else{
+        r.p=1;r.pc=1;
+        if((getRec(n).pm||0)+r.pc>LIMIT)r.pr=1;
+        if(r.s==='lock'||r.s==='ok')delete r.s;
+      }
+    });
+    const ps=pestStats(n),q=issues(n);
+    done(n,ps.active?(ps.red?`● النقطة الحمراء (${ps.total} مرات)`:(q.tonight?'الليلة: وسخة + مبيد':`بق/كتمل (${ps.total})`)): 'أُلغي المبيد');
+    render();
+  },
+  pestbump(n){
+    const target=n||P.cur;
+    edit(target,r=>{
+      r.p=1;r.pc=Math.min(30,(r.pc||((r.p||r.pr)?1:0))+1);
+      if((getRec(target).pm||0)+r.pc>LIMIT)r.pr=1;
+      delete r.s;
+    });
+    const ps=pestStats(target);
+    toast(ps.red?`${target}: ● النقطة الحمراء (${ps.total} مرات)`:`${target}: بق/كتمل (${ps.total} ${ps.total===1?'مرة':'مرات'})`,true);
+    render();
+  },
+  adjt(n,delta){
+    snap();const rec=ensureRec(n);
+    rec.t=Math.max(0,Math.min(MAX_COUNT,(rec.t||0)+(+delta)));
+    if(!rec.t&&!rec.ok&&!rec.pm&&!rec.c&&!rec.h&&!rec.b)delete D.rec[n];
+    save();redraw();
+  },
+  adjpm(n,delta){
+    snap();const rec=ensureRec(n);
+    rec.pm=Math.max(0,Math.min(MAX_COUNT,(rec.pm||0)+(+delta)));
+    if(!rec.t&&!rec.ok&&!rec.pm&&!rec.c&&!rec.h&&!rec.b)delete D.rec[n];
+    const r=D.round.rooms[n];
+    if(r&&pestStats(n).red)r.pr=1;
+    else if(r&&!pestStats(n).red)delete r.pr;
+    save();redraw();
   },
   maint(){const n=P.cur;edit(n,r=>{r.m=r.m?0:1;if(r.s==='lock')delete r.s});done(n,R(n).m?'صيانة':'أُلغيت الصيانة');render()},
   pin(){P.pin=!P.pin;savePrefs();render();toast(P.pin?'مثبّت':'تلقائي')},
@@ -1448,7 +1566,7 @@ const ACT={
     if(r.c?.length){P.lastCleanTags=[...r.c];savePrefs()}
     if(dirty(r)){
       const q=issues(n),tr=tryInfo(n);
-      const lbl=q.tonight?'الليلة: وسخة + مبيد':(tr.maxOut?'3/3 محاولات':(r.c?.includes(1)?`وسخة (${tr.total}/3)`:`عدم ترتيب (${tr.total}/3)`));
+      const lbl=tr.chRed?`● النقطة الحمراء (${tr.chTotal})`:(q.tonight?'الليلة: وسخة + مبيد':(r.c?.includes(1)?`وسخة (${tr.chTotal})`:`عدم ترتيب (${tr.chTotal})`));
       done(n,lbl);
     }
     close();
@@ -1458,7 +1576,7 @@ const ACT={
     if(setHeat(n,k)){
       if(R(n).h){
         const tr=tryInfo(n);
-        done(n,k==='wait'?(tr.maxOut?'سخان (3/3 محاولات)':`سخان (${tr.total}/3)`):HEAT[k][1]);
+        done(n,k==='wait'?(tr.chRed?`● سخان (${tr.chTotal} مرات)`:`سخان (${tr.chTotal})`):HEAT[k][1]);
       }
       close();
     }
@@ -1472,9 +1590,9 @@ const ACT={
       }else render();
     }
   },
-  resettry(n){resetRoomTries(n);toast(`صُفّرت محاولات ${n}`,true);redraw()},
+  resettry(n){resetRoomTries(n);toast(`صُفّر سجل ${n}`,true);redraw()},
   doneclean(n){edit(n,r=>{delete r.c;delete r.cn;resolveIfClear(r)});toast(`${n}: تم النظافة`,true);render()},
-  donepest(n){edit(n,r=>{delete r.p;resolveIfClear(r)});if(D.rev['pest'+n]){delete D.rev['pest'+n];save()}toast(`${n}: تم المبيد`,true);render()},
+  donepest(n){snap();archivePest(n);delete D.rev['pest'+n];save();toast(`${n}: تم المبيد`,true);render()},
   donemaint(n){edit(n,r=>{delete r.m;resolveIfClear(r)});toast(`${n}: تم الصيانة`,true);render()},
   trans(k){edit(P.cur,r=>{if(r.t===k){delete r.t;delete r.tn}else r.t=k});redraw()},
   wipe(){
@@ -1483,7 +1601,13 @@ const ACT={
     close();
   },
   rdone(id){reviewDone(id);render();toast('خلصت المراجعة',true)},
-  rmore(id){reviewMore(id);render();toast('الموعد: '+fmtDay(D.rev[id].due),true)},
+  rmore(id){
+    reviewMore(id);render();
+    if(id.startsWith('pest')){
+      const ps=pestStats(id.slice(4));
+      toast(ps.red?`● النقطة الحمراء (${ps.total} مرات)`:`بق/كتمل (${ps.total}) • ${fmtDay(D.rev[id].due)}`,true);
+    }else toast(`الموعد: ${fmtDay(D.rev[id].due)}`,true);
+  },
   days(d){snap();D.cleanDays=+d;save();render()},
   async copy(){toast(await copy(repText())?'نُسخ لواتساب':'تعذّر النسخ')},
   async copypraise(){const t=praiseText();if(t)toast(await copy(t)?'نُسخت رسالة الشكر':'تعذّر النسخ')},
@@ -1495,7 +1619,7 @@ const ACT={
   wa(){copy(repText())},
   newround(){
     const s=stats(),left=s.total-s.visited,rv=revs().length;
-    ask('بدء جولة جديدة؟',`<p>${left?`بقيت ${left} غرفة. `:''}تُحفظ محاولات الغرف المزورة وسجل السليمة، وتنتقل السخانات المعلّقة (${s.wait}) تلقائيًا.</p>${rv?`<label class="chk"><input type="checkbox" id="carry" checked><span>نقل المراجعات (${rv})</span></label>`:''}`,[
+    ask('بدء جولة جديدة؟',`<p>${left?`بقيت ${left} غرفة. `:''}تُحفظ عدّادات النظافة/السخان والبق/الكتمل وسجل السليمة، وتنتقل السخانات المعلّقة (${s.wait}) تلقائيًا.</p>${rv?`<label class="chk"><input type="checkbox" id="carry" checked><span>نقل المراجعات (${rv})</span></label>`:''}`,[
       ['بدء الجديدة',()=>{startRound($('#carry')?.checked??true);tab='round';toast('بدأت جولة جديدة',true)},'hot'],
       ['إلغاء',()=>{}]
     ]);
@@ -1507,11 +1631,11 @@ const ACT={
   export(){dlFile('sakan-'+today()+'.json',JSON.stringify(D),'application/json')},
   exportcsv(){
     const q=v=>`"${String(v??'').replace(/"/g,'""')}"`;
-    const head=['الدور','الغرفة','المحاولات','الأولوية','تستحق الشكر','الحالة','النظافة','السخان','مبيد','صيانة','تحويل','ملاحظات'];
+    const head=['الدور','الغرفة','النقطة الحمراء','مرات نظافة/سخان','مرات بق/كتمل','الأولوية','تستحق الشكر','الحالة','النظافة','السخان','مبيد','صيانة','تحويل','ملاحظات'];
     const lines=[head.map(q).join(',')];
     for(const n of ORD){
-      const r=R(n),p=prio(n),tr=tryInfo(n);
-      lines.push([D.floors[FL[n]][0],n,`${tr.total}/${MAX_TRIES}`,p.label,isPraiseRoom(n)?'نعم':'',r.s==='ok'?'سليمة':r.s==='lock'?'مقفلة':'',(r.c||[]).map(i=>TAGS[i][0]).join(' + '),r.h?HEAT[r.h][1]:'',r.p?'نعم':'',r.m?'نعم':'',r.t?TRANS[r.t]:'',[r.cn,r.wn].filter(Boolean).join(' | ')].map(q).join(','));
+      const r=R(n),p=prio(n),tr=tryInfo(n),ps=pestStats(n);
+      lines.push([D.floors[FL[n]][0],n,tr.redDot?'نعم':'',tr.chTotal,ps.total,p.label,isPraiseRoom(n)?'نعم':'',r.s==='ok'?'سليمة':r.s==='lock'?'مقفلة':'',(r.c||[]).map(i=>TAGS[i][0]).join(' + '),r.h?HEAT[r.h][1]:'',ps.active?'نعم':'',r.m?'نعم':'',r.t?TRANS[r.t]:'',[r.cn,r.wn].filter(Boolean).join(' | ')].map(q).join(','));
     }
     dlFile('sakan-'+today()+'.csv','\uFEFF'+lines.join('\n'),'text/csv;charset=utf-8');
   }
