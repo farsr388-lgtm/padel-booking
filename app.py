@@ -37,7 +37,7 @@ HTML = r'''
 <head>
 <meta charset="utf-8">
 <title>جولات السكن</title>
-<meta name="description" content="جولات السكن السريعة: أولويات لونية، النقطة الحمراء لمن يتجاوز 3 مرات، سجل دائم للسخانات المصادرة، ترشيح الغرف المتميزة للشكر، وتراجع فوري.">
+<meta name="description" content="جولات السكن السريعة للغرف 101-107: خاصية رجوع واضحة، أولويات لونية، النقطة الحمراء لمن يتجاوز 3 مرات، سجل دائم للسخانات المصادرة، وترشيح الغرف المتميزة للشكر.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -66,6 +66,9 @@ HTML = r'''
   --high-bg:#ffead5;--high-ink:#9c2a10;--high-bd:#fd853a;--high-door-a:#b54708;--high-door-b:#5c2004;--high-glow:rgba(253,133,58,.36);
   --crit-bg:#d92d20;--crit-ink:#ffffff;--crit-bd:#912018;--crit-door-a:#c02318;--crit-door-b:#570c07;--crit-glow:rgba(255,107,94,.44);
 
+  /* لون مستقل ومميّز لخاصية رجوع حتى لا يختلط بألوان حالات الغرف */
+  --undo:#1d4ed8;--onundo:#ffffff;--undo-soft:#e0ecff;--undo-ink:#1e3a8a;
+
   --accent:#0f5054;--onaccent:#fff;--hot:#d92d20;--onhot:#fff;
   --radius:16px;--radius-sm:12px;--radius-pill:999px;
   --nav-h:66px;
@@ -81,6 +84,7 @@ HTML = r'''
     --med-bg:#473307;--med-ink:#ffd570;--med-bd:#9c700c;
     --high-bg:#552309;--high-ink:#feb273;--high-bd:#b84c0c;
     --crit-bg:#d92d20;--crit-ink:#ffffff;--crit-bd:#ff8a80;
+    --undo:#2563eb;--onundo:#ffffff;--undo-soft:rgba(59,130,246,.20);--undo-ink:#93c5fd;
     --accent:#1a7a7e;--hot:#ff5a4e;--onhot:#fff;
   }
 }
@@ -95,6 +99,7 @@ HTML = r'''
   --med-bg:#473307;--med-ink:#ffd570;--med-bd:#9c700c;
   --high-bg:#552309;--high-ink:#feb273;--high-bd:#b84c0c;
   --crit-bg:#d92d20;--crit-ink:#ffffff;--crit-bd:#ff8a80;
+  --undo:#2563eb;--onundo:#ffffff;--undo-soft:rgba(59,130,246,.20);--undo-ink:#93c5fd;
   --accent:#1a7a7e;--hot:#ff5a4e;--onhot:#fff;
 }
 :root[data-theme=light]{color-scheme:light}
@@ -109,7 +114,7 @@ body{
 }
 button,input,textarea{font:inherit;color:inherit}
 svg.ic{width:19px;height:19px;flex:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;fill:none}
-svg.ic-sm{width:15.5px;height:15.5px}
+svg.ic-sm{width:16px;height:16px}
 svg.ic-lg{width:23px;height:23px}
 
 button,.btn{
@@ -122,7 +127,7 @@ button,.btn{
 }
 button:active,.btn:active{transform:scale(.955)}
 button:disabled{opacity:.38;pointer-events:none}
-:focus-visible{outline:2.5px solid var(--hot);outline-offset:2px}
+:focus-visible{outline:2.5px solid var(--undo);outline-offset:2px}
 .main{background:var(--accent);color:var(--onaccent);box-shadow:0 6px 16px rgba(15,80,84,.22)}
 .hot{background:var(--hot);color:var(--onhot);box-shadow:0 6px 16px rgba(217,45,32,.24)}
 .ghost{background:transparent;border:1px solid var(--line-strong)}
@@ -154,7 +159,14 @@ textarea{min-height:84px;resize:vertical;line-height:1.55}
 .brand-txt h1{margin:0;font-size:15.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .brand-txt span{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .icon-btn{min-width:38px;min-height:38px;padding:0;border-radius:50%;background:var(--surface2)}
-.top-undo{min-height:38px;padding:0 11px;border-radius:var(--radius-pill);font-size:13px}
+.top-undo{
+  min-height:38px;padding:0 13px;border-radius:var(--radius-pill);
+  font-size:13.5px;font-weight:700;border:1px solid var(--line-strong);
+}
+.top-undo:not(:disabled){
+  background:var(--undo);color:var(--onundo);border-color:transparent;
+  box-shadow:0 4px 14px rgba(29,78,216,.34);
+}
 
 main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .wrap{max-width:680px;margin:0 auto;padding:12px 14px calc(var(--nav-h) + env(safe-area-inset-bottom,0px) + 26px)}
@@ -186,7 +198,7 @@ p{margin:5px 0}.dim{color:var(--dim);font-size:13px}
 .scroll>*{flex:none}
 
 .door-card{
-  position:relative;flex:1;min-height:192px;
+  position:relative;flex:1;min-height:190px;
   border-radius:26px;padding:11px 12px 12px;
   display:flex;flex-direction:column;justify-content:space-between;
   color:#fff;overflow:hidden;touch-action:pan-y;user-select:none;-webkit-user-select:none;
@@ -222,8 +234,11 @@ p{margin:5px 0}.dim{color:var(--dim);font-size:13px}
 .rdot.pulse{animation:rdPulse 1.5s ease-in-out infinite}
 @keyframes rdPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.3);opacity:.7}}
 
-.plate{position:relative;z-index:2;display:grid;grid-template-columns:50px minmax(0,1fr) 50px;align-items:center;gap:4px;margin:auto 0}
-.plate>.nav-arr{background:rgba(255,255,255,.13);color:#fff;height:70px;border-radius:18px;padding:0;border:1px solid rgba(255,255,255,.12)}
+.plate{position:relative;z-index:2;display:grid;grid-template-columns:56px minmax(0,1fr) 56px;align-items:center;gap:4px;margin:auto 0}
+.plate>.nav-arr{
+  background:rgba(255,255,255,.15);color:#fff;height:74px;border-radius:18px;padding:4px 2px;
+  border:1px solid rgba(255,255,255,.16);flex-direction:column;gap:2px;font-size:10.5px;font-weight:600;
+}
 .plate>.num-wrap{position:relative;background:none;height:auto;color:#fff;flex-direction:column;gap:2px;padding:3px 0;will-change:transform}
 .plate .num-txt{font-size:clamp(68px,22vw,118px);line-height:.94;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.025em;text-shadow:0 8px 26px rgba(0,0,0,.28)}
 .plate .num-sub{font-size:12px;color:rgba(255,255,255,.8);font-weight:500;display:inline-flex;align-items:center;gap:5px}
@@ -257,8 +272,8 @@ p{margin:5px 0}.dim{color:var(--dim);font-size:13px}
 /* ===== Cells: color = priority ===== */
 .cells{flex:none}
 .cells button{
-  position:relative;padding:0;min-width:48px;min-height:42px;
-  font-size:15.5px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;
+  position:relative;padding:0;min-width:48px;min-height:44px;
+  font-size:16px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;
   border-radius:12px;border:1.5px solid var(--line-strong);
   background:var(--surface);color:var(--ink);
 }
@@ -301,39 +316,31 @@ p{margin:5px 0}.dim{color:var(--dim);font-size:13px}
 .acts .sm{min-height:39px;flex-direction:row;gap:5px;font-size:12.5px;background:var(--surface);border:1px solid var(--line)}
 .acts .sm[aria-pressed=true]{background:var(--accent);color:#fff;border-color:transparent}
 
-/* ===== شريط التراجع الثابت تحت الإبهام ===== */
+/* ===== شريط «رجوع» البارز تحت الإبهام ===== */
 .undo-bar{
   flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:stretch;
 }
 .undo-bar button{
-  min-height:42px;border-radius:14px;font-size:13px;padding:4px 11px;
+  min-height:46px;border-radius:15px;font-size:13.5px;padding:5px 12px;
   background:var(--surface);border:1px solid var(--line-strong);
   box-shadow:0 2px 8px rgba(10,36,38,.05);
 }
-.undo-bar .ub-main{justify-content:flex-start;gap:7px;overflow:hidden}
+.undo-bar .ub-main{justify-content:flex-start;gap:8px;overflow:hidden}
 .undo-bar .ub-main:not(:disabled){
-  background:color-mix(in srgb,var(--accent) 9%,var(--surface));
-  border-color:color-mix(in srgb,var(--accent) 30%,transparent);
-}
-:root[data-theme=dark] .undo-bar .ub-main:not(:disabled){
-  background:color-mix(in srgb,#7de6dc 11%,var(--surface));
-  border-color:rgba(125,230,220,.26);
-}
-@media(prefers-color-scheme:dark){
-  :root:not([data-theme=light]) .undo-bar .ub-main:not(:disabled){
-    background:color-mix(in srgb,#7de6dc 11%,var(--surface));
-    border-color:rgba(125,230,220,.26);
-  }
+  background:var(--undo);color:var(--onundo);border-color:transparent;
+  box-shadow:0 6px 18px rgba(29,78,216,.30);
 }
 .undo-bar .ub-txt{
   flex:1;text-align:start;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-  font-weight:700;font-size:13px;
+  font-weight:700;font-size:14.5px;
 }
-.undo-bar .ub-txt small{color:var(--dim);font-weight:500;margin-inline-start:5px;font-size:12px}
-.undo-bar .ub-hist{gap:5px;padding-inline:10px;font-variant-numeric:tabular-nums;font-size:12.5px}
-.undo-bar .ub-redo{min-width:68px;padding-inline:9px;font-size:12.5px}
+.undo-bar .ub-txt small{opacity:.88;font-weight:500;margin-inline-start:6px;font-size:12px}
+.undo-bar .ub-hist{gap:5px;padding-inline:11px;font-variant-numeric:tabular-nums;font-size:13px}
+.undo-bar .ub-hist:not(:disabled){background:var(--undo-soft);color:var(--undo-ink);border-color:color-mix(in srgb,var(--undo) 30%,transparent)}
+.undo-bar .ub-redo{min-width:72px;padding-inline:10px;font-size:13px}
+.undo-bar .ub-redo:not(:disabled){background:var(--undo-soft);color:var(--undo-ink);border-color:color-mix(in srgb,var(--undo) 30%,transparent)}
 
-/* ===== قائمة سجل التراجع ===== */
+/* ===== قائمة سجل الرجوع ===== */
 .uh-list{display:flex;flex-direction:column;gap:6px;max-height:52vh;overflow:auto;margin-bottom:8px}
 .uh-row{
   width:100%;justify-content:space-between;min-height:46px;padding:8px 12px;
@@ -341,7 +348,7 @@ p{margin:5px 0}.dim{color:var(--dim);font-size:13px}
 }
 .uh-row span{text-align:start;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .uh-row small{color:var(--dim);font-size:12px;font-weight:500;flex:none;font-variant-numeric:tabular-nums}
-.uh-row.is-top{background:color-mix(in srgb,var(--accent) 14%,var(--surface));border:1px solid color-mix(in srgb,var(--accent) 32%,transparent)}
+.uh-row.is-top{background:var(--undo-soft);color:var(--undo-ink);border:1px solid color-mix(in srgb,var(--undo) 35%,transparent)}
 
 /* ===== Dock ===== */
 .dock-wrap{position:fixed;inset-inline:0;bottom:0;z-index:30;padding:0 14px calc(env(safe-area-inset-bottom,0px) + 10px);pointer-events:none;display:flex;justify-content:center}
@@ -405,7 +412,6 @@ nav.dock .badge{position:absolute;top:4px;left:50%;transform:translateX(-18px);m
 .task-acts{display:flex;gap:5px;flex:none;flex-wrap:wrap;justify-content:flex-end}
 .task-acts button{min-height:34px;padding:2px 9px;font-size:12px;border-radius:10px}
 
-/* ===== سجل تم المصادرة ===== */
 .conf-box{
   background:color-mix(in srgb,var(--high-bg) 35%,var(--surface));
   border:1px solid color-mix(in srgb,var(--high-bd) 55%,transparent);
@@ -510,10 +516,10 @@ dialog h2{margin:0 0 10px;font-size:18.5px}
 #toast .t-msg{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #toast .t-acts{display:flex;gap:5px;flex:none}
 #toast .t-undo{
-  min-height:32px;padding:2px 12px;border-radius:var(--radius-pill);
-  background:rgba(255,255,255,.22);color:#fff;font-size:12.5px;font-weight:700;flex:none;
+  min-height:34px;padding:3px 14px;border-radius:var(--radius-pill);
+  background:var(--undo);color:#fff;font-size:13px;font-weight:700;flex:none;
 }
-#toast .t-undo.alt{background:rgba(255,255,255,.12);font-weight:600}
+#toast .t-undo.alt{background:rgba(255,255,255,.16);color:#fff;font-weight:600}
 
 .theme-pill{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--surface2);border-radius:12px;padding:4px}
 .theme-pill button{min-height:38px;background:none;border-radius:9px;font-size:13.5px;color:var(--dim)}
@@ -521,11 +527,11 @@ dialog h2{margin:0 0 10px;font-size:18.5px}
 
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}button:active{transform:none}}
 @media(max-height:700px){
-  .door-card{min-height:146px;padding:8px 10px 9px}
-  .plate .num-txt{font-size:58px}.plate>.nav-arr{height:52px}
+  .door-card{min-height:148px;padding:8px 10px 9px}
+  .plate .num-txt{font-size:58px}.plate>.nav-arr{height:58px;font-size:10px}
   .acts button{min-height:42px}.acts .big{min-height:48px;font-size:16.5px}
   .acts .sm{min-height:34px;font-size:12px}
-  .undo-bar button{min-height:37px;font-size:12.5px}
+  .undo-bar button{min-height:40px;font-size:12.5px}
   .map{max-height:80px}
 }
 </style>
@@ -543,12 +549,12 @@ dialog h2{margin:0 0 10px;font-size:18.5px}
     </div>
     <div class="brand-txt">
       <h1>جولات السكن</h1>
-      <span id="cov">0/0</span>
+      <span id="cov">0/7</span>
     </div>
   </div>
   <button class="icon-btn" data-a="jump" aria-label="بحث وخريطة الغرف" title="بحث"></button>
   <button class="icon-btn" data-a="theme" id="themeBtn" aria-label="المظهر" title="المظهر"></button>
-  <button class="top-undo" id="undo" data-a="undo" aria-label="تراجع"></button>
+  <button class="top-undo" id="undo" data-a="undo" aria-label="رجوع عن آخر خطوة"></button>
 </header>
 
 <main id="view"></main>
@@ -562,7 +568,7 @@ dialog h2{margin:0 0 10px;font-size:18.5px}
 <div id="toast" role="status" aria-live="polite">
   <span class="t-msg" id="toastMsg"></span>
   <span class="t-acts">
-    <button class="t-undo" id="toastUndo" data-a="undo" hidden>تراجع</button>
+    <button class="t-undo" id="toastUndo" data-a="undo" hidden>رجوع</button>
     <button class="t-undo alt" id="toastRedo" data-a="redo" hidden>إعادة</button>
   </span>
 </div>
@@ -603,9 +609,10 @@ const IC={
 };
 const ico=(n,c='')=>`<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true">${IC[n]||''}</svg>`;
 
-/* ===== ثوابت ===== */
+/* ===== ثوابت (الغرف 101 إلى 107 فقط) ===== */
 const KEY='sakan.data.v1', PKEY='sakan.prefs.v1', UKEY='sakan.undo.v1';
 const MAXH=120, MAXU=25, MAXU_PERSIST=12, MAX_CONF=300, PEST_DAYS=3, LIMIT=3, MAX_COUNT=99;
+const ALLOWED_ROOMS=['101','102','103','104','105','106','107'];
 const TAGS=[['عدم ترتيب','بے ترتیبی'],['وسخة','گندگی']];
 const HEAT={wait:['⏳','سخان معلّق'],taken:['✅','تم المصادرة'],basket:['📥','بالسبت']};
 const TRANS={in:'داخلي',out:'خارجي'};
@@ -621,8 +628,8 @@ const fmtTime=t=>new Intl.DateTimeFormat('ar-u-ca-gregory-nu-latn',{timeZone:'As
 const fmtClock=t=>t?new Intl.DateTimeFormat('ar-u-ca-gregory-nu-latn',{timeZone:'Asia/Riyadh',hour:'numeric',minute:'2-digit'}).format(t):'';
 const newRound=()=>({id:Date.now().toString(36),t:Date.now(),rooms:{}});
 
-const FLOORS=[['دور 100','101-119'],['دور 200','201-219'],['د1','301-319'],['د2','401-419'],['د3','501-519'],['د4','601-619'],['د5','701-719']];
-const blank=()=>({tv:6,site:'سكن جامعة 3',siteUr:'جامعہ 3 ہاسٹل',floors:FLOORS.map(f=>[...f]),cleanDays:5,round:newRound(),rev:{},rec:{},conf:[],hist:[],at:0});
+const FLOORS=[['دور 100','101-107']];
+const blank=()=>({tv:7,site:'سكن جامعة 3',siteUr:'جامعہ 3 ہاسٹل',floors:FLOORS.map(f=>[...f]),cleanDays:5,round:newRound(),rev:{},rec:{},conf:[],hist:[],at:0});
 
 function parseRooms(txt){
   const out=[],seen=new Set(),clean=latin(txt).replace(/\s*([-–—])\s*/g,'$1');
@@ -638,16 +645,17 @@ const num=(x,d=0)=>Number.isFinite(x)?x:d;
 
 function sanitize(x){
   if(!x||typeof x!=='object'||!x.round||typeof x.round.rooms!=='object')throw Error('بيانات غير صالحة');
-  const isV2=x.tv>=2,d=blank();
+  const isV2=x.tv>=2,isV7=x.tv>=7,d=blank();
+  const allowed=isV7?null:new Set(ALLOWED_ROOMS);
   d.site=str(x.site,60)||d.site;d.siteUr=str(x.siteUr,60)||d.siteUr;
-  if(Array.isArray(x.floors)){
+  if(isV7&&Array.isArray(x.floors)){
     const f=x.floors.slice(0,40).filter(Array.isArray).map(f=>[str(f[0],30),str(f[1],200)]).filter(f=>parseRooms(f[1]).length);
     if(f.length)d.floors=f;
   }
   d.cleanDays=x.cleanDays===6?6:5;d.at=num(x.at);
   d.round={id:str(x.round.id,20)||d.round.id,t:num(x.round.t,Date.now()),rooms:{}};
   for(const[k,r]of Object.entries(x.round.rooms||{})){
-    if(!/^\d{1,5}$/.test(k)||!r||typeof r!=='object')continue;
+    if(!/^\d{1,5}$/.test(k)||(allowed&&!allowed.has(k))||!r||typeof r!=='object')continue;
     const o={};if(r.v)o.v=1;if(['ok','lock'].includes(r.s))o.s=r.s;
     const rawC=Array.isArray(r.c)?r.c:[];
     const mapped=isV2?rawC.filter(i=>i===0||i===1):rawC.filter(i=>Number.isInteger(i)&&i>=0&&i<7).map(i=>(i===2||i===3||i===6)?0:1);
@@ -661,12 +669,12 @@ function sanitize(x){
     d.round.rooms[k]=o;
   }
   for(const r of Object.values(x.rev||{})){
-    if(!r||!['pest','clean'].includes(r.k)||!/^\d{1,5}$/.test(r.n)||!/^\d{4}-\d\d-\d\d$/.test(r.due)||isNaN(Date.parse(r.due+'T00:00:00Z')))continue;
+    if(!r||!['pest','clean'].includes(r.k)||!/^\d{1,5}$/.test(r.n)||(allowed&&!allowed.has(r.n))||!/^\d{4}-\d\d-\d\d$/.test(r.due)||isNaN(Date.parse(r.due+'T00:00:00Z')))continue;
     d.rev[r.k+r.n]={k:r.k,n:r.n,due:r.due,c:num(r.c),src:str(r.src,20),again:str(r.again,20),note:str(r.note)};
   }
   if(x.rec&&typeof x.rec==='object'){
     for(const[k,v]of Object.entries(x.rec)){
-      if(!/^\d{1,5}$/.test(k)||!v||typeof v!=='object')continue;
+      if(!/^\d{1,5}$/.test(k)||(allowed&&!allowed.has(k))||!v||typeof v!=='object')continue;
       const t=Math.max(0,Math.min(MAX_COUNT,Math.round(num(v.t))));
       const ok=Math.max(0,Math.round(num(v.ok)));
       const c=Math.max(0,Math.round(num(v.c)));
@@ -678,7 +686,7 @@ function sanitize(x){
     }
   }
   if(Array.isArray(x.conf)){
-    d.conf=x.conf.filter(c=>c&&/^\d{1,5}$/.test(String(c.n))&&Number.isFinite(c.t)).map(c=>({
+    d.conf=x.conf.filter(c=>c&&/^\d{1,5}$/.test(String(c.n))&&(!allowed||allowed.has(String(c.n)))&&Number.isFinite(c.t)).map(c=>({
       id:str(c.id,32).replace(/:/g,'_')||(num(c.t).toString(36)+'_'+String(c.n)),
       n:String(c.n),
       f:str(c.f,30),
@@ -688,7 +696,6 @@ function sanitize(x){
       note:str(c.note,200)
     }));
   }
-  /* ترحيل تلقائي لأي غرفة مكتوب عليها «تم المصادرة» في الجولة الحالية إلى السجل الدائم */
   for(const[k,r]of Object.entries(d.round.rooms)){
     if(r.h==='taken'&&!d.conf.some(c=>c.n===k&&c.rid===d.round.id)){
       const fi=d.floors.findIndex(fl=>parseRooms(fl[1]).includes(k));
@@ -713,8 +720,10 @@ const store={
   get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}},
   set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}}
 };
-let D;try{D=sanitize(store.get(KEY))}catch{D=blank()}
-const P=Object.assign({cur:'',pin:false,map:false,shield:true,rooms:false,theme:'auto',repView:'cards',lastCleanTags:[]},store.get(PKEY)||{});
+const rawStored=store.get(KEY);
+const upgradedToV7=!!(rawStored&&typeof rawStored==='object'&&!(rawStored.tv>=7));
+let D;try{D=sanitize(rawStored)}catch{D=blank()}
+const P=Object.assign({cur:'101',pin:false,map:false,shield:true,rooms:true,theme:'auto',repView:'cards',lastCleanTags:[]},store.get(PKEY)||{});
 P.lastCleanTags=(P.lastCleanTags||[]).filter(i=>i===0||i===1);
 
 let ORD=[],FL={},undoS=[],redoS=[],tab='round',rep='boss',chartMode='comp',sheet=null,impD=null,storeOk=true;
@@ -729,7 +738,12 @@ function loadUndo(){
 function saveUndo(){
   try{store.set(UKEY,undoS.slice(-MAXU_PERSIST))}catch{}
 }
-loadUndo();
+if(upgradedToV7){
+  undoS=[];redoS=[];saveUndo();
+  P.cur='101';P.rooms=true;
+}else{
+  loadUndo();
+}
 
 function index(){
   ORD=[];FL={};
@@ -740,6 +754,7 @@ index();
 const resume=()=>{P.cur=ORD.find(n=>!R(n).v)||ORD[0]||''};
 function savePrefs(){store.set(PKEY,P)}
 function save(){D.at=Date.now();storeOk=store.set(KEY,D);savePrefs()}
+if(upgradedToV7)save();
 
 /* ===== سجل «تم المصادرة» الدائم ===== */
 const confList=()=>[...(D.conf||[])].sort((a,b)=>b.t-a.t);
@@ -766,7 +781,7 @@ function syncConf(n,isTaken,spottedAt){
   }
 }
 
-/* ===== نظام التراجع والإعادة السهل ===== */
+/* ===== نظام «رجوع» والإعادة الواضح ===== */
 function snap(lbl='تعديل',keepRedo=false){
   undoS.push({s:JSON.stringify([D,P.cur]),lbl:String(lbl||'تعديل'),t:Date.now()});
   if(undoS.length>MAXU)undoS.shift();
@@ -775,13 +790,13 @@ function snap(lbl='تعديل',keepRedo=false){
 }
 function undo(){
   const u=undoS.pop();
-  if(!u)return toast('لا يوجد ما يمكن التراجع عنه');
+  if(!u)return toast('لا توجد خطوة للرجوع عنها');
   redoS.push({s:JSON.stringify([D,P.cur]),lbl:u.lbl||'تعديل',t:Date.now()});
   if(redoS.length>MAXU)redoS.shift();
-  try{[D,P.cur]=JSON.parse(u.s)}catch{return toast('تعذّر التراجع')}
+  try{[D,P.cur]=JSON.parse(u.s)}catch{return toast('تعذّر الرجوع')}
   index();save();saveUndo();
   render();if(sheet&&sheet.t!=='ask')redraw();
-  toast(`تراجع عن: ${u.lbl||'آخر خطوة'}`,true);
+  toast(`تم الرجوع عن: ${u.lbl||'آخر خطوة'}`,true);
 }
 function redo(){
   const r=redoS.pop();
@@ -791,7 +806,7 @@ function redo(){
   try{[D,P.cur]=JSON.parse(r.s)}catch{return toast('تعذّرت الإعادة')}
   index();save();saveUndo();
   render();if(sheet&&sheet.t!=='ask')redraw();
-  toast(`أُعيد: ${r.lbl||'آخر خطوة'}`,true);
+  toast(`تمت إعادة: ${r.lbl||'آخر خطوة'}`,true);
 }
 function undoTo(steps){
   const n=Math.min(+steps||0,undoS.length);
@@ -806,7 +821,7 @@ function undoTo(steps){
   }
   index();save();saveUndo();
   if(sheet)close();else render();
-  toast(n===1?`تراجع عن: ${lastLbl}`:`رجعت ${n} خطوات (${lastLbl})`,true);
+  toast(n===1?`تم الرجوع عن: ${lastLbl}`:`رجعت ${n} خطوات (${lastLbl})`,true);
 }
 
 function applyTheme(){
@@ -1010,9 +1025,8 @@ const histRow=()=>{const s=stats();return[D.round.t,s.total,s.visited,s.locked,s
 function startRound(carry){
   snap('إنهاء الجولة وبدء جديدة');
   if(stats().visited)D.hist=[...D.hist,histRow()].slice(-MAXH);
-  /* حفظ كل السخانات المكتوب عليها «تم المصادرة» حتى لو سُوّيت بدون زيارة الغرفة */
   for(const[n,r]of Object.entries(D.round.rooms)){
-    if(!r||typeof r!=='object')continue;
+    if(!r||typeof r!=='object'||!(n in FL))continue;
     if(r.h==='taken'){
       syncConf(n,true,r.ht||D.round.t||Date.now());
       const rec=ensureRec(n);
@@ -1034,7 +1048,7 @@ function startRound(carry){
     }
   }
   const old=D.round.rooms;D.round=newRound();
-  for(const[n,r]of Object.entries(old))if(r.h==='wait')D.round.rooms[n]={h:'wait',ht:r.ht,hc:1};
+  for(const[n,r]of Object.entries(old))if(r.h==='wait'&&(n in FL))D.round.rooms[n]={h:'wait',ht:r.ht,hc:1};
   if(!carry)D.rev={};
   sessT0=0;sessCount=0;P.cur=ORD[0]||'';save();
 }
@@ -1167,7 +1181,7 @@ const REP={
 };
 const repText=()=>REP[rep]().trim();
 
-/* ===== إشعار التراجع السريع ===== */
+/* ===== إشعار الرجوع السريع (6.5 ثوانٍ مع زري رجوع وإعادة) ===== */
 let tT;
 function toast(m,withUndo=false){
   const t=$('#toast'),ub=$('#toastUndo'),rb=$('#toastRedo');
@@ -1178,7 +1192,7 @@ function toast(m,withUndo=false){
   rb.hidden=!showR;
   t.classList.add('on');
   clearTimeout(tT);
-  tT=setTimeout(()=>t.classList.remove('on'),(showU||showR)?6000:2600);
+  tT=setTimeout(()=>t.classList.remove('on'),(showU||showR)?6500:2600);
 }
 function reject(m){
   toast(m);try{navigator.vibrate?.([35,35,35])}catch{}
@@ -1331,7 +1345,6 @@ const VIEW={
 
     return`<div id="round">
       <div class="alerts-row">
-        ${P.rooms?'':`<div class="banner"><span>${ORD.length} غرفة — طابق العدد</span>${b('tab:set','ضبط')}</div>`}
         ${dn.length?`<div class="banner"><span>مراجعات مستحقة: ${dn.length}</span>${b('tab:rev','عرض')}</div>`:''}
         ${fWait.length?`<div class="banner heat"><span>سخانات ${esc(D.floors[f][0])}: ${fWait.length} معلّق</span>${b('floorheat','تسوية')}</div>`:''}
       </div>
@@ -1351,12 +1364,12 @@ const VIEW={
         </div>
 
         <div class="plate">
-          <button class="nav-arr" data-a="step:-1" aria-label="السابقة">${ico('arrR')}</button>
+          <button class="nav-arr" data-a="step:-1" aria-label="الغرفة السابقة">${ico('arrR')}<span>السابقة</span></button>
           <button class="num-wrap ${animCls}" id="plateNum" data-a="jump" aria-label="غرفة ${n}">
             <span class="num-txt">${n}</span>
             <span class="num-sub">${ico('search','ic-sm')} بحث • نظافة/سخان: ${tr.chTotal} • بق/كتمل: ${ps.total}</span>
           </button>
-          <button class="nav-arr" data-a="step:1" aria-label="التالية">${ico('arrL')}</button>
+          <button class="nav-arr" data-a="step:1" aria-label="الغرفة التالية">${ico('arrL')}<span>التالية</span></button>
         </div>
 
         <div class="door-bot">
@@ -1384,12 +1397,12 @@ const VIEW={
         <button data-a="sheet:more" class="sm">${ico('more','ic-sm')}المزيد</button>
       </div>
 
-      <div class="undo-bar" role="group" aria-label="التراجع والإعادة">
+      <div class="undo-bar" role="group" aria-label="الرجوع والإعادة">
         <button class="ub-main" data-a="undo"${undoS.length?'':' disabled'}>
           ${ico('undo','ic-sm')}
-          <span class="ub-txt">${lastUndo?`تراجع<small>${esc(lastUndo.lbl)}</small>`:`لا يوجد تراجع`}</span>
+          <span class="ub-txt">${lastUndo?`رجوع<small>${esc(lastUndo.lbl)}</small>`:`لا توجد خطوة للرجوع`}</span>
         </button>
-        <button class="ub-hist" data-a="sheet:undohist"${undoS.length?'':' disabled'} title="سجل الخطوات" aria-label="سجل التراجع">${ico('clock','ic-sm')}${undoS.length}</button>
+        <button class="ub-hist" data-a="sheet:undohist"${undoS.length?'':' disabled'} title="سجل الرجوع" aria-label="سجل الرجوع">${ico('clock','ic-sm')}<span>${undoS.length}</span></button>
         <button class="ub-redo" data-a="redo"${redoS.length?'':' disabled'} aria-label="إعادة">${ico('redo','ic-sm')}إعادة</button>
       </div>
     </div>`;
@@ -1473,7 +1486,7 @@ const VIEW={
       </div>
 
       <div class="card" style="margin-top:10px"><h2>الغرف (${ORD.length})</h2>
-        <p class="dim">مثال: 701-719 أو 701-710، 715.</p>
+        <p class="dim">الحالية: 101-107 (يمكنك التعديل لاحقًا متى شئت).</p>
         ${D.floors.map((f,i)=>`<div class="fr"><input type="text" data-f="${i}:0" value="${esc(f[0])}" maxlength="30" aria-label="اسم الدور"><input type="text" data-f="${i}:1" value="${esc(f[1])}" dir="ltr" maxlength="200" aria-label="غرف ${esc(f[0])}">${b('fdel:'+i,ico('trash','ic-sm'),'')}</div>`).join('')}
         <div class="row" style="margin-top:8px">${b('fadd','إضافة دور','g')}${b('confirmrooms',P.rooms?'معتمد':'اعتماد العدد','g'+(P.rooms?'':' main'))}</div>
       </div>
@@ -1495,7 +1508,7 @@ const VIEW={
       </div>
 
       <div class="card" style="margin-top:10px"><h2>النسخ الاحتياطي</h2>
-        <p class="dim">${storeOk?'محفوظ محليًا على الجهاز مع سجل المصادرات وآخر 12 خطوة تراجع.':'المتصفح يمنع الحفظ المحلي — صدّر ملف JSON.'}</p>
+        <p class="dim">${storeOk?'محفوظ محليًا على الجهاز مع سجل المصادرات وآخر 12 خطوة رجوع.':'المتصفح يمنع الحفظ المحلي — صدّر ملف JSON.'}</p>
         <div class="row" style="margin-top:8px">
           <button data-a="export" class="g">${ico('dl','ic-sm')}JSON</button>
           <button data-a="exportcsv" class="g">${ico('dl','ic-sm')}CSV</button>
@@ -1511,7 +1524,7 @@ function updateHeader(s,dn){
   const rf=$('#ringFg');if(rf){rf.style.strokeDashoffset=off;rf.style.stroke=s.cov===100?'var(--ok-ink)':(s.red?'var(--hot)':'var(--accent)')}
   $('#ringPct').textContent=s.cov+'%';
   $('#cov').textContent=`${s.visited}/${s.total}${s.red?` • ● ${s.red} حمراء`:''}`;
-  const ub=$('#undo');ub.disabled=!undoS.length;ub.innerHTML=ico('undo','ic-sm')+(undoS.length?`تراجع (${undoS.length})`:'تراجع');
+  const ub=$('#undo');ub.disabled=!undoS.length;ub.innerHTML=ico('undo','ic-sm')+(undoS.length?`رجوع (${undoS.length})`:'رجوع');
   document.querySelector('[data-a=jump]').innerHTML=ico('search');
   $('#nav').innerHTML=[
     ['round','الجولة','door'],
@@ -1635,12 +1648,12 @@ const SHEET={
       :`<p class="dim">لا توجد سخانات مصادرة مسجّلة بعد. أي سخان تختار له «تم المصادرة» يُضاف هنا تلقائيًا.</p><div class="stack">${b('close','إغلاق')}</div>`}`;
   },
   undohist:()=>{
-    if(!undoS.length)return`<div class="grab"></div><h2>سجل التراجع</h2><p class="dim">لا توجد خطوات محفوظة.</p><div class="stack">${b('close','إغلاق')}</div>`;
+    if(!undoS.length)return`<div class="grab"></div><h2>سجل الرجوع</h2><p class="dim">لا توجد خطوات محفوظة.</p><div class="stack">${b('close','إغلاق')}</div>`;
     const list=undoS.map((u,i)=>({u,steps:undoS.length-i})).reverse();
-    return`<div class="grab"></div><h2>سجل التراجع (${undoS.length})</h2>
+    return`<div class="grab"></div><h2>سجل الرجوع (${undoS.length})</h2>
       <p class="dim" style="margin-bottom:8px">اضغط على أي خطوة للرجوع لما قبلها فورًا</p>
       <div class="uh-list">${list.map(x=>`<button class="uh-row${x.steps===1?' is-top':''}" data-a="undoto:${x.steps}"><span>${esc(x.u.lbl||'تعديل')}</span><small>${x.u.t?fmtClock(x.u.t)+' • ':''}${x.steps===1?'الأخيرة':`رجوع ${x.steps}`}</small></button>`).join('')}</div>
-      <div class="stack">${redoS.length?b('redo',ico('redo','ic-sm')+'إعادة آخر تراجع','ghost'):''}${b('close','إغلاق')}</div>`;
+      <div class="stack">${redoS.length?b('redo',ico('redo','ic-sm')+'إعادة آخر خطوة','ghost'):''}${b('close','إغلاق')}</div>`;
   },
   floorheat:()=>{
     const f=FL[P.cur],list=ORD.filter(q=>FL[q]===f&&R(q).h==='wait');
@@ -1885,7 +1898,7 @@ const ACT={
   },
   clearconf(){
     const cnt=confList().length;if(!cnt)return;
-    ask('مسح كل سجل تم المصادرة؟',`<p>سيتم حذف ${cnt} سجل مصادرة من الذاكرة (يمكنك التراجع بعد الحذف).</p>`,[
+    ask('مسح كل سجل تم المصادرة؟',`<p>سيتم حذف ${cnt} سجل مصادرة من الذاكرة (يمكنك الرجوع بعد الحذف).</p>`,[
       ['مسح السجل',()=>{snap('مسح سجل المصادرات');D.conf=[];save();toast('مُسح سجل المصادرات',true);render()},'hot'],
       ['إلغاء',()=>{}]
     ]);
@@ -1989,7 +2002,7 @@ document.addEventListener('change',async e=>{
   if(t.id==='shield'){P.shield=t.checked;savePrefs()}
   if(t.dataset.f){
     const[i,k]=t.dataset.f.split(':');
-    if(k==='1'&&!parseRooms(t.value).length){toast('اكتب مثل 701-719');return render()}
+    if(k==='1'&&!parseRooms(t.value).length){toast('اكتب مثل 101-107');return render()}
     snap('تعديل الأدوار');D.floors[i][k]=k==='1'?latin(t.value.trim()):t.value.trim()||'دور';
     index();P.rooms=false;save();render();
   }
